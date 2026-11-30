@@ -196,14 +196,9 @@ class _AdminDashboardState extends State<AdminDashboard> {
   @override
   void initState() {
     super.initState();
-    // Chequear al entrar y luego cada 2 horas
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await Future.delayed(const Duration(seconds: 2));
-      if (mounted) UpdateService.chequear(context);
-    });
-    _updateTimer = Timer.periodic(const Duration(hours: 2), (_) {
-      if (mounted) UpdateService.chequear(context);
-    });
+    // La versión nueva la revisa la barra global (AvisoActualizacion): al
+    // abrir, cada 15 minutos y al volver a la app. Antes aquí, cada 2 horas,
+    // se abría la ventana encima de lo que estuvieran haciendo.
   }
 
   @override

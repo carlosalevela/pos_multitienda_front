@@ -27,6 +27,7 @@ import '../../../services/cuenta_bancaria_service.dart';
 import '../../../services/documento_service.dart';
 import '../../../services/formato_pdf_service.dart';
 import '../../../services/registro_diario_builder.dart';
+import '../../../services/update_service.dart';
 import 'pdf/cierre_pdf.dart';
 
 // ── Enterprise palette ─────────────────────────────────────────
@@ -97,6 +98,8 @@ class _CorteCajaDialogState extends State<CorteCajaDialog>
     ).animate(CurvedAnimation(parent: _stepCtrl, curve: Curves.easeOut));
     _stepCtrl.forward();
     WidgetsBinding.instance.addPostFrameCallback((_) => _cargarResumenCuentas());
+    // Cierre en curso: la actualización no interrumpe ni deja instalar.
+    UpdateService.marcarOcupado('cierre', true);
   }
 
   Future<void> _cargarResumenCuentas() async {
@@ -110,6 +113,7 @@ class _CorteCajaDialogState extends State<CorteCajaDialog>
 
   @override
   void dispose() {
+    UpdateService.marcarOcupado('cierre', false);
     _montoCtrl.dispose();
     _obsCtrl.dispose();
     _stepCtrl.dispose();

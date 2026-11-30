@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../core/api_client.dart';
 import '../models/contabilidad_models.dart';
+import '../models/panel_contabilidad.dart';
 
 class ContabilidadService {
   String _extractError(DioException e, String fallback) {
@@ -92,6 +93,24 @@ class ContabilidadService {
       debugPrint('❌ getTopClientes error: $e');
       return [];
     }
+  }
+
+  /// Panel del Dashboard en el celular: día, mes o año en una sola consulta.
+  /// Lanza la excepción si falla, para que la pantalla muestre "reintentar".
+  Future<PanelContabilidad> getPanel({
+    required TipoPanel tipo,
+    required String fecha,
+    int? tiendaId,
+  }) async {
+    final r = await ApiClient.instance.get(
+      '/contabilidad/reportes/panel/',
+      queryParameters: {
+        'tipo': claveTipo(tipo),
+        'fecha': fecha,
+        if (tiendaId != null) 'tienda_id': tiendaId,
+      },
+    );
+    return PanelContabilidad.fromJson(Map<String, dynamic>.from(r.data as Map));
   }
 
   Future<Map<String, dynamic>?> getResumenRango({

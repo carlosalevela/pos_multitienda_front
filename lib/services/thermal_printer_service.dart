@@ -1454,37 +1454,11 @@ class ThermalPrinterService {
           styles: PosStyles(align: PosAlign.right)),
       ]),
       ...gen.hr(),
-      ...gen.text('EFECTIVO ESPERADO EN CAJA',
-        styles: PosStyles(align: PosAlign.center, bold: true)),
-      ...gen.emptyLines(1),
-      ...gen.text('\$${fmt.format(sesion.montoEsperado)}',
-        styles: PosStyles(align: PosAlign.center, bold: true,
-          height: PosTextSize.size2, width: PosTextSize.size2)),
-      ...gen.hr(),
-
-      // ── Valor a entregar (sin base) ────────────────────────
-      // Lo contado (si ya se contó) menos la base; antes usaba lo esperado
-      // y no sumaba el sobrante ni restaba el faltante.
-      ...gen.text('===== EFECTIVO A ENTREGAR ====',
-        styles: PosStyles(align: PosAlign.center, bold: true)),
-      ...gen.row([
-        PosColumn(text: sesion.abierta ? 'Efectivo esperado:' : 'Efectivo contado:',
-          width: 7, styles: const PosStyles()),
-        PosColumn(text: '\$${fmt.format(sesion.abierta ? sesion.montoEsperado : sesion.saldo_final)}', width: 5,
-          styles: PosStyles(align: PosAlign.right)),
-      ]),
-      ...gen.row([
-        PosColumn(text: '- Base caja:', width: 7, styles: const PosStyles()),
-        PosColumn(text: '-\$${fmt.format(sesion.saldo_inicial)}', width: 5,
-          styles: PosStyles(align: PosAlign.right)),
-      ]),
-      ...gen.emptyLines(1),
-      ...gen.text('\$${fmt.format((sesion.abierta ? sesion.montoEsperado : sesion.saldo_final) - sesion.saldo_inicial)}',
-        styles: PosStyles(align: PosAlign.center, bold: true,
-          height: PosTextSize.size2, width: PosTextSize.size2)),
-      ...gen.text('(efectivo a entregar)',
-        styles: PosStyles(align: PosAlign.center)),
-      ...gen.hr(),
+      // Cuadre completo: antes solo salían lo esperado (con la base) y "a
+      // entregar", sin lo contado ni el sobrante, y no se entendía la cuenta.
+      ..._cuadreBytes(gen, fmt,
+          base: sesion.saldo_inicial, esperado: sesion.montoEsperado,
+          contado: sesion.abierta ? null : sesion.saldo_final),
 
       // ── Observaciones ──────────────────────────────────────
       if (sesion.observaciones.isNotEmpty) ...[
@@ -1515,10 +1489,6 @@ class ThermalPrinterService {
     final fmt      = NumberFormat('#,##0', 'es_CO');
     final fechaAp  = _parseFechaHoraISO(sesion.fechaApertura);
     final fechaCi  = _parseFechaHoraISO(sesion.fechaCierre);
-    final difAbs   = sesion.diferencia.abs();
-    final difLabel = difAbs < 0.01
-        ? 'CUADRE EXACTO'
-        : sesion.diferencia > 0 ? 'SOBRANTE' : 'FALTANTE';
 
     final tNombreH = sesion.tiendaNombre.toUpperCase();
     final _maxChH  = paperSize == PaperSize.mm58 ? 16 : 24;
@@ -1712,28 +1682,10 @@ class ThermalPrinterService {
       ]),
       ...gen.hr(),
 
-      // ── Arqueo ─────────────────────────────────────────────
-      ...gen.text('EFECTIVO EN SISTEMA',
-        styles: PosStyles(align: PosAlign.center, bold: true)),
-      ...gen.text('\$${fmt.format(sesion.montoFinalSistema)}',
-        styles: PosStyles(align: PosAlign.center, bold: true,
-          height: PosTextSize.size2, width: PosTextSize.size2)),
-      ...gen.emptyLines(1),
-      ...gen.text('EFECTIVO CONTADO',
-        styles: PosStyles(align: PosAlign.center, bold: true)),
-      ...gen.text('\$${fmt.format(sesion.montoFinalReal)}',
-        styles: PosStyles(align: PosAlign.center, bold: true,
-          height: PosTextSize.size2, width: PosTextSize.size2)),
-      ...gen.hr(),
-
-      // ── Diferencia ─────────────────────────────────────────
-      ...gen.text(difLabel,
-        styles: PosStyles(align: PosAlign.center, bold: true)),
-      if (difAbs >= 0.01)
-        ...gen.text('${sesion.diferencia > 0 ? '+' : '-'}\$${fmt.format(difAbs)}',
-          styles: PosStyles(align: PosAlign.center, bold: true,
-            height: PosTextSize.size2, width: PosTextSize.size2)),
-      ...gen.hr(),
+      // ── Cuadre y efectivo a entregar (igual que el ticket del cierre) ──
+      ..._cuadreBytes(gen, fmt,
+          base: sesion.saldoInicial, esperado: sesion.montoFinalSistema,
+          contado: sesion.montoFinalReal),
 
       // ── Observaciones ──────────────────────────────────────
       if (sesion.observaciones.isNotEmpty) ...[
@@ -1750,6 +1702,52 @@ class ThermalPrinterService {
         styles: PosStyles(align: PosAlign.center, bold: true)),
       ...gen.emptyLines(3),
       ...gen.cut(),
+    ];
+  }
+
+  /// Cuadre del efectivo, igual en los dos tickets del cierre:
+  /// base + lo que entró = debía haber; lo contado; sobrante o faltante; y
+  /// "efectivo a entregar" = contado − base, diciendo si incluye un sobrante
+  /// o le falta un faltante. Con la caja abierta ([contado] null) muestra lo
+  /// que debería haber.
+  static List<int> _cuadreBytes(Generator gen, NumberFormat fmt,
+      {required double base, required double esperado, double? contado}) {
+    String p(num v) => '\$${fmt.format(v)}';
+    List<int> fila(String k, String v, {bool b = false}) => gen.row([
+          PosColumn(text: k, width: 7, styles: PosStyles(bold: b)),
+          PosColumn(text: v, width: 5, styles: PosStyles(align: PosAlign.right, bold: b)),
+        ]);
+    final dif = contado == null ? 0.0 : contado - esperado;
+    final hayDif = dif.abs() >= 0.01;
+    final entregar = (contado ?? esperado) - base;
+    return [
+      ...gen.text('------ CUADRE DE EFECTIVO ------',
+          styles: PosStyles(align: PosAlign.center, bold: true)),
+      ...fila('Base de caja', p(base)),
+      ...fila('+ Entro en efectivo', p(esperado - base)),
+      ...fila('= Debia haber', p(esperado), b: true),
+      if (contado != null) ...[
+        ...fila('Contado', p(contado), b: true),
+        ...gen.text(
+            !hayDif ? 'CUADRE EXACTO'
+                : dif > 0 ? 'SOBRANTE  +${p(dif)}' : 'FALTANTE  -${p(-dif)}',
+            styles: PosStyles(align: PosAlign.center, bold: true)),
+      ],
+      ...gen.hr(),
+      ...gen.text('----- EFECTIVO A ENTREGAR -----',
+          styles: PosStyles(align: PosAlign.center, bold: true)),
+      ...fila(contado == null ? 'Debe haber' : 'Contado', p(contado ?? esperado)),
+      ...fila('- Base (queda en caja)', '-${p(base)}'),
+      ...gen.emptyLines(1),
+      ...gen.text(p(entregar),
+          styles: PosStyles(align: PosAlign.center, bold: true,
+              height: PosTextSize.size2, width: PosTextSize.size2)),
+      if (contado != null && hayDif)
+        ...gen.text(dif > 0 ? '(incluye sobrante de ${p(dif)})' : '(ya descontado el faltante de ${p(-dif)})',
+            styles: PosStyles(align: PosAlign.center))
+      else
+        ...gen.text('(efectivo a entregar)', styles: PosStyles(align: PosAlign.center)),
+      ...gen.hr(),
     ];
   }
 

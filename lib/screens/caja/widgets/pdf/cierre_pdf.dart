@@ -1343,37 +1343,6 @@ pw.Widget _cuadreCard(
                 style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold,
                     color: _pGreen)),
           ]),
-          pw.SizedBox(height: 4),
-          // ── A entregar al jefe (sin base) ────────────────────
-          pw.Container(
-            width: double.infinity,
-            padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: pw.BoxDecoration(
-              color: const PdfColor.fromInt(0xFFF5F3FF),
-              borderRadius: const pw.BorderRadius.all(pw.Radius.circular(5)),
-              border: pw.Border.all(
-                  color: const PdfColor.fromInt(0xFF7C3AED), width: 0.6),
-            ),
-            child: pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-                  pw.Text('VALOR A ENTREGAR',
-                      style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold,
-                          color: const PdfColor.fromInt(0xFF7C3AED), letterSpacing: 0.3)),
-                  pw.SizedBox(height: 2),
-                  pw.Text('Efectivo contado menos base (\$${_numFmt.format(s.saldoInicial)})',
-                      style: pw.TextStyle(fontSize: 7,
-                          color: const PdfColor.fromInt(0xFF9D77E8))),
-                ]),
-                // Lo que de verdad se entrega: lo contado (con sobrante o
-                // faltante) menos la base. Antes usaba lo esperado.
-                pw.Text(_m(s.montoFinalReal - s.saldoInicial),
-                    style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold,
-                        color: const PdfColor.fromInt(0xFF7C3AED))),
-              ],
-            ),
-          ),
           pw.SizedBox(height: 6),
           pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
             pw.Text('(=) EFECTIVO CONTADO',
@@ -1409,6 +1378,38 @@ pw.Widget _cuadreCard(
                       fontSize: 18, fontWeight: pw.FontWeight.bold,
                       color: difColor)),
             ]),
+          ),
+          pw.SizedBox(height: 10),
+          // ── A entregar al jefe (sin base) ────────────────────
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: pw.BoxDecoration(
+              color: const PdfColor.fromInt(0xFFF5F3FF),
+              borderRadius: const pw.BorderRadius.all(pw.Radius.circular(5)),
+              border: pw.Border.all(
+                  color: const PdfColor.fromInt(0xFF7C3AED), width: 0.6),
+            ),
+            child: pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                  pw.Text('VALOR A ENTREGAR',
+                      style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold,
+                          color: const PdfColor.fromInt(0xFF7C3AED), letterSpacing: 0.3)),
+                  pw.SizedBox(height: 2),
+                  pw.Text('Contado (\$${_numFmt.format(s.montoFinalReal)}) menos la base (\$${_numFmt.format(s.saldoInicial)})'
+                      '${(s.montoFinalReal - s.montoFinalSistema) > 0.009 ? ' · incluye sobrante de \$${_numFmt.format(s.montoFinalReal - s.montoFinalSistema)}' : (s.montoFinalSistema - s.montoFinalReal) > 0.009 ? ' · ya descontado el faltante' : ''}',
+                      style: pw.TextStyle(fontSize: 7,
+                          color: const PdfColor.fromInt(0xFF9D77E8))),
+                ]),
+                // Lo que de verdad se entrega: lo contado (con sobrante o
+                // faltante) menos la base. Antes usaba lo esperado.
+                pw.Text(_m(s.montoFinalReal - s.saldoInicial),
+                    style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold,
+                        color: const PdfColor.fromInt(0xFF7C3AED))),
+              ],
+            ),
           ),
         ]),
       ),

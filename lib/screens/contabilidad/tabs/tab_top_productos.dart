@@ -16,7 +16,7 @@ class TabTopProductos extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (cont.cargando && cont.topProductos.isEmpty) {
+    if (cont.cargandoTop && cont.topProductos.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
 

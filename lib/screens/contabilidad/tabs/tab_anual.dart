@@ -28,7 +28,7 @@ class TabAnual extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (cont.cargando && cont.resumenAnual == null) {
+    if (cont.cargandoAnual && cont.resumenAnual == null) {
       return const Center(child: CircularProgressIndicator());
     }
 

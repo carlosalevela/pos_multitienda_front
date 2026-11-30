@@ -1,5 +1,38 @@
 # Cambios
 
+## 1.6.2
+
+### Contabilidad en el celular (nuevo)
+- Dashboard nuevo para Día, Mes y Año; Semana y Rango siguen con la vista de siempre.
+- Lo vendido comparado con el período anterior (el mismo día de la semana pasada, el mes pasado hasta el mismo día, el año pasado).
+- **Ganancia real**: lo vendido menos cambios y devoluciones, costo de la mercancía, gastos y averías, con la cascada de en qué se va la plata.
+- Por dónde entró la plata (ventas + abonos + diferencias cobradas en cambios), con los bonos y el crédito aparte porque no son plata nueva.
+- Cierres de caja del período: exactos, sobrantes y faltantes.
+- Por hora (día), calendario (mes: tocar un día lo abre) y mes a mes con tabla (año: tocar un mes lo abre).
+- Productos que más ganancia dejan, quién vendió, y movimientos (abonos, cambios, devoluciones, gastos, separados) con su detalle.
+- Avisos solo cuando algo se sale de lo normal: faltantes, meses en rojo, cajas abiertas, devoluciones con plata altas.
+- Una sola consulta al servidor por pantalla. El cajero sigue con su vista (el panel muestra costos y ganancias).
+
+### Contabilidad: datos correctos
+- Al cambiar de tienda o de fecha rápido, una respuesta lenta de la tienda anterior ya no reemplaza a la nueva; mientras carga no se ven los datos de otra tienda.
+- Histórico del día y el período de Finanzas se mantienen al cambiar de tienda (antes volvían a hoy / este mes).
+- Los mejores clientes del día y los del mes ya no se pisan entre sí. Se quitaron pedidos repetidos al servidor.
+- Ventas "bono + efectivo/tarjeta/transferencia": si había dos o más el mismo día, el resumen del día, mes y rango contaba solo la última.
+- Los cambios ya no se restan de lo vendido como si fueran ventas perdidas: se resta solo la diferencia (y suman si el cliente pagó más). Afecta día, mes, año, estado de resultados, comparativo, punto de equilibrio, vendedores y Excel. Se muestran como "Cambios y devoluciones".
+- Cuadre de efectivo del día y del rango con la regla del cierre: los cambios no restan plata, suma lo cobrado en cambios en efectivo, y solo restan los gastos pagados en efectivo.
+- Flujo de caja: la plata devuelta es solo la que de verdad se le entregó al cliente.
+- Balance del mes: los gastos se restaban dos veces en la utilidad operativa.
+
+### Cierre de caja más claro
+- Ticket y PDF del cierre con el cuadre completo: base + lo que entró = debía haber, lo contado, el sobrante o faltante, y el efectivo a entregar (contado − base) diciendo si incluye un sobrante.
+
+### Aviso de versión nueva
+- Barra discreta arriba cuando hay una versión nueva, en todas las pantallas y roles; se revisa cada 15 minutos con la app abierta.
+- La ventana de actualizar dice qué trae. Con una venta o un cierre en curso no deja instalar; si la versión es obligatoria, la pide al terminar.
+
+### Para actualizar el servidor
+Archivos: `contabilidad/panel.py` (nuevo), `contabilidad/views.py`, `contabilidad/urls.py`, `ventas/metodos.py`, `devoluciones/models.py`, `configuracion/views.py`. Sin migraciones nuevas.
+
 ## 1.6.1
 
 ### Cierre de caja: ventas mixtas bien contadas en todos los reportes

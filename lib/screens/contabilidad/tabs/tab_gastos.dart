@@ -409,7 +409,7 @@ class _TabGastosState extends State<TabGastos> {
         ],
 
         // ── Lista ────────────────────────────────────
-        if (widget.cont.cargando)
+        if (widget.cont.cargandoGastos)
           const Expanded(
               child: Center(child: CircularProgressIndicator()))
         else if (gastos.isEmpty)

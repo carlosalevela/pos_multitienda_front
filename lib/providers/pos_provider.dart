@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/producto.dart';
 import '../models/item_carrito.dart';
 import '../services/inventario_service.dart';
+import '../services/update_service.dart';
 import '../services/venta_service.dart';
 
 // ── Snapshot de un ticket parkado ─────────────────────────────
@@ -79,6 +80,14 @@ class TicketParkado {
 }
 
 class PosProvider extends ChangeNotifier {
+  // Con productos en el carrito hay una venta en curso: la actualización no
+  // interrumpe ni deja instalar (la app se cierra al instalar).
+  @override
+  void notifyListeners() {
+    UpdateService.marcarOcupado('venta', _carrito.isNotEmpty);
+    super.notifyListeners();
+  }
+
   final InventarioService _inventarioService = InventarioService();
   final VentaService      _ventaService      = VentaService();
 

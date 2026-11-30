@@ -66,6 +66,18 @@ class _TabResumenDiaState extends State<TabResumenDia> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _cargar());
   }
 
+  // Esta vista es la única que carga el día: al cambiar de tienda recarga
+  // con la fecha que está mostrando (antes volvía a "hoy" sin avisar).
+  @override
+  void didUpdateWidget(TabResumenDia old) {
+    super.didUpdateWidget(old);
+    if (old.tiendaId != widget.tiendaId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _cargar();
+      });
+    }
+  }
+
   void _cargar() =>
       widget.cont.cargarResumenDiario(tiendaId: widget.tiendaId, fecha: _fecha);
 
@@ -103,7 +115,7 @@ class _TabResumenDiaState extends State<TabResumenDia> {
       _header(cont),
       const SizedBox(height: 16),
       Expanded(
-        child: cont.cargando && r == null
+        child: cont.cargandoDiario && r == null
             ? const Center(child: CircularProgressIndicator(color: AppColors.secondary))
             : RefreshIndicator(
                 color: AppColors.secondary,
@@ -188,7 +200,7 @@ class _TabResumenDiaState extends State<TabResumenDia> {
       ),
       const SizedBox(width: 10),
       InkWell(
-        onTap: cont.cargando ? null : _cargar,
+        onTap: cont.cargandoDiario ? null : _cargar,
         borderRadius: BorderRadius.circular(10),
         child: Container(
           padding: const EdgeInsets.all(11),
@@ -197,7 +209,7 @@ class _TabResumenDiaState extends State<TabResumenDia> {
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: AppColors.outlineVariant),
           ),
-          child: cont.cargando
+          child: cont.cargandoDiario
               ? const SizedBox(width: 20, height: 20,
                   child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.secondary))
               : const Icon(Icons.refresh_rounded, size: 20, color: AppColors.onSurfaceVariant),
@@ -226,9 +238,15 @@ class _TabResumenDiaState extends State<TabResumenDia> {
                    ? '${(r.totalGastos / r.totalVentas * 100).toStringAsFixed(1)}% de ventas'
                    : 'Del día',
                subColor: _amberColor),
-      _KpiData(label: 'Devoluciones',   value: '\$${widget.fmt.format(r.totalDevoluciones)}',
-               sub: '${r.numDevoluciones} devol.',
-               subColor: AppColors.error),
+      // Negativo = los cambios sumaron (el cliente pagó diferencia).
+      _KpiData(label: 'Cambios y devol.',
+               value: r.totalDevoluciones < 0
+                   ? '+\$${widget.fmt.format(-r.totalDevoluciones)}'
+                   : '\$${widget.fmt.format(r.totalDevoluciones)}',
+               sub: r.totalDevoluciones < 0
+                   ? 'sumaron · ${r.numDevoluciones}'
+                   : '${r.numDevoluciones} en el día',
+               subColor: r.totalDevoluciones < 0 ? AppColors.secondary : AppColors.error),
       _KpiData(label: 'Abonos Recib.',  value: '\$${widget.fmt.format(totalAbonos)}',
                sub: '${cont.abonosDia.length} cobros',
                subColor: _purpleColor),
@@ -974,8 +992,11 @@ class _TabResumenDiaState extends State<TabResumenDia> {
         Text('del período seleccionado',
             style: GoogleFonts.inter(fontSize: 11, color: AppColors.onSurfaceVariant)),
         const SizedBox(height: 16),
-        _cuadreLinea('Total devuelto',    '\$${widget.fmt.format(r.totalDevoluciones)}',
-            AppColors.error),
+        _cuadreLinea('Efecto en lo vendido',
+            r.totalDevoluciones < 0
+                ? '+\$${widget.fmt.format(-r.totalDevoluciones)}'
+                : '−\$${widget.fmt.format(r.totalDevoluciones)}',
+            r.totalDevoluciones < 0 ? AppColors.secondary : AppColors.error),
         _cuadreLinea('# Devoluciones',    '${r.numDevoluciones}', AppColors.onSurface),
         if (devEf > 0)
           _cuadreLinea('Efectivo devuelto', '\$${widget.fmt.format(devEf)}', AppColors.error),
@@ -1009,6 +1030,7 @@ class _TabResumenDiaState extends State<TabResumenDia> {
     final abonosEf   = _d(c, 'abonos_ef');
     final gastosEf   = _d(c, 'gastos_ef');
     final devEf      = _d(c, 'dev_ef');
+    final cambiosEf  = _d(c, 'cambios_ef');   // diferencia de cambios pagada en efectivo
     final esperado   = _d(c, 'efectivo_esperado');
 
     return _card(child: Column(
@@ -1033,9 +1055,11 @@ class _TabResumenDiaState extends State<TabResumenDia> {
         const SizedBox(height: 16),
         _cuadreLinea('+ Ventas en efectivo',  '+\$${widget.fmt.format(ventasEf)}',  AppColors.secondary),
         _cuadreLinea('+ Abonos en efectivo',  '+\$${widget.fmt.format(abonosEf)}',  AppColors.secondary),
-        _cuadreLinea('– Gastos',              '−\$${widget.fmt.format(gastosEf)}',  AppColors.error),
+        if (cambiosEf > 0)
+          _cuadreLinea('+ Cobrado en cambios', '+\$${widget.fmt.format(cambiosEf)}', AppColors.secondary),
+        _cuadreLinea('– Gastos en efectivo',  '−\$${widget.fmt.format(gastosEf)}',  AppColors.error),
         if (devEf > 0)
-          _cuadreLinea('– Devoluciones ef.',  '−\$${widget.fmt.format(devEf)}',     AppColors.error),
+          _cuadreLinea('– Devuelto en efectivo', '−\$${widget.fmt.format(devEf)}',  AppColors.error),
         Divider(color: AppColors.outlineVariant, height: 20),
         Row(children: [
           Text('Efectivo esperado',

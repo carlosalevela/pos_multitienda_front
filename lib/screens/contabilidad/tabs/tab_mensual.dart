@@ -96,7 +96,7 @@ class _TabMensualState extends State<TabMensual> {
 
   @override
   Widget build(BuildContext context) {
-    if (cont.cargando && cont.resumenMensual == null) {
+    if (cont.cargandoMensual && cont.resumenMensual == null) {
       return const Center(child: CircularProgressIndicator());
     }
     final data = cont.resumenMensual;
@@ -257,8 +257,10 @@ class _TabMensualState extends State<TabMensual> {
         invertDelta: true,
       ),
       _KpiData(
-        label: 'DEVOLUCIONES',
-        value: fmt.format(r.totalDevoluciones),
+        label: 'CAMBIOS Y DEVOL.',
+        value: r.totalDevoluciones < 0
+            ? '+${fmt.format(-r.totalDevoluciones)}'
+            : fmt.format(r.totalDevoluciones),
         sub: '${r.devolucionesPorDia.length} días con dev.',
         color: const Color(0xFFDC2626),
         delta: _pct(r.totalDevoluciones, antDev),
@@ -968,7 +970,9 @@ class _TabMensualState extends State<TabMensual> {
   // ── Balance neto ───────────────────────────────────────────
 
   Widget _balanceCard(ResumenMensual r) {
-    final utilOper = r.utilidadBruta - r.totalGastos;
+    // El servidor ya resta los gastos en utilidad_bruta: antes aquí se
+    // restaban dos veces.
+    final utilOper = r.totalNeto - r.totalGastos;
 
     Widget fila(String prefix, String label, double val,
         {Color? color, bool bold = false, bool divider = false,
@@ -1034,8 +1038,11 @@ class _TabMensualState extends State<TabMensual> {
         fila('+', 'Ventas totales', r.totalVentas,
             color: AppColors.secondary, positive: true),
         const SizedBox(height: 6),
-        fila('−', 'Devoluciones', r.totalDevoluciones,
-            color: const Color(0xFFEF4444), positive: false),
+        // Negativo = los cambios sumaron a lo vendido.
+        fila(r.totalDevoluciones < 0 ? '+' : '−', 'Cambios y devoluciones',
+            -r.totalDevoluciones,
+            color: r.totalDevoluciones < 0 ? AppColors.secondary : const Color(0xFFEF4444),
+            positive: r.totalDevoluciones <= 0),
         fila('=', 'Ventas netas', r.totalNeto,
             bold: true, divider: true, positive: true),
         const SizedBox(height: 6),

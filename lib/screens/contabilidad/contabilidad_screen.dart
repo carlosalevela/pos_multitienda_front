@@ -77,9 +77,12 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
     return auth.tiendaId == 0 ? null : auth.tiendaId;
   }
 
+  // El resumen del día lo carga el Dashboard y el P&L la pestaña Finanzas,
+  // cada uno con la fecha o el período que está mostrando. Antes también se
+  // pedían aquí: salían pedidos repetidos y, al cambiar de tienda, Finanzas
+  // volvía a "este mes" aunque mostrara otro período.
   void _cargarTodo(
       ContabilidadProvider cont, AuthProvider auth, int? tiendaId) {
-    cont.cargarResumenDiario(tiendaId: tiendaId);
     cont.cargarTopProductos(tiendaId: tiendaId);
   }
 
@@ -87,16 +90,6 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
     final cont = context.read<ContabilidadProvider>();
     final auth = context.read<AuthProvider>();
     _cargarTodo(cont, auth, _tiendaId);
-    _recargarPL();
-  }
-
-  void _recargarPL() {
-    final cont = context.read<ContabilidadProvider>();
-    final now  = DateTime.now();
-    final ini  = DateTime(now.year, now.month, 1);
-    String _s(DateTime d) =>
-        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-    cont.cargarPL(fechaIni: _s(ini), fechaFin: _s(now), tiendaId: _tiendaId);
   }
 
   String _labelTienda(AuthProvider auth) {
@@ -118,6 +111,7 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
     final cont  = context.watch<ContabilidadProvider>();
     final auth  = context.watch<AuthProvider>();
     final esCaj = auth.rol == 'cajero';
+    final movil = MediaQuery.sizeOf(context).width < 600;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -132,7 +126,9 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
 
               // Fila del título
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+                padding: movil
+                    ? const EdgeInsets.fromLTRB(14, 12, 14, 8)
+                    : const EdgeInsets.fromLTRB(24, 20, 24, 12),
                 child: Row(children: [
 
                   // Ícono
@@ -228,11 +224,16 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
         Expanded(
           child: Container(
             color: AppColors.surfaceContainerLow,
+            // En el celular el Dashboard va de borde a borde (tiene su propio
+            // encabezado) y las demás pestañas con un margen más angosto.
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: movil ? EdgeInsets.zero : const EdgeInsets.all(24),
               child: TabBarView(
                 controller: _tabCtrl,
-                children: _buildViews(esCaj, cont, auth),
+                children: [
+                  for (final (i, v) in _buildViews(esCaj, cont, auth).indexed)
+                    movil && (i > 0 || esCaj) ? Padding(padding: const EdgeInsets.all(12), child: v) : v,
+                ],
               ),
             ),
           ),

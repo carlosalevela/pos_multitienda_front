@@ -4,11 +4,15 @@
 // fila TRANSFERENCIAS solo sumaba las ventas pagadas enteras por
 // transferencia ($28.000) y dejaba por fuera los $14.000 de Nequi.
 
+import 'dart:convert';
+
+import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_multitienda_app/models/resumen_cierre.dart';
 import 'package:pos_multitienda_app/models/sesion_historial.dart';
 import 'package:pos_multitienda_app/screens/caja/widgets/registro_movimiento_diario.dart';
 import 'package:pos_multitienda_app/services/registro_diario_builder.dart';
+import 'package:pos_multitienda_app/services/thermal_printer_service.dart';
 
 Map<String, dynamic> _v(String fac, String metodo, double total,
         {String? cuenta, double ef = 0, double tr = 0, double tar = 0}) =>
@@ -58,6 +62,7 @@ FilaRegistro _fila(RegistroMovimientoData d, String concepto) =>
     d.filas.firstWhere((f) => f.concepto == concepto);
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('transferencias suma la parte Nequi de la venta mixta, en su columna', () {
     final d = construirRegistroDiario(_turno81());
     final tr = _fila(d, 'TRANSFERENCIAS');
@@ -91,5 +96,16 @@ void main() {
     expect(_fila(d, 'TRANSFERENCIAS').montos, {MedioPago.nequi: 42000});
     expect(_fila(d, 'SOBRANTES').montos[MedioPago.efectivo], 3000);
     expect(d.totalEntregado.montos[MedioPago.efectivo], 138500);
+  });
+
+  test('ticket del cierre: cuadre claro con el sobrante', () async {
+    final bytes = await ThermalPrinterService.buildCierreHistorial(
+        sesion: _turno81(), paperSize: PaperSize.mm80);
+    final texto = latin1.decode(bytes, allowInvalid: true);
+    for (final t in ['CUADRE DE EFECTIVO', 'Base de caja', '\$100.000', '= Debia haber', '\$235.500',
+        'Contado', '\$238.500', 'SOBRANTE  +\$3.000', 'EFECTIVO A ENTREGAR', '\$138.500',
+        '(incluye sobrante de \$3.000)']) {
+      expect(texto, contains(t), reason: t);
+    }
   });
 }

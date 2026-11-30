@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/contabilidad_models.dart';
+import '../models/panel_contabilidad.dart';
 import '../services/contabilidad_service.dart';
 import '../utils/file_downloader.dart';
 
@@ -17,7 +18,15 @@ class ContabilidadProvider extends ChangeNotifier {
 
   List<Map<String, dynamic>> abonosDia    = [];
   List<Map<String, dynamic>> separadosDia = [];
+  /// Mejores clientes del día (Dashboard).
   List<TopCliente>           topClientes  = [];
+  /// Mejores clientes del período de Finanzas. Antes compartían la lista con
+  /// el Dashboard y, al cambiar de tienda, la del mes pisaba la del día.
+  List<TopCliente>           topClientesPeriodo = [];
+
+  /// Panel del Dashboard en el celular (día, mes o año).
+  PanelContabilidad? panel;
+  bool errorPanel = false;
 
   // ── Datos nuevos (P&L, Comparativo, PE, Flujo Caja) ──
   EstadoResultados?        estadoResultados;
@@ -27,20 +36,48 @@ class ContabilidadProvider extends ChangeNotifier {
   List<VentaEmpleado>      vendedores           = [];
   FlujoCajaResumen?        flujoCaja;
 
-  bool   _cargando        = false;
   bool   _guardando       = false;
-  bool   _cargandoPl      = false;
-  bool   _cargandoFlujo   = false;
-  bool   _cargandoRango   = false;
   bool   _exportando      = false;
   String _errorMsg        = '';
   String _successMsg      = '';
 
-  bool   get cargando       => _cargando;
+  // Cada sección lleva su propio turno: si el usuario cambia de tienda o de
+  // fecha mientras carga, la respuesta vieja llega tarde y se descarta en
+  // vez de pisar a la nueva. Y cada una tiene su propio "cargando".
+  final Map<String, int> _turnos  = {};
+  final Set<String>      _enCurso = {};
+
+  int _empezar(String k) {
+    _enCurso.add(k);
+    _errorMsg = '';
+    return _turnos[k] = (_turnos[k] ?? 0) + 1;
+  }
+
+  bool _vigente(String k, int t) => _turnos[k] == t;
+
+  void _terminar(String k, int t) {
+    if (!_vigente(k, t)) return;
+    _enCurso.remove(k);
+    notifyListeners();
+  }
+
+  void _error(String k, int t, String msg, Object e) {
+    debugPrint('❌ $k: $e');
+    if (_vigente(k, t)) _errorMsg = msg;
+  }
+
+  bool get cargandoDiario  => _enCurso.contains('diario');
+  bool get cargandoMensual => _enCurso.contains('mensual');
+  bool get cargandoAnual   => _enCurso.contains('anual');
+  bool get cargandoTop     => _enCurso.contains('top');
+  bool get cargandoGastos  => _enCurso.contains('gastos') || _enCurso.contains('gastosRango');
+  bool get cargandoPl      => _enCurso.contains('pl');
+  bool get cargandoFlujo   => _enCurso.contains('flujo');
+  bool get cargandoRango   => _enCurso.contains('rango');
+  /// Alguna de las cargas generales (no incluye P&L, flujo ni rango).
+  bool get cargando => cargandoDiario || cargandoMensual || cargandoAnual ||
+      cargandoTop || cargandoGastos;
   bool   get guardando      => _guardando;
-  bool   get cargandoPl     => _cargandoPl;
-  bool   get cargandoFlujo  => _cargandoFlujo;
-  bool   get cargandoRango  => _cargandoRango;
   bool   get exportando     => _exportando;
   String get errorMsg       => _errorMsg;
   String get successMsg     => _successMsg;
@@ -64,9 +101,12 @@ class ContabilidadProvider extends ChangeNotifier {
   // ✅ FIX: Future.wait con tipos explícitos para evitar casts inseguros
 
   Future<void> cargarResumenDiario({int? tiendaId, DateTime? fecha}) async {
-    _cargando = true;
-    _errorMsg = '';
+    final t = _empezar('diario');
+    // Se limpia todo lo del día: nada de la tienda o fecha anterior a la vista.
     resumenDiario = null;
+    abonosDia     = [];
+    separadosDia  = [];
+    topClientes   = [];
     notifyListeners();
 
     final fechaStr = _fechaStr(fecha);
@@ -77,16 +117,37 @@ class ContabilidadProvider extends ChangeNotifier {
         _service.getSeparadosDia(fechaStr, tiendaId),
         _service.getTopClientes(tiendaId: tiendaId, fecha: fechaStr),
       ]);
+      if (!_vigente('diario', t)) return;
       resumenDiario = results[0] as ResumenDiario?;
       abonosDia     = results[1] as List<Map<String, dynamic>>;
       separadosDia  = results[2] as List<Map<String, dynamic>>;
       topClientes   = results[3] as List<TopCliente>;
     } catch (e) {
-      _errorMsg = 'Error al cargar resumen del día';
-      debugPrint('❌ cargarResumenDiario: $e');
+      _error('diario', t, 'Error al cargar resumen del día', e);
     } finally {
-      _cargando = false;
-      notifyListeners();
+      _terminar('diario', t);
+    }
+  }
+
+  // ── Panel del celular ─────────────────────────────────
+
+  bool get cargandoPanel => _enCurso.contains('panel');
+
+  /// [fecha]: cualquier día dentro del período. Limpia lo anterior para que
+  /// nunca se vean los datos de otra tienda u otra fecha mientras carga.
+  Future<void> cargarPanel({required TipoPanel tipo, required DateTime fecha, int? tiendaId}) async {
+    final t = _empezar('panel');
+    panel = null;
+    errorPanel = false;
+    notifyListeners();
+    try {
+      final res = await _service.getPanel(tipo: tipo, fecha: _fechaStr(fecha), tiendaId: tiendaId);
+      if (_vigente('panel', t)) panel = res;
+    } catch (e) {
+      debugPrint('❌ panel: $e');
+      if (_vigente('panel', t)) errorPanel = true;
+    } finally {
+      _terminar('panel', t);
     }
   }
 
@@ -95,19 +156,18 @@ class ContabilidadProvider extends ChangeNotifier {
   Future<void> cargarResumenMensual({
     int? tiendaId, int? anio, int? mes,
   }) async {
-    _cargando = true;
-    _errorMsg = '';
+    final t = _empezar('mensual');
+    resumenMensual = null;
     notifyListeners();
     try {
-      resumenMensual = await _service.getResumenMensual(
+      final res = await _service.getResumenMensual(
         tiendaId: tiendaId, anio: anio, mes: mes,
       );
+      if (_vigente('mensual', t)) resumenMensual = res;
     } catch (e) {
-      _errorMsg = 'Error al cargar resumen mensual';
-      debugPrint('❌ cargarResumenMensual: $e');
+      _error('mensual', t, 'Error al cargar resumen mensual', e);
     } finally {
-      _cargando = false;
-      notifyListeners();
+      _terminar('mensual', t);
     }
   }
 
@@ -116,19 +176,18 @@ class ContabilidadProvider extends ChangeNotifier {
   Future<void> cargarResumenAnual({
     int? tiendaId, required int anio,
   }) async {
-    _cargando = true;
-    _errorMsg = '';
+    final t = _empezar('anual');
+    resumenAnual = null;
     notifyListeners();
     try {
-      resumenAnual = await _service.getResumenAnual(
+      final res = await _service.getResumenAnual(
         tiendaId: tiendaId, anio: anio,
       );
+      if (_vigente('anual', t)) resumenAnual = res;
     } catch (e) {
-      _errorMsg = 'Error al cargar resumen anual';
-      debugPrint('❌ cargarResumenAnual: $e');
+      _error('anual', t, 'Error al cargar resumen anual', e);
     } finally {
-      _cargando = false;
-      notifyListeners();
+      _terminar('anual', t);
     }
   }
 
@@ -137,21 +196,20 @@ class ContabilidadProvider extends ChangeNotifier {
   Future<void> cargarTopProductos({
     int? tiendaId, DateTime? fechaIni, DateTime? fechaFin,
   }) async {
-    _cargando = true;
-    _errorMsg = '';
+    final t = _empezar('top');
+    topProductos = [];
     notifyListeners();
     try {
-      topProductos = await _service.getTopProductos(
+      final res = await _service.getTopProductos(
         tiendaId: tiendaId,
         fechaIni: fechaIni != null ? _fechaStr(fechaIni) : null,
         fechaFin: fechaFin != null ? _fechaStr(fechaFin) : null,
       );
+      if (_vigente('top', t)) topProductos = res;
     } catch (e) {
-      _errorMsg = 'Error al cargar top productos';
-      debugPrint('❌ cargarTopProductos: $e');
+      _error('top', t, 'Error al cargar top productos', e);
     } finally {
-      _cargando = false;
-      notifyListeners();
+      _terminar('top', t);
     }
   }
 
@@ -165,11 +223,10 @@ class ContabilidadProvider extends ChangeNotifier {
     String? categoria,
     String? visibilidad,
   }) async {
-    _cargando = true;
-    _errorMsg = '';
+    final t = _empezar('gastos');
     notifyListeners();
     try {
-      gastos = await _service.getGastos(
+      final res = await _service.getGastos(
         tiendaId:    tiendaId,
         fecha:       fecha,
         fechaIni:    fechaIni,
@@ -177,12 +234,11 @@ class ContabilidadProvider extends ChangeNotifier {
         categoria:   categoria,
         visibilidad: visibilidad,
       );
+      if (_vigente('gastos', t)) gastos = res;
     } catch (e) {
-      _errorMsg = 'Error al cargar gastos';
-      debugPrint('❌ cargarGastos: $e');
+      _error('gastos', t, 'Error al cargar gastos', e);
     } finally {
-      _cargando = false;
-      notifyListeners();
+      _terminar('gastos', t);
     }
   }
 
@@ -193,21 +249,20 @@ class ContabilidadProvider extends ChangeNotifier {
     required String fechaFin,
     int? tiendaId,
   }) async {
-    _cargandoRango = true;
-    _errorMsg = '';
+    final t = _empezar('rango');
+    resumenRango = null;
     notifyListeners();
     try {
-      resumenRango = await _service.getResumenRango(
+      final res = await _service.getResumenRango(
         fechaIni: fechaIni,
         fechaFin: fechaFin,
         tiendaId: tiendaId,
       );
+      if (_vigente('rango', t)) resumenRango = res;
     } catch (e) {
-      _errorMsg = 'Error al cargar resumen del período';
-      debugPrint('❌ cargarResumenRango: $e');
+      _error('rango', t, 'Error al cargar resumen del período', e);
     } finally {
-      _cargandoRango = false;
-      notifyListeners();
+      _terminar('rango', t);
     }
   }
 
@@ -219,22 +274,20 @@ class ContabilidadProvider extends ChangeNotifier {
     int?    tiendaId,
     String? categoria,
   }) async {
-    _cargando = true;
-    _errorMsg = '';
+    final t = _empezar('gastosRango');
     notifyListeners();
     try {
-      gastosResumenRango = await _service.getGastosResumenRango(
+      final res = await _service.getGastosResumenRango(
         fechaIni:  _fechaStr(fechaIni),
         fechaFin:  _fechaStr(fechaFin),
         tiendaId:  tiendaId,
         categoria: categoria,
       );
+      if (_vigente('gastosRango', t)) gastosResumenRango = res;
     } catch (e) {
-      _errorMsg = 'Error al cargar resumen de gastos';
-      debugPrint('❌ cargarGastosResumenRango: $e');
+      _error('gastosRango', t, 'Error al cargar resumen de gastos', e);
     } finally {
-      _cargando = false;
-      notifyListeners();
+      _terminar('gastosRango', t);
     }
   }
 
@@ -288,8 +341,7 @@ class ContabilidadProvider extends ChangeNotifier {
     required String fechaFin,
     int? tiendaId,
   }) async {
-    _cargandoPl = true;
-    _errorMsg   = '';
+    final t = _empezar('pl');
     notifyListeners();
     try {
       final results = await Future.wait([
@@ -299,6 +351,7 @@ class ContabilidadProvider extends ChangeNotifier {
         _service.getVentasPorEmpleado(fechaIni: fechaIni, fechaFin: fechaFin, tiendaId: tiendaId),
         _service.getTopClientes(fechaIni: fechaIni, fechaFin: fechaFin, tiendaId: tiendaId),
       ]);
+      if (!_vigente('pl', t)) return;
 
       estadoResultados   = results[0] as EstadoResultados?;
       puntoEquilibrio    = results[1] as PuntoEquilibrio?;
@@ -317,13 +370,11 @@ class ContabilidadProvider extends ChangeNotifier {
               .map((e) => VentaEmpleado.fromJson(e as Map<String, dynamic>))
               .toList()
           : [];
-      topClientes   = results[4] as List<TopCliente>;
+      topClientesPeriodo = results[4] as List<TopCliente>;
     } catch (e) {
-      _errorMsg = 'Error al cargar análisis P&L';
-      debugPrint('❌ cargarPL: $e');
+      _error('pl', t, 'Error al cargar análisis P&L', e);
     } finally {
-      _cargandoPl = false;
-      notifyListeners();
+      _terminar('pl', t);
     }
   }
 
@@ -334,19 +385,17 @@ class ContabilidadProvider extends ChangeNotifier {
     required String fechaFin,
     int? tiendaId,
   }) async {
-    _cargandoFlujo = true;
-    _errorMsg      = '';
+    final t = _empezar('flujo');
     notifyListeners();
     try {
-      flujoCaja = await _service.getFlujoCaja(
+      final res = await _service.getFlujoCaja(
         fechaIni: fechaIni, fechaFin: fechaFin, tiendaId: tiendaId,
       );
+      if (_vigente('flujo', t)) flujoCaja = res;
     } catch (e) {
-      _errorMsg = 'Error al cargar flujo de caja';
-      debugPrint('❌ cargarFlujoCaja: $e');
+      _error('flujo', t, 'Error al cargar flujo de caja', e);
     } finally {
-      _cargandoFlujo = false;
-      notifyListeners();
+      _terminar('flujo', t);
     }
   }
 

@@ -126,8 +126,8 @@ class _TabPLState extends State<TabPL> {
                                 _vendedoresCard(cont.vendedores),
                                 const SizedBox(height: 16),
                               ],
-                              if (cont.topClientes.isNotEmpty)
-                                _topClientesCard(cont.topClientes),
+                              if (cont.topClientesPeriodo.isNotEmpty)
+                                _topClientesCard(cont.topClientesPeriodo),
                             ]),
                           ),
                         ],
@@ -143,9 +143,9 @@ class _TabPLState extends State<TabPL> {
                         const SizedBox(height: 16),
                         _vendedoresCard(cont.vendedores),
                       ],
-                      if (cont.topClientes.isNotEmpty) ...[
+                      if (cont.topClientesPeriodo.isNotEmpty) ...[
                         const SizedBox(height: 16),
-                        _topClientesCard(cont.topClientes),
+                        _topClientesCard(cont.topClientesPeriodo),
                       ],
                     ]);
                   }),
@@ -420,7 +420,9 @@ class _TabPLState extends State<TabPL> {
         _grupo('INGRESOS', AppColors.secondary),
         _fila('Ventas brutas',    er.ventasBrutas,          positivo: true),
         _fila('(-) Descuentos',  -er.menosDescuentos),
-        _fila('(-) Devoluciones',-er.menosDevoluciones),
+        // Positivo = los cambios sumaron (el cliente pagó diferencia).
+        _fila('(±) Cambios y devoluciones', -er.menosDevoluciones,
+            positivo: er.menosDevoluciones < 0),
         _filaTotal('= Ingresos netos', er.ingresosNetos,    positivo: true),
         _fila('Impuestos cobrados', er.impuestosCobrados,   muted: true, positivo: true),
         const SizedBox(height: 12),

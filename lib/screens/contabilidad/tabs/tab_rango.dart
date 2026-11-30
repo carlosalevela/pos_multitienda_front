@@ -240,7 +240,9 @@ class _TabRangoState extends State<TabRango> {
           util >= 0 ? AppColors.secondary : AppColors.error, comp['pct_utilidad']),
       _kpi('Gastos',          '\$${widget.fmt.format(gastos)}',  'Del período',
           AppColors.warning, comp['pct_gastos']),
-      _kpi('Devoluciones',    '\$${widget.fmt.format(devol)}',
+      _kpi('Cambios y devol.', devol < 0
+              ? '+\$${widget.fmt.format(-devol)}'
+              : '\$${widget.fmt.format(devol)}',
           '${(r['num_devoluciones'] ?? 0)} devoluciones',
           AppColors.error, comp['pct_devoluciones']),
       _kpi('Abonos Recib.',   '\$${widget.fmt.format(abTotal)}', 'Créditos y separados',
@@ -1003,6 +1005,7 @@ class _TabRangoState extends State<TabRango> {
     final aef  = _d(c, 'abonos_efectivo');
     final gef  = _d(c, 'gastos_efectivo');
     final def_ = _d(c, 'devoluciones_efectivo');
+    final cef  = _d(c, 'cambios_efectivo');   // diferencia de cambios pagada en efectivo
     final esp  = _d(c, 'efectivo_esperado');
 
     return _card(
@@ -1016,7 +1019,8 @@ class _TabRangoState extends State<TabRango> {
         _cuadreRow('+ Ventas en efectivo',  vef,  AppColors.secondary, '+'),
         _cuadreRow('+ Abonos en efectivo',  aef,  AppColors.secondary, '+'),
         if (gef > 0)   _cuadreRow('– Gastos en efectivo', gef, AppColors.error, '−'),
-        if (def_ > 0)  _cuadreRow('– Devoluciones ef.',   def_, AppColors.error, '−'),
+        if (cef > 0)   _cuadreRow('+ Cobrado en cambios', cef, AppColors.secondary, '+'),
+        if (def_ > 0)  _cuadreRow('– Devuelto en efectivo', def_, AppColors.error, '−'),
         const Divider(height: 20),
         Row(children: [
           Expanded(

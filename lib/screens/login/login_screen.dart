@@ -80,10 +80,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await Future.delayed(const Duration(milliseconds: 800));
-      if (mounted) UpdateService.chequear(context);
-    });
+    // La versión nueva la revisa la barra global (AvisoActualizacion).
   }
 
   @override

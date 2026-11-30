@@ -9,6 +9,7 @@ import 'tab_resumen_dia.dart';
 import 'tab_mensual.dart';
 import 'tab_anual.dart';
 import 'tab_rango.dart';
+import '../movil/dashboard_movil.dart';
 
 enum _Vista { hoy, semana, mes, anio, rango }
 
@@ -59,12 +60,12 @@ class _TabResumenState extends State<TabResumen> {
         builder: (ctx, child) => rangePickerDialog(ctx, child!),
       );
       if (range == null) return;
+      // TabRango carga sola al cambiar las fechas o al aparecer.
       setState(() {
         _rangoIni = range.start;
         _rangoFin = range.end;
         _vista    = _Vista.rango;
       });
-      _cargarRango();
       return;
     }
     if (v == _Vista.semana) {
@@ -73,7 +74,6 @@ class _TabResumenState extends State<TabResumen> {
         _rangoFin = DateTime.now();
         _vista    = _Vista.semana;
       });
-      _cargarRango();
       return;
     }
     if (_vista == v) return;
@@ -81,24 +81,15 @@ class _TabResumenState extends State<TabResumen> {
     _recargarVista(v);
   }
 
-  void _cargarRango() {
-    final ini = '${_rangoIni.year}-'
-                '${_rangoIni.month.toString().padLeft(2, '0')}-'
-                '${_rangoIni.day.toString().padLeft(2, '0')}';
-    final fin = '${_rangoFin.year}-'
-                '${_rangoFin.month.toString().padLeft(2, '0')}-'
-                '${_rangoFin.day.toString().padLeft(2, '0')}';
-    widget.cont.cargarResumenRango(
-        fechaIni: ini, fechaFin: fin, tiendaId: widget.tiendaId);
-  }
-
+  /// Hoy, semana y rango los carga su propia vista (al aparecer y al cambiar
+  /// de tienda). Aquí solo mes y año, que no cargan solos. Así no salen dos
+  /// pedidos iguales ni uno pisa al otro.
   void _recargarVista(_Vista v) {
     switch (v) {
       case _Vista.hoy:
-        widget.cont.cargarResumenDiario(tiendaId: widget.tiendaId);
       case _Vista.semana:
       case _Vista.rango:
-        _cargarRango();
+        return;
       case _Vista.mes:
         widget.cont.cargarResumenMensual(
             tiendaId: widget.tiendaId, anio: _anioMes, mes: _mesSel);
@@ -120,6 +111,11 @@ class _TabResumenState extends State<TabResumen> {
 
   @override
   Widget build(BuildContext context) {
+    // Celular: el panel nuevo (día, mes y año en una consulta). El cajero
+    // sigue con su vista: el panel muestra costos y ganancias.
+    if (!widget.esCajero && MediaQuery.sizeOf(context).width < 600) {
+      return DashboardMovil(cont: widget.cont, fmt: widget.fmt, tiendaId: widget.tiendaId);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

@@ -98,9 +98,12 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
       ),
       // SafeArea global con fondo blanco: evita el borde negro en el área de la barra de estado
+      navigatorKey: UpdateService.navigatorKey,
+      // SafeArea global con fondo blanco; arriba, el aviso de versión nueva
+      // (en todas las pantallas y roles, sin tapar nada).
       builder: (context, child) => ColoredBox(
         color: Colors.white,
-        child: SafeArea(child: child!),
+        child: SafeArea(child: AvisoActualizacion(child: child!)),
       ),
       home: const AuthGate(),
     );
