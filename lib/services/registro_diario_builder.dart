@@ -9,6 +9,7 @@
 //
 // Si cambias una fila aqui, cambia en los dos lados a la vez.
 
+import '../models/resumen_cierre.dart';
 import '../models/sesion_historial.dart';
 import '../screens/caja/widgets/registro_movimiento_diario.dart';
 
@@ -52,6 +53,41 @@ Map<MedioPago, double> _transferPorColumna(
     if (signo != null) monto *= signo(f);
     if (monto == 0) continue;
     final col = _columnaCuenta(f['cuenta_tipo'] as String?);
+    out[col] = (out[col] ?? 0) + monto;
+  }
+  return out;
+}
+
+/// Cuánto de una venta entró por [campo] ('monto_transferencia' o
+/// 'monto_tarjeta'). El servidor lo manda por venta; si no viene (versión
+/// vieja), se toma el total solo si la venta fue entera por ese medio.
+double _parteVenta(Map<String, dynamic> v, String campo, String metodoPuro) {
+  final x = v[campo];
+  if (x != null) return double.tryParse(x.toString()) ?? 0.0;
+  if (v['metodo_pago'] == metodoPuro) {
+    return double.tryParse(v['total']?.toString() ?? '0') ?? 0.0;
+  }
+  return 0.0;
+}
+
+/// La venta de un bono no trae productos: va en COMPRA DE BONOS, no aquí.
+bool _esVentaDeProductos(Map<String, dynamic> v) =>
+    (v['productos'] as List?)?.isNotEmpty ?? true;
+
+/// Lo que entró por transferencia en las ventas [metodos], por columna
+/// (Nequi, DaviPlata, Bancolombia) según la cuenta de cada venta. Cuenta
+/// también la parte por transferencia de las ventas mixtas, que antes se
+/// quedaba por fuera.
+Map<MedioPago, double> _ventasTransferPorColumna(
+    Iterable<Map<String, dynamic>> ventas, Set<String> metodos) {
+  final out = <MedioPago, double>{};
+  for (final v in ventas) {
+    if (!metodos.contains(v['metodo_pago'])) continue;
+    if (!_esVentaDeProductos(v)) continue;
+    final monto = _parteVenta(v, 'monto_transferencia',
+        v['metodo_pago'] == 'bono_transferencia' ? 'bono_transferencia' : 'transferencia');
+    if (monto == 0) continue;
+    final col = _columnaCuenta(v['cuenta_tipo'] as String?);
     out[col] = (out[col] ?? 0) + monto;
   }
   return out;
@@ -122,23 +158,28 @@ RegistroMovimientoData construirRegistroDiario(
   final devEfNeto =
       full.cambiosCobrarEf - full.cambiosDevEf - full.devolucionesDirectasEf;
 
+  // Incluye la parte por datáfono / transferencia de las ventas mixtas:
+  // antes solo contaban las ventas pagadas enteras por ese medio y los
+  // reportes no coincidían.
   final dtTotal = full.ventasTarjeta +
+      full.ventasMixtoTarjeta +
       full.abonosTarjeta +
       full.ingresosSepTarjeta -
       full.compraBonaTarjeta;
   final trTotal = full.ventasTransferencia +
+      full.ventasMixtoTransferencia +
       full.abonosTransferencia +
       full.ingresosSepTransferencia -
       full.compraBonasTransferencia;
 
   final nVentas = full.numTransacciones - full.numCompraBonos;
-  final dtCount =
-      full.ventasDetalle.where((v) => v['metodo_pago'] == 'tarjeta').length -
-          (full.compraBonaTarjeta > 0 ? 1 : 0);
-  final trCount = full.ventasDetalle
-          .where((v) => v['metodo_pago'] == 'transferencia')
-          .length -
-      (full.compraBonasTransferencia > 0 ? 1 : 0);
+  int contar(String campo, String puro) => full.ventasDetalle
+      .where((v) => (v['metodo_pago'] == puro || v['metodo_pago'] == 'mixto') &&
+          _esVentaDeProductos(v) &&
+          _parteVenta(v, campo, puro) > 0)
+      .length;
+  final dtCount = contar('monto_tarjeta', 'tarjeta');
+  final trCount = contar('monto_transferencia', 'transferencia');
 
   // -- Gastos repartidos por metodo de pago --------------
   final gastosPorMedio = <MedioPago, double>{};
@@ -247,7 +288,7 @@ RegistroMovimientoData construirRegistroDiario(
           montos: _repartir(
               trTotal,
               _sumarMapas(
-                _transferPorColumna(full.ventasDetalle, campoMonto: 'total'),
+                _ventasTransferPorColumna(full.ventasDetalle, {'transferencia', 'mixto'}),
                 _transferPorColumna(full.abonosDetalle),
               ))),
       FilaRegistro(
@@ -266,9 +307,7 @@ RegistroMovimientoData construirRegistroDiario(
               MedioPago.datafono: full.ventasBonoTarjeta,
             ..._repartir(
                 full.ventasBonoTransferencia,
-                _transferPorColumna(full.ventasDetalle,
-                    campoMonto: 'total',
-                    donde: (v) => v['metodo_pago'] == 'bono_transferencia')),
+                _ventasTransferPorColumna(full.ventasDetalle, {'bono_transferencia'})),
             if (full.ventasBonoDifBonoParte > 0)
               MedioPago.bono: full.ventasBonoDifBonoParte,
           }),
@@ -304,5 +343,86 @@ RegistroMovimientoData construirRegistroDiario(
       cantidad: full.numTransacciones,
       montos: {MedioPago.efectivo: full.montoFinalReal - full.saldoInicial},
     ),
+  );
+}
+
+
+/// Arma una SesionHistorial desde el resumen del cierre (antes de cerrar, o
+/// si el detalle del servidor no llega). Así el registro diario del paso 4,
+/// el de la tarjeta de caja cerrada y el de Formatos Diarios salen del MISMO
+/// constructor. Antes cada pantalla tenía su copia: no repartían las ventas
+/// mixtas y mandaban toda transferencia a Bancolombia.
+SesionHistorial sesionDesdeResumen(
+  ResumenCierre r, {
+  required double montoFinal,
+  String observaciones = '',
+  List<Map<String, dynamic>> cuentasResumen = const [],
+}) {
+  final v = r.ventas, a = r.abonos, d = r.devoluciones, cb = r.compraBonos;
+  return SesionHistorial(
+    id: r.sesionId,
+    empleadoNombre: r.empleadoNombre,
+    tiendaNombre: r.tiendaNombre,
+    fechaApertura: r.fechaApertura,
+    fechaCierre: DateTime.now().toIso8601String(),
+    estado: 'cerrada',
+    observaciones: observaciones,
+    saldoInicial: r.montoInicial,
+    ventasEfectivo: v.efectivo,
+    ventasTarjeta: v.tarjeta,
+    ventasTransferencia: v.transferencia,
+    ventasMixto: v.mixto,
+    ventasMixtoEfectivo: v.mixtoEfectivo,
+    ventasMixtoTarjeta: v.mixtoTarjeta,
+    ventasMixtoTransferencia: v.mixtoTransferencia,
+    ventasBono: v.bono,
+    ventasBonoNum: v.bonoNum,
+    ventasBonoEfectivo: v.bonoEfectivo,
+    ventasBonoTarjeta: v.bonoTarjeta,
+    ventasBonoTransferencia: v.bonoTransferencia,
+    ventasBonoDifBonoParte: v.bonoDifBonoParte,
+    ventasBonoDifNum: v.bonoDifNum,
+    ventasTotal: v.total,
+    gastosTotal: r.gastos.total,
+    numGastos: r.gastos.cantidad,
+    gastosDetalle: [
+      for (final g in r.gastos.detalle)
+        {'categoria': g.categoria, 'descripcion': '', 'monto': g.monto, 'metodo_pago': g.metodoPago},
+    ],
+    abonosEfectivo: a.efectivo,
+    abonosTarjeta: a.tarjeta,
+    abonosTransferencia: a.transferencia,
+    abonosTotal: a.total,
+    abonosCreditoEfectivo: a.creditoEfectivo,
+    numAbonos: a.cantidad,
+    ingresosSepEfectivo: a.ingresosSepEfectivo,
+    ingresosSepTarjeta: a.ingresosSepTarjeta,
+    ingresosSepTransferencia: a.ingresosSepTransferencia,
+    numIngresosSep: a.numIngresosSep,
+    cancelacionesEfectivo: a.cancelacionesEfectivo,
+    ingresosManual: a.ingresosManual,
+    abonosDetalle: a.detalle,
+    devolucionesEfectivo: d.netoEfectivo,
+    devolucionesDirectasEf: d.efectivo,
+    cambiosCobrarEf: d.cambiosCobrar,
+    cambiosDevEf: d.cambiosDevolver,
+    cambiosCobrarTar: d.cambiosCobrarTar,
+    cambiosDevTar: d.cambiosDevTar,
+    cambiosCobrarTra: d.cambiosCobrarTra,
+    cambiosDevTra: d.cambiosDevTra,
+    numDevoluciones: d.cantidad,
+    numCambiosProducto: d.cambiosProducto,
+    devolucionesDetalle: d.detalle,
+    compraBonasEfectivo: cb.efectivo,
+    compraBonaTarjeta: cb.tarjeta,
+    compraBonasTransferencia: cb.transferencia,
+    compraBonasTotal: cb.total,
+    numCompraBonos: cb.cantidad,
+    ventasDetalle: r.ventasDetalle,
+    cuentasResumen: cuentasResumen,
+    montoFinalSistema: r.montoEsperadoCaja,
+    montoFinalReal: montoFinal,
+    diferencia: montoFinal - r.montoEsperadoCaja,
+    numTransacciones: v.numTransacciones,
   );
 }

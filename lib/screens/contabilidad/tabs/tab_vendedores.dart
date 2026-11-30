@@ -367,7 +367,8 @@ class _DetalleVendedorSheet extends StatelessWidget {
     final efectivo      = _v('ventas_efectivo');
     final tarjeta       = _v('ventas_tarjeta');
     final transferencia = _v('ventas_transferencia');
-    final mixto         = _v('ventas_mixto');
+    final mixto         = _v('ventas_mixto');   // 0 en servidores nuevos: ya va repartido
+    final bono          = _v('ventas_bono');
     final credito       = _v('ventas_credito');
     final numDev        = _i('num_devoluciones');
     final totalDev      = _v('total_devoluciones');
@@ -399,7 +400,7 @@ class _DetalleVendedorSheet extends StatelessWidget {
             controller: ctrl,
             padding: const EdgeInsets.all(16),
             children: [
-              _buildMetodosPago(efectivo, tarjeta, transferencia, mixto, credito, total),
+              _buildMetodosPago(efectivo, tarjeta, transferencia, mixto, credito, total, bono: bono),
               const SizedBox(height: 14),
               _buildDesempeno(promedio, descuentos, ventaMax, ventaMin, numDev, totalDev),
               if (porDia.length > 1) ...[
@@ -450,12 +451,14 @@ class _DetalleVendedorSheet extends StatelessWidget {
     );
   }
 
-  Widget _buildMetodosPago(double ef, double tj, double tr, double mx, double cr, double total) {
+  Widget _buildMetodosPago(double ef, double tj, double tr, double mx, double cr, double total,
+      {double bono = 0}) {
     final metodos = <_MetodoPago>[
       _MetodoPago('Efectivo',        ef, Icons.payments_outlined,    _green),
       _MetodoPago('Tarjeta',         tj, Icons.credit_card_outlined,  _blue),
       _MetodoPago('Transferencia',   tr, Icons.send_outlined,         _teal),
       _MetodoPago('Mixto',           mx, Icons.shuffle_outlined,      _purple),
+      _MetodoPago('Pagado con bonos', bono, Icons.card_giftcard_outlined, _purple),
       if (cr > 0)
         _MetodoPago('Crédito',       cr, Icons.schedule_outlined,     _amber),
     ].where((m) => m.monto > 0).toList();

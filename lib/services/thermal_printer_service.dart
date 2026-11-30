@@ -1463,11 +1463,14 @@ class ThermalPrinterService {
       ...gen.hr(),
 
       // ── Valor a entregar (sin base) ────────────────────────
+      // Lo contado (si ya se contó) menos la base; antes usaba lo esperado
+      // y no sumaba el sobrante ni restaba el faltante.
       ...gen.text('===== EFECTIVO A ENTREGAR ====',
         styles: PosStyles(align: PosAlign.center, bold: true)),
       ...gen.row([
-        PosColumn(text: 'Efectivo esperado:', width: 7, styles: const PosStyles()),
-        PosColumn(text: '\$${fmt.format(sesion.montoEsperado)}', width: 5,
+        PosColumn(text: sesion.abierta ? 'Efectivo esperado:' : 'Efectivo contado:',
+          width: 7, styles: const PosStyles()),
+        PosColumn(text: '\$${fmt.format(sesion.abierta ? sesion.montoEsperado : sesion.saldo_final)}', width: 5,
           styles: PosStyles(align: PosAlign.right)),
       ]),
       ...gen.row([
@@ -1476,7 +1479,7 @@ class ThermalPrinterService {
           styles: PosStyles(align: PosAlign.right)),
       ]),
       ...gen.emptyLines(1),
-      ...gen.text('\$${fmt.format(sesion.montoEsperado - sesion.saldo_inicial)}',
+      ...gen.text('\$${fmt.format((sesion.abierta ? sesion.montoEsperado : sesion.saldo_final) - sesion.saldo_inicial)}',
         styles: PosStyles(align: PosAlign.center, bold: true,
           height: PosTextSize.size2, width: PosTextSize.size2)),
       ...gen.text('(efectivo a entregar)',

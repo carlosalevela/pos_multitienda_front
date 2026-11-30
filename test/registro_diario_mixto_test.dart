@@ -1,0 +1,95 @@
+// Registro de movimiento diario con ventas mixtas (turno real #81).
+//
+// FAC-000349 fue mixta: $11.000 en efectivo + $14.000 por Nequi. Antes la
+// fila TRANSFERENCIAS solo sumaba las ventas pagadas enteras por
+// transferencia ($28.000) y dejaba por fuera los $14.000 de Nequi.
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pos_multitienda_app/models/resumen_cierre.dart';
+import 'package:pos_multitienda_app/models/sesion_historial.dart';
+import 'package:pos_multitienda_app/screens/caja/widgets/registro_movimiento_diario.dart';
+import 'package:pos_multitienda_app/services/registro_diario_builder.dart';
+
+Map<String, dynamic> _v(String fac, String metodo, double total,
+        {String? cuenta, double ef = 0, double tr = 0, double tar = 0}) =>
+    {
+      'numero_factura': fac,
+      'metodo_pago': metodo,
+      'total': total,
+      'cuenta_tipo': cuenta,
+      'monto_efectivo': ef,
+      'monto_transferencia': tr,
+      'monto_tarjeta': tar,
+      'productos': [{'producto': 'X', 'cantidad': 1}],
+    };
+
+SesionHistorial _turno81({bool sinPartes = false}) {
+  var ventas = [
+    _v('342', 'transferencia', 28000, cuenta: 'nequi', tr: 28000),
+    _v('343', 'efectivo', 26000, ef: 26000),
+    _v('344', 'efectivo', 44500, ef: 44500),
+    _v('345', 'efectivo', 5000, ef: 5000),
+    _v('346', 'efectivo', 8000, ef: 8000),
+    _v('347', 'efectivo', 19000, ef: 19000),
+    _v('348', 'efectivo', 22000, ef: 22000),
+    _v('349', 'mixto', 25000, cuenta: 'nequi', ef: 11000, tr: 14000),
+  ];
+  if (sinPartes) {
+    // Servidor viejo: sin monto_* por venta.
+    ventas = [for (final v in ventas) {...v}..removeWhere((k, _) => k.startsWith('monto_'))];
+  }
+  return SesionHistorial(
+    id: 81, empleadoNombre: 'Carlos Velasco', tiendaNombre: 'Variedades Morenita',
+    fechaApertura: '2026-11-29T12:01:00', fechaCierre: '2026-11-29T18:22:00',
+    estado: 'cerrada', observaciones: '', saldoInicial: 100000,
+    ventasEfectivo: 124500, ventasTarjeta: 0, ventasTransferencia: 28000,
+    ventasMixto: 25000, ventasMixtoEfectivo: 11000, ventasMixtoTransferencia: 14000,
+    ventasTotal: 177500, gastosTotal: 0,
+    abonosEfectivo: 0, abonosTarjeta: 0, abonosTransferencia: 0, abonosTotal: 0,
+    abonosCreditoEfectivo: 0, numAbonos: 0,
+    devolucionesEfectivo: 0, numDevoluciones: 0, numCambiosProducto: 0,
+    ventasDetalle: ventas,
+    montoFinalSistema: 235500, montoFinalReal: 238500, diferencia: 3000,
+    numTransacciones: 8,
+  );
+}
+
+FilaRegistro _fila(RegistroMovimientoData d, String concepto) =>
+    d.filas.firstWhere((f) => f.concepto == concepto);
+
+void main() {
+  test('transferencias suma la parte Nequi de la venta mixta, en su columna', () {
+    final d = construirRegistroDiario(_turno81());
+    final tr = _fila(d, 'TRANSFERENCIAS');
+    expect(tr.montos, {MedioPago.nequi: 42000});
+    expect(tr.cantidad, 2);
+    expect(_fila(d, 'VENTAS EN CAJA').montos[MedioPago.efectivo], 135500);
+    expect(d.totalEntregado.montos[MedioPago.efectivo], 138500); // contado − base
+  });
+
+  test('con el servidor viejo (sin partes por venta) el total igual cuadra', () {
+    final d = construirRegistroDiario(_turno81(sinPartes: true));
+    final tr = _fila(d, 'TRANSFERENCIAS');
+    expect(tr.montos.values.fold<double>(0, (a, b) => a + b), 42000);
+  });
+
+  test('paso 4 del cierre (desde el resumen) sale igual: Nequi 42.000', () {
+    final r = ResumenCierre.fromJson({
+      'sesion_id': 81, 'tienda_nombre': 'Variedades Morenita', 'empleado_nombre': 'Carlos Velasco',
+      'fecha_apertura': '2026-11-29T12:01:00', 'monto_inicial': 100000, 'monto_esperado_caja': 235500,
+      'ventas': {'efectivo': 124500, 'tarjeta': 0, 'transferencia': 28000, 'mixto': 25000,
+                 'mixto_efectivo': 11000, 'mixto_transferencia': 14000, 'total': 177500,
+                 'num_transacciones': 8},
+      'gastos': {'efectivo': 0, 'otros': 0, 'total': 0, 'detalle': []},
+      'ventas_detalle': _turno81().ventasDetalle,
+    });
+    expect(r.ventas.medioEfectivo, 135500);
+    expect(r.ventas.medioTransferencia, 42000);
+    expect(r.ventas.medioEfectivo + r.ventas.medioTarjeta + r.ventas.medioTransferencia +
+        r.ventas.medioBono + r.ventas.medioOtros, r.ventas.total);
+    final d = construirRegistroDiario(sesionDesdeResumen(r, montoFinal: 238500));
+    expect(_fila(d, 'TRANSFERENCIAS').montos, {MedioPago.nequi: 42000});
+    expect(_fila(d, 'SOBRANTES').montos[MedioPago.efectivo], 3000);
+    expect(d.totalEntregado.montos[MedioPago.efectivo], 138500);
+  });
+}

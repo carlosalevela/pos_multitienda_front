@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pos_multitienda_app/services/memorando_modelos.dart';
 import 'package:pos_multitienda_app/services/nomina_pdf_service.dart';
 import 'package:pos_multitienda_app/services/nomina_service.dart';
 
@@ -94,7 +95,29 @@ void main() {
     final m = DocumentoTrabajador(id: 1, trabajador: 1, tipo: 'memorando', numero: 1,
         fecha: DateTime(2026, 10, 14), motivo: 'Llegadas tarde',
         hechos: 'Los días 7, 9 y 10 de octubre llegó a las 9:25, 9:40 y 9:20; la hora de entrada es 9:00 a. m.');
+    // Memorando viejo (sin cuerpo): sale con el formato de la empresa, armado
+    // con el modelo de su motivo.
     await guardar('memorando.pdf', await NominaPdf.memorando(t, m,
         tienda: 'Consentida Accesorios', ciudad: '', empleador: 'Carlos Velasco'));
+  });
+
+  test('memorando con el formato de la empresa (Unicentro)', () async {
+    final t = Trabajador(id: 1, tienda: 1, nombres: 'Leidy Johana Estrada Patiño', cedula: '1085221447',
+        cargo: 'Asesora comercial');
+    const lugar = 'Consentida Accesorios – Centro Comercial Unicentro';
+    final modelo = modeloMemorando('Llegadas tarde', empresa: 'Consentida – Boutique y Accesorios', lugar: lugar);
+    expect(modelo.parrafos.where((p) => p.contains('Unicentro')).length, 2);
+    final m = DocumentoTrabajador(id: 3, trabajador: 1, tipo: 'memorando', numero: 3,
+        fecha: DateTime(2026, 11, 30), motivo: 'Llegadas tarde', lugar: lugar,
+        asunto: modelo.asunto,
+        hechos: 'Los días 24, 26 y 28 de noviembre llegó a las 9:25, 9:40 y 9:20 a. m.',
+        cuerpo: cuerpoMemorando(modelo, 'Los días 24, 26 y 28 de noviembre llegó a las 9:25, 9:40 y 9:20 a. m.'),
+        solicitudes: modelo.solicitudes.join('\n'));
+    await guardar('memorando_empresa.pdf', await NominaPdf.memorando(t, m,
+        tienda: 'Consentida Accesorios', empresa: 'Consentida – Boutique y Accesorios'));
+    // Sin centro comercial: no habla de Unicentro ni de la multa.
+    final sinCc = modeloMemorando('Llegadas tarde', empresa: 'Consentida', lugar: 'Consentida Centro');
+    expect(sinCc.parrafos.any((p) => p.contains('Unicentro') || p.contains('centro comercial')), isFalse);
+    expect(cierreMemorando('Consentida Centro').last, isNot(contains('ante el')));
   });
 }

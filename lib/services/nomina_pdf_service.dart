@@ -20,6 +20,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
+import 'memorando_modelos.dart';
 import 'nomina_service.dart';
 
 const _verde = PdfColor.fromInt(0xFF006C49);
@@ -545,65 +546,120 @@ class NominaPdf {
 
   // ── Memorando ───────────────────────────────────────────────
 
+  /// Memorando con el formato de la administración: encabezado centrado,
+  /// Asunto / Fecha / Para / De / Lugar, párrafos, "Por lo anterior, se
+  /// solicita", cierre, "Atentamente" y constancia de recibido (con dos
+  /// testigos por si no firma). Los viejos salen igual, con el modelo.
   static Future<Uint8List> memorando(Trabajador t, DocumentoTrabajador m,
-      {required String tienda, String ciudad = '', String empleador = ''}) async {
+      {required String tienda, String ciudad = '', String empleador = '', String empresa = ''}) async {
     final doc = pw.Document(title: 'Memorando ${m.numero}');
     final f = m.fecha;
     final fecha = '${f.day} de ${meses[f.month]} de ${f.year}';
-    doc.addPage(pw.Page(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(48),
-      build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+    final nombreEmpresa = (empresa.isNotEmpty ? empresa : tienda).toUpperCase();
+    final x = textoMemorando(
+      motivo: m.motivo, hechos: m.hechos, asunto: m.asunto, lugar: m.lugar,
+      cuerpo: m.cuerpo, solicitudes: m.solicitudes,
+      empresa: empresa.isNotEmpty ? empresa : tienda, lugarPorDefecto: tienda,
+    );
+    // La letra base del PDF no tiene guion largo ni comillas curvas: salían
+    // como cuadritos. Se cambian por sus equivalentes simples.
+    String l(String v) => v
+        .replaceAll(RegExp('[–—]'), '-')
+        .replaceAll(RegExp('[“”]'), '"')
+        .replaceAll(RegExp('[‘’]'), "'");
+    const tam = 10.0;
+    final cuerpoT = _t(tam);
+    pw.Widget dato(String k, String v) => pw.RichText(text: pw.TextSpan(style: cuerpoT, children: [
+          pw.TextSpan(text: '$k: ', style: _t(tam, b: true)),
+          pw.TextSpan(text: l(v)),
+        ]));
+    pw.Widget parrafo(String p) => pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 6),
+        child: pw.Text(l(p), style: cuerpoT, textAlign: pw.TextAlign.justify));
+    final para = [
+      t.nombres,
+      if (t.cedula.isNotEmpty) 'C.C. ${_cedula(t.cedula)}',
+      if (t.cargo.isNotEmpty) t.cargo,
+    ].join(' · ');
+    final marca = marcaEmpresa(empresa.isNotEmpty ? empresa : tienda);
+    final de = 'Administración${marca.isEmpty ? '' : ' - $marca'}';
+    final empresaL = l(nombreEmpresa);
+
+    doc.addPage(pw.MultiPage(
+      pageFormat: PdfPageFormat.letter,
+      margin: const pw.EdgeInsets.fromLTRB(58, 40, 58, 40),
+      header: (c) => pw.Align(
+        alignment: pw.Alignment.centerRight,
+        child: pw.Text('Memorando N.º ${m.numero}${c.pagesCount > 1 ? ' · pág. ${c.pageNumber}' : ''}',
+            style: _t(8, c: _texto2)),
+      ),
+      build: (_) => [
+        pw.SizedBox(height: 4),
+        pw.Center(child: pw.Text(empresaL, style: _t(13.5, b: true), textAlign: pw.TextAlign.center)),
+        pw.SizedBox(height: 4),
+        pw.Center(child: pw.Text('MEMORANDO - LLAMADO DE ATENCIÓN', style: _t(10.5, b: true))),
+        pw.SizedBox(height: 14),
+        dato('Asunto', x.asunto),
+        pw.SizedBox(height: 7),
+        dato('Fecha', ciudad.isEmpty ? fecha : '$ciudad, $fecha'),
+        dato('Para', para),
+        dato('De', de),
+        if (x.lugar.isNotEmpty) dato('Lugar', x.lugar),
+        pw.SizedBox(height: 12),
+        for (final p in x.parrafos) parrafo(p),
+        if (x.solicitudes.isNotEmpty) ...[
+          pw.Text('Por lo anterior, se solicita:', style: _t(tam, b: true)),
+          pw.SizedBox(height: 4),
+          for (var k = 0; k < x.solicitudes.length; k++)
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(left: 10, bottom: 2),
+              child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                pw.SizedBox(width: 16, child: pw.Text('${k + 1}.', style: cuerpoT)),
+                pw.Expanded(child: pw.Text(l(x.solicitudes[k]), style: cuerpoT)),
+              ]),
+            ),
+          pw.SizedBox(height: 5),
+        ],
+        for (final p in cierreMemorando(x.lugar)) parrafo(p),
+        // Firma y constancia: cada bloque entero, nunca partido entre páginas.
         pw.Container(
-          padding: const pw.EdgeInsets.only(bottom: 8),
+          padding: const pw.EdgeInsets.only(top: 10),
+          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            pw.Text('Atentamente,', style: _t(tam, b: true)),
+            pw.SizedBox(height: 30),
+            pw.Container(width: 230, height: .8, color: PdfColors.black),
+            pw.SizedBox(height: 3),
+            pw.Text('ADMINISTRACIÓN', style: _t(9.5)),
+            if (empleador.isNotEmpty) pw.Text(l(empleador), style: _t(9)),
+            pw.Text(empresaL, style: _t(9.5)),
+          ]),
+        ),
+        pw.Container(
+          margin: const pw.EdgeInsets.only(top: 14),
+          padding: const pw.EdgeInsets.only(top: 8),
           decoration: const pw.BoxDecoration(
-              border: pw.Border(bottom: pw.BorderSide(color: _verde, width: 2))),
-          child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Text(tienda.toUpperCase(), style: _t(14, b: true)),
-            pw.Spacer(),
-            pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
-              pw.Text(ciudad.isEmpty ? fecha : '$ciudad, $fecha', style: _t(9.5, c: _texto2)),
-              pw.Text('Memorando N.º ${m.numero}', style: _t(9.5, b: true)),
+              border: pw.Border(top: pw.BorderSide(color: PdfColors.black, width: 1))),
+          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            pw.Text('CONSTANCIA DE RECIBIDO', style: _t(tam, b: true)),
+            pw.SizedBox(height: 8),
+            pw.Text('Nombre: ${t.nombres}', style: cuerpoT),
+            pw.SizedBox(height: 11),
+            pw.Text('Firma: ______________________________________', style: cuerpoT),
+            pw.SizedBox(height: 11),
+            pw.Text('Fecha: ______________________________________', style: cuerpoT),
+            pw.SizedBox(height: 6),
+            pw.Text('La firma de recibido deja constancia de la entrega y conocimiento del presente memorando. '
+                'Si se niega a firmar, firman dos testigos:',
+                style: pw.TextStyle(fontSize: 8, fontStyle: pw.FontStyle.italic, color: _texto2)),
+            pw.SizedBox(height: 24),
+            pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+              pw.Expanded(child: _lineaFirma('Testigo 1 · Nombre y C.C.', '', '')),
+              pw.SizedBox(width: 40),
+              pw.Expanded(child: _lineaFirma('Testigo 2 · Nombre y C.C.', '', '')),
             ]),
           ]),
         ),
-        pw.SizedBox(height: 18),
-        pw.RichText(text: pw.TextSpan(style: _t(10.5), children: [
-          pw.TextSpan(text: 'Para: ', style: _t(10.5, b: true)),
-          pw.TextSpan(text: '${t.nombres}${t.cedula.isEmpty ? '' : ' · C.C. ${_cedula(t.cedula)}'}'
-              '${t.cargo.isEmpty ? '' : ' · ${t.cargo}'}\n'),
-          pw.TextSpan(text: 'De: ', style: _t(10.5, b: true)),
-          pw.TextSpan(text: '${empleador.isEmpty ? 'Administración' : empleador} · Administración\n'),
-          pw.TextSpan(text: 'Asunto: ', style: _t(10.5, b: true)),
-          pw.TextSpan(text: 'Llamado de atención${m.motivo.isEmpty ? '' : ' por ${m.motivo.toLowerCase()}'}'),
-        ])),
-        pw.SizedBox(height: 16),
-        pw.Text('Por medio del presente se le hace un llamado de atención por los siguientes hechos:',
-            style: _t(10.5)),
-        pw.SizedBox(height: 8),
-        pw.Container(
-          width: double.infinity,
-          padding: const pw.EdgeInsets.all(10),
-          decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.grey500, width: .6)),
-          child: pw.Text(m.hechos, style: _t(10.5)),
-        ),
-        pw.SizedBox(height: 12),
-        pw.Text('Le recordamos que cumplir con el horario y las funciones de su cargo es una de sus '
-            'obligaciones como trabajador(a). Si lo desea, puede presentar sus explicaciones por '
-            'escrito dentro de los tres (3) días hábiles siguientes.', style: _t(10.5)),
-        pw.SizedBox(height: 10),
-        pw.Text('Una copia de este documento se guarda en su hoja de vida.', style: _t(10.5)),
-        pw.SizedBox(height: 70),
-        _firmas(t.nombres, t.cedula, empleador, rotuloTrabajador: 'Recibí · Firma del trabajador'),
-        pw.SizedBox(height: 6),
-        pw.Text('Fecha de recibido: ____ / ____ / ________', style: _t(9)),
-        pw.SizedBox(height: 50),
-        pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-          pw.Expanded(child: _lineaFirma('Testigo 1 (solo si se niega a firmar)', '', 'Nombre y C.C.')),
-          pw.SizedBox(width: 40),
-          pw.Expanded(child: _lineaFirma('Testigo 2', '', 'Nombre y C.C.')),
-        ]),
-      ]),
+      ],
     ));
     return doc.save();
   }

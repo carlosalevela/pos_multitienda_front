@@ -558,18 +558,14 @@ pw.Widget _ingresosUnificadosTable(SesionHistorial sesion) {
     }
   } else {
     // Sin cuentasResumen: mostrar ventas y abonos agrupados por método de pago
-    if (sesion.ventasTarjeta > 0 || sesion.abonosTarjeta > 0) {
-      filas.add(_IngFila('Datáfono / Tarjeta', 'Tarjeta',
-          sesion.ventasTarjeta, sesion.abonosTarjeta));
+    // Incluye la parte de tarjeta / transferencia de las ventas mixtas.
+    final tar = sesion.ventasTarjeta + sesion.ventasMixtoTarjeta;
+    final tra = sesion.ventasTransferencia + sesion.ventasMixtoTransferencia;
+    if (tar > 0 || sesion.abonosTarjeta > 0) {
+      filas.add(_IngFila('Datáfono / Tarjeta', 'Tarjeta', tar, sesion.abonosTarjeta));
     }
-    if (sesion.ventasTransferencia > 0 || sesion.abonosTransferencia > 0) {
-      filas.add(_IngFila('Transferencia', 'Transferencia',
-          sesion.ventasTransferencia, sesion.abonosTransferencia));
-    }
-    // Parte no-efectivo de ventas mixto (si existe)
-    final mixtoNoEf = sesion.ventasMixto - sesion.ventasMixtoEfectivo;
-    if (mixtoNoEf > 0.01) {
-      filas.add(_IngFila('Mixto (no efectivo)', 'Mixto', mixtoNoEf, 0.0));
+    if (tra > 0 || sesion.abonosTransferencia > 0) {
+      filas.add(_IngFila('Transferencia', 'Transferencia', tra, sesion.abonosTransferencia));
     }
   }
 
@@ -1366,11 +1362,13 @@ pw.Widget _cuadreCard(
                       style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold,
                           color: const PdfColor.fromInt(0xFF7C3AED), letterSpacing: 0.3)),
                   pw.SizedBox(height: 2),
-                  pw.Text('Efectivo esperado menos base (\$${_numFmt.format(s.saldoInicial)})',
+                  pw.Text('Efectivo contado menos base (\$${_numFmt.format(s.saldoInicial)})',
                       style: pw.TextStyle(fontSize: 7,
                           color: const PdfColor.fromInt(0xFF9D77E8))),
                 ]),
-                pw.Text(_m(s.montoFinalSistema - s.saldoInicial),
+                // Lo que de verdad se entrega: lo contado (con sobrante o
+                // faltante) menos la base. Antes usaba lo esperado.
+                pw.Text(_m(s.montoFinalReal - s.saldoInicial),
                     style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold,
                         color: const PdfColor.fromInt(0xFF7C3AED))),
               ],

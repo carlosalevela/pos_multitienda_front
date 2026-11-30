@@ -386,22 +386,27 @@ class ArchivoDoc {
 class DocumentoTrabajador {
   final int id, trabajador, numero;
   final String tipo, detalle, firma, testigos, motivo, hechos;
+  /// Formato de la empresa (vacíos en memorandos viejos: se usa el modelo).
+  final String asunto, lugar, cuerpo, solicitudes;
   final DateTime fecha;
   final List<ArchivoDoc> archivos;
   const DocumentoTrabajador({
     required this.id, required this.trabajador, required this.tipo,
     required this.fecha, this.numero = 0, this.detalle = '', this.firma = 'no_aplica',
     this.testigos = '', this.motivo = '', this.hechos = '', this.archivos = const [],
+    this.asunto = '', this.lugar = '', this.cuerpo = '', this.solicitudes = '',
   });
   String get tipoTexto => tiposDocumento[tipo] ?? tipo;
   /// Memorando hecho en el sistema (se puede volver a sacar el PDF).
-  bool get hechoEnSistema => tipo == 'memorando' && hechos.isNotEmpty;
+  bool get hechoEnSistema => tipo == 'memorando' && (hechos.isNotEmpty || cuerpo.isNotEmpty);
   factory DocumentoTrabajador.fromJson(Map j) => DocumentoTrabajador(
         id: _i(j['id']), trabajador: _i(j['trabajador']), tipo: '${j['tipo']}',
         fecha: _f(j['fecha']) ?? DateTime.now(), numero: _i(j['numero']),
         detalle: '${j['detalle'] ?? ''}', firma: '${j['firma'] ?? 'no_aplica'}',
         testigos: '${j['testigos'] ?? ''}', motivo: '${j['motivo'] ?? ''}',
         hechos: '${j['hechos'] ?? ''}',
+        asunto: '${j['asunto'] ?? ''}', lugar: '${j['lugar'] ?? ''}',
+        cuerpo: '${j['cuerpo'] ?? ''}', solicitudes: '${j['solicitudes'] ?? ''}',
         archivos: [
           for (final a in (j['archivos'] as List? ?? const []))
             ArchivoDoc(id: _i(a['id']), nombre: '${a['nombre']}',

@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../models/cuenta_bancaria.dart';
+import '../../services/memorando_modelos.dart';
 import '../../services/nomina_service.dart';
 import '../gastos/gastos_formularios.dart' show TiendaOpcion, gf;
 
@@ -1104,54 +1105,113 @@ class _FormDocumentoState extends State<FormDocumento> {
 class FormMemorando extends StatefulWidget {
   final String persona;
   final Color acento;
+  /// Nombre de la empresa, para el texto del modelo ("Consentida").
+  final String empresa;
+  /// Lugar con que arranca (el del último memorando, o la tienda).
+  final String lugarInicial;
   final Future<String?> Function(Map<String, dynamic> datos) onGuardar;
+  /// Ver el PDF antes de guardar (opcional).
+  final Future<void> Function(Map<String, dynamic> datos)? onVer;
   final VoidCallback onCancelar;
   const FormMemorando({super.key, required this.persona, required this.acento,
-      required this.onGuardar, required this.onCancelar});
+      required this.onGuardar, required this.onCancelar,
+      this.empresa = '', this.lugarInicial = '', this.onVer});
 
   @override
   State<FormMemorando> createState() => _FormMemorandoState();
 }
 
+/// Dos pasos: ① datos, motivo y lo propio del caso; ② el texto del modelo
+/// (editable) y lo que se le solicita. Sale con el formato de la empresa.
 class _FormMemorandoState extends State<FormMemorando> {
+  int _paso = 1;
   DateTime _fecha = DateTime.now();
   String? _motivo;
   final _otro = TextEditingController();
+  late final _lugar = TextEditingController(text: widget.lugarInicial);
+  final _asunto = TextEditingController();
   final _hechos = TextEditingController();
+  final _cuerpo = TextEditingController();
+  final List<TextEditingController> _solicitudes = [];
+  bool _asuntoEditado = false;
+  bool _textoEditado = false;
   bool _guardando = false;
   String? _error;
 
   @override
   void dispose() {
-    _otro.dispose();
-    _hechos.dispose();
+    for (final c in [_otro, _lugar, _asunto, _hechos, _cuerpo, ..._solicitudes]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  Future<void> _guardar() async {
-    final motivo = _motivo == 'Otro' ? _otro.text.trim() : _motivo;
+  String get _motivoTexto => _motivo == 'Otro' ? _otro.text.trim() : (_motivo ?? '');
+
+  ModeloMemorando get _modelo =>
+      modeloMemorando(_motivo ?? 'Otro', empresa: widget.empresa, lugar: _lugar.text.trim());
+
+  void _elegirMotivo(String m) => setState(() {
+        _motivo = m;
+        if (!_asuntoEditado) _asunto.text = m == 'Otro' ? '' : _modelo.asunto;
+        _textoEditado = false;   // otro motivo: otro texto
+      });
+
+  /// Llena el texto con el modelo (si no lo han cambiado a mano).
+  void _llenarTexto() {
+    if (_textoEditado) return;
+    final m = _modelo;
+    _cuerpo.text = cuerpoMemorando(m, _hechos.text);
+    for (final c in _solicitudes) {
+      c.dispose();
+    }
+    _solicitudes
+      ..clear()
+      ..addAll(m.solicitudes.map((x) => TextEditingController(text: x)));
+  }
+
+  void _siguiente() {
     String? p;
-    if (motivo == null || motivo.isEmpty) {
+    if (_motivoTexto.isEmpty) {
       p = 'Elige o escribe el motivo.';
     } else if (_hechos.text.trim().length < 10) {
-      p = 'Cuenta qué pasó: fechas, horas y lo que hizo.';
+      p = 'Cuenta lo propio del caso: fechas, horas y lo que pasó.';
+    } else if (_asunto.text.trim().isEmpty) {
+      p = 'Escribe el asunto.';
     }
-    if (p != null) {
-      setState(() => _error = p);
+    setState(() {
+      _error = p;
+      if (p == null) {
+        if (_asunto.text.trim().isEmpty) _asunto.text = _modelo.asunto;
+        _llenarTexto();
+        _paso = 2;
+      }
+    });
+  }
+
+  Map<String, dynamic> _datos() => {
+        'tipo': 'memorando',
+        'fecha': fechaIso(_fecha),
+        'motivo': _motivoTexto,
+        'detalle': _asunto.text.trim().isNotEmpty ? _asunto.text.trim() : _motivoTexto,
+        'hechos': _hechos.text.trim(),
+        'asunto': _asunto.text.trim(),
+        'lugar': _lugar.text.trim(),
+        'cuerpo': _cuerpo.text.trim(),
+        'solicitudes': _solicitudes.map((c) => c.text.trim()).where((x) => x.isNotEmpty).join('\n'),
+        'firma': 'pendiente',
+      };
+
+  Future<void> _guardar() async {
+    if (_cuerpo.text.trim().length < 20) {
+      setState(() => _error = 'El memorando no tiene texto.');
       return;
     }
     setState(() {
       _guardando = true;
       _error = null;
     });
-    final err = await widget.onGuardar({
-      'tipo': 'memorando',
-      'fecha': fechaIso(_fecha),
-      'motivo': motivo,
-      'detalle': motivo,
-      'hechos': _hechos.text.trim(),
-      'firma': 'pendiente',
-    });
+    final err = await widget.onGuardar(_datos());
     if (!mounted) return;
     setState(() {
       _guardando = false;
@@ -1160,41 +1220,140 @@ class _FormMemorandoState extends State<FormMemorando> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _paso == 1 ? _pasoDatos() : _pasoTexto();
+
+  Widget _pasoDatos() {
     final a = widget.acento;
     return MarcoForm(
       titulo: 'Nuevo memorando',
-      subtitulo: '${widget.persona} · sale el PDF para imprimir y firmar',
+      subtitulo: '${widget.persona} · paso 1 de 2',
       hijos: [
         const SizedBox(height: 6),
         campoFecha('Fecha', _fecha, a, () async {
           final f = await elegirFechaN(context, _fecha, ultima: DateTime.now(), ayuda: 'Fecha del memorando');
           if (f != null) setState(() => _fecha = f);
         }),
+        const SizedBox(height: 10),
+        TextField(controller: _lugar, textCapitalization: TextCapitalization.sentences,
+            onChanged: (_) => setState(() => _textoEditado = false),
+            decoration: decoN('Lugar', a, ayuda: 'Ej. Consentida Accesorios – Centro Comercial Unicentro'),
+            style: gf(size: 13.5)),
         seccionN('Motivo', a),
         Wrap(spacing: 6, runSpacing: 6, children: [
           for (final m in motivosMemorando)
-            chipN(m, _motivo == m, a, () => setState(() => _motivo = m)),
+            chipN(m, _motivo == m, a, () => _elegirMotivo(m)),
         ]),
         if (_motivo == 'Otro') ...[
           const SizedBox(height: 10),
           TextField(controller: _otro, textCapitalization: TextCapitalization.sentences,
               decoration: decoN('¿Cuál?', a), style: gf(size: 13.5)),
         ],
-        seccionN('Qué pasó', a),
+        if (_motivo != null) ...[
+          const SizedBox(height: 10),
+          avisoN('Al elegir el motivo se llena el texto con el modelo de la empresa. '
+              'Solo escribe lo propio del caso.', error: false),
+          const SizedBox(height: 10),
+          TextField(controller: _asunto, minLines: 1, maxLines: 3,
+              onChanged: (_) => _asuntoEditado = true,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: decoN('Asunto', a), style: gf(size: 13.5)),
+        ],
+        seccionN('Qué pasó (lo propio de este caso)', a),
         TextField(
           controller: _hechos,
-          minLines: 4,
-          maxLines: 8,
+          minLines: 3,
+          maxLines: 6,
+          onChanged: (_) => _textoEditado = false,
           textCapitalization: TextCapitalization.sentences,
-          decoration: decoN('Ej. Los días 7, 9 y 10 de octubre llegó a las 9:25, 9:40 y 9:20; la entrada es a las 9:00 a. m.', a),
+          decoration: decoN('Ej. Los días 7, 9 y 10 de octubre llegó a las 9:25, 9:40 y 9:20 a. m.; '
+              'la entrada es a las 9:00 a. m.', a),
           style: gf(size: 13.5, h: 1.4),
         ),
-        avisoN('Después de imprimirlo y firmarlo, súbele la foto desde su carpeta. Si se niega a firmar, '
-            'firman dos testigos.', error: false),
         if (_error != null) avisoN(_error!),
       ],
-      pie: botonesN(acento: a, texto: 'Crear y sacar PDF', guardando: _guardando,
+      pie: botonesN(acento: a, texto: 'Siguiente: revisar el texto', guardando: false,
+          onGuardar: _siguiente, onCancelar: widget.onCancelar),
+    );
+  }
+
+  Widget _pasoTexto() {
+    final a = widget.acento;
+    return MarcoForm(
+      titulo: 'Nuevo memorando',
+      subtitulo: '${widget.persona} · paso 2 de 2 · ${_motivoTexto.isEmpty ? 'texto' : _motivoTexto}',
+      hijos: [
+        seccionN('Cuerpo (puedes cambiar lo que quieras)', a),
+        TextField(
+          controller: _cuerpo,
+          minLines: 8,
+          maxLines: 18,
+          onChanged: (_) => _textoEditado = true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: decoN('Párrafos (separados por una línea en blanco)', a),
+          style: gf(size: 13, h: 1.45),
+        ),
+        seccionN('Por lo anterior, se solicita', a),
+        for (var k = 0; k < _solicitudes.length; k++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 14, right: 6),
+                child: Text('${k + 1}.', style: gf(size: 13, w: FontWeight.w800, color: a)),
+              ),
+              Expanded(
+                child: TextField(
+                  controller: _solicitudes[k],
+                  minLines: 1, maxLines: 3,
+                  onChanged: (_) => _textoEditado = true,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: decoN('Solicitud ${k + 1}', a),
+                  style: gf(size: 13),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Quitar',
+                icon: const Icon(Icons.close_rounded, size: 18, color: grisN),
+                onPressed: () => setState(() {
+                  _textoEditado = true;
+                  _solicitudes.removeAt(k).dispose();
+                }),
+              ),
+            ]),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => setState(() {
+              _textoEditado = true;
+              _solicitudes.add(TextEditingController());
+            }),
+            icon: Icon(Icons.add_rounded, size: 18, color: a),
+            label: Text('Agregar otra solicitud', style: gf(size: 12.5, w: FontWeight.w800, color: a)),
+          ),
+        ),
+        avisoN('El cierre ("Se deja constancia…", "Esperamos su compromiso…"), Atentamente y la constancia '
+            'de recibido salen siempre igual. Si se niega a firmar, firman dos testigos.', error: false),
+        Row(children: [
+          TextButton.icon(
+            onPressed: () => setState(() {
+              _paso = 1;
+              _error = null;
+            }),
+            icon: Icon(Icons.arrow_back_rounded, size: 17, color: a),
+            label: Text('Volver a los datos', style: gf(size: 12.5, w: FontWeight.w800, color: a)),
+          ),
+          const Spacer(),
+          if (widget.onVer != null)
+            TextButton.icon(
+              onPressed: () => widget.onVer!(_datos()),
+              icon: Icon(Icons.visibility_outlined, size: 17, color: a),
+              label: Text('Ver PDF', style: gf(size: 12.5, w: FontWeight.w800, color: a)),
+            ),
+        ]),
+        if (_error != null) avisoN(_error!),
+      ],
+      pie: botonesN(acento: a, texto: 'Guardar y ver PDF', guardando: _guardando,
           onGuardar: _guardar, onCancelar: widget.onCancelar),
     );
   }

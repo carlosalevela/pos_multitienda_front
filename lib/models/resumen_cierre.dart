@@ -1,5 +1,6 @@
 class VentasCierre {
   final double efectivo, tarjeta, transferencia, mixto, mixtoEfectivo, bono, total;
+  final double mixtoTarjeta, mixtoTransferencia;
   final double bonoEfectivo, bonoTarjeta, bonoTransferencia;
   final int    numTransacciones, bonoNum;
   // Porción bono usada en transacciones mixtas (bono + efectivo/tarjeta/transferencia)
@@ -10,10 +11,24 @@ class VentasCierre {
     required this.efectivo, required this.tarjeta,
     required this.transferencia, required this.mixto,
     required this.mixtoEfectivo, this.bono = 0, this.bonoNum = 0,
+    this.mixtoTarjeta = 0, this.mixtoTransferencia = 0,
     this.bonoEfectivo = 0, this.bonoTarjeta = 0, this.bonoTransferencia = 0,
     this.bonoDifBonoParte = 0, this.bonoDifNum = 0,
     required this.total, required this.numTransacciones,
   });
+
+
+  // ── Ventas por medio REAL (la misma regla del servidor, ventas/metodos.py) ──
+  // La parte de cada medio de las ventas mixtas y "bono + medio" va a su
+  // medio; la parte pagada con bono va a bonos. Efectivo + tarjeta +
+  // transferencia + bonos + crédito = total. Antes las pantallas mostraban
+  // "Mixto" como si fuera un medio y la tarjeta o la transferencia no cuadraban.
+  double get medioEfectivo      => efectivo + mixtoEfectivo + bonoEfectivo;
+  double get medioTarjeta       => tarjeta + mixtoTarjeta + bonoTarjeta;
+  double get medioTransferencia => transferencia + mixtoTransferencia + bonoTransferencia;
+  double get medioBono          => bono + bonoDifBonoParte;
+  double get medioOtros => (total - medioEfectivo - medioTarjeta - medioTransferencia - medioBono)
+      .clamp(0, double.infinity).toDouble();
 
   factory VentasCierre.fromJson(Map<String, dynamic> j) => VentasCierre(
     efectivo:          double.tryParse(j['efectivo']?.toString()               ?? '0') ?? 0.0,
@@ -21,6 +36,8 @@ class VentasCierre {
     transferencia:     double.tryParse(j['transferencia']?.toString()          ?? '0') ?? 0.0,
     mixto:             double.tryParse(j['mixto']?.toString()                  ?? '0') ?? 0.0,
     mixtoEfectivo:     double.tryParse(j['mixto_efectivo']?.toString()         ?? '0') ?? 0.0,
+    mixtoTarjeta:      double.tryParse(j['mixto_tarjeta']?.toString()          ?? '0') ?? 0.0,
+    mixtoTransferencia:double.tryParse(j['mixto_transferencia']?.toString()    ?? '0') ?? 0.0,
     bono:              double.tryParse(j['bono']?.toString()                   ?? '0') ?? 0.0,
     bonoNum:           (j['bono_num'] as num?)?.toInt() ?? 0,
     bonoEfectivo:      double.tryParse(j['bono_efectivo']?.toString()          ?? '0') ?? 0.0,

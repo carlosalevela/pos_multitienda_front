@@ -1636,7 +1636,8 @@ class ReportePdfService {
                                 color: PdfColors.white)),
                           pw.SizedBox(height: 4),
                           pw.Text(
-                            '\$${_fmt((sesion.montoEsperado as double) - (sesion.saldo_inicial as double))}',
+                            // Lo contado menos la base (con sobrante o faltante).
+                            '\$${_fmt((sesion.abierta ? sesion.montoEsperado as double : sesion.saldo_final as double) - (sesion.saldo_inicial as double))}',
                             style: pw.TextStyle(font: fontBold, fontSize: 20,
                                 color: PdfColors.white)),
                           pw.Text('(sin contar la base)',

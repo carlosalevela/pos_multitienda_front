@@ -320,19 +320,14 @@ class _CorteCajaDialogState extends State<CorteCajaDialog>
             accentColor: _cGreen,
             accentBg: _cGreenLt,
             child: Column(children: [
-              _ItemRow('Efectivo',      r.ventas.efectivo,      _cGreen,  Icons.payments_rounded),
-              _ItemRow('Tarjeta',       r.ventas.tarjeta,       _cBlue,   Icons.credit_card_rounded),
-              _ItemRow('Transferencia', r.ventas.transferencia, _cPurple, Icons.swap_horiz_rounded),
-              if (r.ventas.mixto > 0)
-                _ItemRow('Mixto',       r.ventas.mixto,         _cAmber,  Icons.compare_arrows_rounded),
-              if (r.ventas.bono > 0)
-                _ItemRow('Bono (100%)',    r.ventas.bono,              _cAmber, Icons.card_giftcard_rounded),
-              if (r.ventas.bonoEfectivo > 0)
-                _ItemRow('Bono+Ef. (ef.)', r.ventas.bonoEfectivo,     _cGreen, Icons.card_giftcard_rounded),
-              if (r.ventas.bonoTarjeta > 0)
-                _ItemRow('Bono+Tar.',      r.ventas.bonoTarjeta,      _cBlue,  Icons.card_giftcard_rounded),
-              if (r.ventas.bonoTransferencia > 0)
-                _ItemRow('Bono+Tra.',      r.ventas.bonoTransferencia, _cPurple, Icons.card_giftcard_rounded),
+              // Por medio real: las mixtas y "bono + medio" repartidas.
+              _ItemRow('Efectivo',      r.ventas.medioEfectivo,      _cGreen,  Icons.payments_rounded),
+              _ItemRow('Tarjeta',       r.ventas.medioTarjeta,       _cBlue,   Icons.credit_card_rounded),
+              _ItemRow('Transferencia', r.ventas.medioTransferencia, _cPurple, Icons.swap_horiz_rounded),
+              if (r.ventas.medioBono > 0)
+                _ItemRow('Pagado con bonos', r.ventas.medioBono,     _cAmber,  Icons.card_giftcard_rounded),
+              if (r.ventas.medioOtros > 0)
+                _ItemRow('A crédito',   r.ventas.medioOtros,         _cAmber,  Icons.schedule_rounded),
               const _CardDiv(),
               _TotalRow('TOTAL VENTAS', _f(r.ventas.total), _cNavy),
               const SizedBox(height: 6),
@@ -1021,35 +1016,16 @@ class _CorteCajaDialogState extends State<CorteCajaDialog>
 
           // ── Resumen ventas ───────────────────────────────────
           rsec('VENTAS'),
-          rrow('Efectivo',         _f(r.ventas.efectivo)),
-          if (r.ventas.tarjeta > 0)
-            rrow('Tarjeta',        _f(r.ventas.tarjeta)),
-          if (r.ventas.transferencia > 0)
-            rrow('Transferencia',  _f(r.ventas.transferencia)),
-          if (r.ventas.mixto > 0) ...[
-            rrow('Mixto',          _f(r.ventas.mixto)),
-            if (r.ventas.mixtoEfectivo > 0)
-              rrow('  Mixto ef.',  _f(r.ventas.mixtoEfectivo)),
-          ],
-          if (r.ventas.bono > 0)
-            rrow('Bonos redimidos', _f(r.ventas.bono)),
-          if (r.ventas.bonoDifBonoParte > 0 ||
-              r.ventas.bonoEfectivo > 0 ||
-              r.ventas.bonoTarjeta > 0 ||
-              r.ventas.bonoTransferencia > 0) ...[
-            rrow('Bonos+dif.', _f(r.ventas.bonoDifBonoParte +
-                r.ventas.bonoEfectivo +
-                r.ventas.bonoTarjeta +
-                r.ventas.bonoTransferencia)),
-            if (r.ventas.bonoEfectivo > 0)
-              rrow('  ef.',    _f(r.ventas.bonoEfectivo),      valC: kInkMid),
-            if (r.ventas.bonoTarjeta > 0)
-              rrow('  tar.',   _f(r.ventas.bonoTarjeta),       valC: kInkMid),
-            if (r.ventas.bonoTransferencia > 0)
-              rrow('  tra.',   _f(r.ventas.bonoTransferencia), valC: kInkMid),
-            if (r.ventas.bonoDifBonoParte > 0)
-              rrow('  bono',   _f(r.ventas.bonoDifBonoParte),  valC: kInkMid),
-          ],
+          // Por medio real: las mixtas y "bono + medio" repartidas.
+          rrow('Efectivo',         _f(r.ventas.medioEfectivo)),
+          if (r.ventas.medioTarjeta > 0)
+            rrow('Tarjeta',        _f(r.ventas.medioTarjeta)),
+          if (r.ventas.medioTransferencia > 0)
+            rrow('Transferencia',  _f(r.ventas.medioTransferencia)),
+          if (r.ventas.medioBono > 0)
+            rrow('Pagado con bonos', _f(r.ventas.medioBono)),
+          if (r.ventas.medioOtros > 0)
+            rrow('A crédito',      _f(r.ventas.medioOtros)),
           rdiv(),
           rrow('TOTAL',          _f(r.ventas.total), bold: true),
           rrow('Transacciones',  '${r.ventas.numTransacciones}'),
@@ -1151,114 +1127,11 @@ class _CorteCajaDialogState extends State<CorteCajaDialog>
   // PASO 4 — Registro de Movimiento Diario (preview)
   // ══════════════════════════════════════════════════
   Widget _buildPaso4(ResumenCierre r) {
-    DateTime fecha;
-    try { fecha = DateTime.parse(r.fechaApertura).toLocal(); }
-    catch (_) { fecha = DateTime.now(); }
-
-    final diferencia = (_p4MontoFinal ?? 0) - r.montoEsperadoCaja;
-    final sobrante   = diferencia > 0 ? diferencia : 0.0;
-    final faltante   = diferencia < 0 ? diferencia.abs() : 0.0;
-
-    final cb        = r.compraBonos;
-    final efVentas  = r.ventas.efectivo + r.ventas.mixtoEfectivo - cb.efectivo;
-    final devEfNeto = r.devoluciones.cambiosCobrar - r.devoluciones.cambiosDevolver - r.devoluciones.efectivo;
-
-    final dtTotal   = r.ventas.tarjeta  + r.abonos.tarjeta + r.abonos.ingresosSepTarjeta - cb.tarjeta;
-    final trTotal   = r.ventas.transferencia + r.abonos.transferencia + r.abonos.ingresosSepTransferencia - cb.transferencia;
-    final nVentas   = r.ventas.numTransacciones - cb.cantidad;
-
-    final efCount   = r.ventasDetalle.where((v) {
-      final m = v['metodo_pago'] as String? ?? '';
-      return m == 'efectivo' || m == 'mixto';
-    }).length;
-    final dtCount   = r.ventasDetalle.where((v) => v['metodo_pago'] == 'tarjeta').length - (cb.tarjeta > 0 ? 1 : 0);
-    final trCount   = r.ventasDetalle.where((v) => v['metodo_pago'] == 'transferencia').length - (cb.transferencia > 0 ? 1 : 0);
-    final bonoCount = r.ventasDetalle.where((v) =>
-        (v['metodo_pago'] as String? ?? '').contains('bono')).length;
-
-    final filas = <FilaRegistro>[
-        FilaRegistro(signo: '+', concepto: 'VENTAS EN CAJA',
-            cantidad: efCount,
-            montos: efVentas > 0 ? {MedioPago.efectivo: efVentas} : {}),
-        FilaRegistro(signo: '+', concepto: 'INGRESOS SEPARADOS',
-            cantidad: r.abonos.numIngresosSep,
-            montos: {
-              if (r.abonos.ingresosSepEfectivo > 0)      MedioPago.efectivo:    r.abonos.ingresosSepEfectivo,
-              if (r.abonos.ingresosSepTarjeta > 0)       MedioPago.datafono:    r.abonos.ingresosSepTarjeta,
-              if (r.abonos.ingresosSepTransferencia > 0) MedioPago.bancolombia: r.abonos.ingresosSepTransferencia,
-            }),
-        FilaRegistro(signo: '+', concepto: 'ABONOS PAGOS CLIENTES',
-            cantidad: r.abonos.cantidad,
-            montos: {
-              if ((r.abonos.efectivo + r.abonos.creditoEfectivo) > 0) MedioPago.efectivo: r.abonos.efectivo + r.abonos.creditoEfectivo,
-              if (r.abonos.tarjeta > 0)       MedioPago.datafono:    r.abonos.tarjeta,
-              if (r.abonos.transferencia > 0) MedioPago.bancolombia: r.abonos.transferencia,
-            }),
-        FilaRegistro(signo: '+', concepto: 'DEVOLUCIONES',
-            cantidad: r.devoluciones.cantidad,
-            montos: {
-              if (devEfNeto != 0)                                MedioPago.efectivo:    devEfNeto,
-              if (r.devoluciones.netoCambiosTarjeta != 0)        MedioPago.datafono:    r.devoluciones.netoCambiosTarjeta,
-              if (r.devoluciones.netoCambiosTransferencia != 0)  MedioPago.bancolombia: r.devoluciones.netoCambiosTransferencia,
-            }),
-        FilaRegistro(signo: '+', concepto: 'COMPRA DE BONOS',
-            cantidad: r.compraBonos.cantidad,
-            montos: {
-              if (r.compraBonos.efectivo > 0)      MedioPago.efectivo:    r.compraBonos.efectivo,
-              if (r.compraBonos.tarjeta > 0)        MedioPago.datafono:    r.compraBonos.tarjeta,
-              if (r.compraBonos.transferencia > 0)  MedioPago.bancolombia: r.compraBonos.transferencia,
-            }),
-        FilaRegistro(signo: '+', concepto: 'DATÁFONO',
-            cantidad: dtCount,
-            montos: dtTotal > 0 ? {MedioPago.datafono: dtTotal} : {}),
-        FilaRegistro(signo: '+', concepto: 'TRANSFERENCIAS',
-            cantidad: trCount,
-            montos: trTotal > 0 ? {MedioPago.bancolombia: trTotal} : {}),
-        FilaRegistro(signo: '+', concepto: 'BONOS REDIMIDOS',
-            cantidad: r.ventas.bonoNum,
-            montos: r.ventas.bono > 0
-                ? {MedioPago.bono: r.ventas.bono} : {}),
-        FilaRegistro(signo: '+', concepto: 'BONOS + DIFERENCIA',
-            cantidad: r.ventas.bonoDifNum,
-            montos: {
-              if (r.ventas.bonoEfectivo > 0)        MedioPago.efectivo:    r.ventas.bonoEfectivo,
-              if (r.ventas.bonoTarjeta > 0)          MedioPago.datafono:    r.ventas.bonoTarjeta,
-              if (r.ventas.bonoTransferencia > 0)    MedioPago.bancolombia: r.ventas.bonoTransferencia,
-              if (r.ventas.bonoDifBonoParte > 0)     MedioPago.bono:        r.ventas.bonoDifBonoParte,
-            }),
-        FilaRegistro(signo: '+', concepto: 'TOTAL EFECTIVO',
-            cantidad: r.ventas.numTransacciones,
-            montos: {MedioPago.efectivo: r.montoEsperadoCaja + r.gastos.efectivo - r.montoInicial}),
-        FilaRegistro(signo: '−', concepto: 'GASTOS',
-            cantidad: r.gastos.cantidad,
-            montos: r.gastos.efectivo > 0 ? {MedioPago.efectivo: r.gastos.efectivo} : {}),
-        FilaRegistro(signo: '+', concepto: 'SOBRANTES',
-            cantidad: sobrante > 0 ? 1 : 0,
-            montos: sobrante > 0 ? {MedioPago.efectivo: sobrante} : {}),
-        FilaRegistro(signo: '−', concepto: 'FALTANTE',
-            cantidad: faltante > 0 ? 1 : 0,
-            montos: faltante > 0 ? {MedioPago.efectivo: faltante} : {}),
-    ];
-
-    final data = RegistroMovimientoData(
-      almacen:        r.tiendaNombre.toUpperCase(),
-      fecha:          fecha,
-      encargado:      r.empleadoNombre.toUpperCase(),
-      // Header: todo lo que generó dinero real (excluye bonos redimidos puros)
-      numeroVentas:   (r.ventas.numTransacciones - r.ventas.bonoNum)
-                      + r.abonos.numIngresosSep + r.abonos.cantidad,
-      totalVentas:    (r.ventas.total - r.ventas.bono)
-                      + r.abonos.ingresosSepEfectivo + r.abonos.ingresosSepTarjeta + r.abonos.ingresosSepTransferencia
-                      + r.abonos.efectivo + r.abonos.creditoEfectivo + r.abonos.tarjeta + r.abonos.transferencia,
-      realizo:        r.empleadoNombre,
-      observaciones:  _p4Obs,
-      filas:          filas,
-      totalEntregado: FilaRegistro(
-        signo: '+',
-        concepto: 'TOTAL EFECTIVO ENTREGADO',
-        cantidad: r.ventas.numTransacciones,
-        montos: {MedioPago.efectivo: (_p4MontoFinal ?? 0) - r.montoInicial},
-      ),
+    // El mismo constructor de Formatos Diarios y del PDF que se envía.
+    final data = construirRegistroDiario(
+      sesionDesdeResumen(r, montoFinal: _p4MontoFinal ?? 0,
+          cuentasResumen: _resumenCuentas),
+      observaciones: _p4Obs,
     );
 
     return Container(
@@ -1464,53 +1337,9 @@ class _CorteCajaDialogState extends State<CorteCajaDialog>
 
     // Intento 2: fallback con datos pre-cierre
     if (sesion == null && fallback != null) {
-      final r = fallback;
-      sesion = SesionHistorial(
-        id:                   r.sesionId,
-        empleadoNombre:       r.empleadoNombre,
-        tiendaNombre:         r.tiendaNombre,
-        fechaApertura:        r.fechaApertura,
-        fechaCierre:          DateTime.now().toIso8601String(),
-        estado:               'cerrada',
-        observaciones:        obs,
-        saldoInicial:         r.montoInicial,
-        ventasEfectivo:       r.ventas.efectivo,
-        ventasTarjeta:        r.ventas.tarjeta,
-        ventasTransferencia:  r.ventas.transferencia,
-        ventasMixto:          r.ventas.mixto,
-        ventasMixtoEfectivo:  r.ventas.mixtoEfectivo,
-        ventasTotal:          r.ventas.total,
-        gastosTotal:          r.gastos.total,
-        gastosDetalle:        r.gastos.detalle
-            .map((g) => {'categoria': g.categoria, 'descripcion': '', 'monto': g.monto, 'metodo_pago': g.metodoPago})
-            .toList(),
-        abonosEfectivo:       r.abonos.efectivo,
-        abonosTarjeta:        r.abonos.tarjeta,
-        abonosTransferencia:  r.abonos.transferencia,
-        abonosTotal:          r.abonos.total,
-        abonosCreditoEfectivo: r.abonos.creditoEfectivo,
-        cancelacionesEfectivo: r.abonos.cancelacionesEfectivo,
-        ingresosManual:        r.abonos.ingresosManual,
-        numAbonos:             r.abonos.cantidad,
-        abonosDetalle:         r.abonos.detalle,
-        devolucionesEfectivo:  r.devoluciones.netoEfectivo,
-        devolucionesDirectasEf: r.devoluciones.efectivo,
-        cambiosCobrarEf:       r.devoluciones.cambiosCobrar,
-        cambiosDevEf:          r.devoluciones.cambiosDevolver,
-        cambiosCobrarTar:      r.devoluciones.cambiosCobrarTar,
-        cambiosDevTar:         r.devoluciones.cambiosDevTar,
-        cambiosCobrarTra:      r.devoluciones.cambiosCobrarTra,
-        cambiosDevTra:         r.devoluciones.cambiosDevTra,
-        numDevoluciones:       r.devoluciones.cantidad,
-        numCambiosProducto:    r.devoluciones.cambiosProducto,
-        devolucionesDetalle:   r.devoluciones.detalle,
-        ventasDetalle:         r.ventasDetalle,
-        cuentasResumen:        _resumenCuentas,
-        montoFinalSistema:     r.montoEsperadoCaja,
-        montoFinalReal:        montoFinal,
-        diferencia:            montoFinal - r.montoEsperadoCaja,
-        numTransacciones:      r.ventas.numTransacciones,
-      );
+      sesion = sesionDesdeResumen(fallback,
+          montoFinal: montoFinal, observaciones: obs,
+          cuentasResumen: _resumenCuentas);
     }
 
     if (sesion == null) return;
@@ -1617,11 +1446,12 @@ class _CorteCajaDialogState extends State<CorteCajaDialog>
   // Construye el mapa de métodos de pago para buildCierreTurno.
   static Map<String, double> _metodosPagoDesdeHistorial(SesionHistorial h) {
     final m = <String, double>{};
-    if (h.ventasEfectivo      > 0) m['efectivo']      = h.ventasEfectivo;
-    if (h.ventasTarjeta       > 0) m['tarjeta']       = h.ventasTarjeta;
-    if (h.ventasTransferencia > 0) m['transferencia'] = h.ventasTransferencia;
-    if (h.ventasMixto         > 0) m['mixto']         = h.ventasMixto;
-    if (h.ventasBono          > 0) m['bono']          = h.ventasBono;
+    // Por medio real (las mixtas repartidas), igual que el resto del cierre.
+    if (h.medioEfectivo      > 0) m['efectivo']      = h.medioEfectivo;
+    if (h.medioTarjeta       > 0) m['tarjeta']       = h.medioTarjeta;
+    if (h.medioTransferencia > 0) m['transferencia'] = h.medioTransferencia;
+    if (h.medioBono          > 0) m['bono']          = h.medioBono;
+    if (h.medioOtros         > 0) m['credito']       = h.medioOtros;
     return m;
   }
 
@@ -2209,8 +2039,7 @@ class _CajaEsperadaCard extends StatelessWidget {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                'Tarjeta, transferencia'
-                '${r.ventas.mixto > 0 ? " y parte no-efectivo de mixto" : ""}'
+                'Tarjeta y transferencia (también la parte de las ventas mixtas)'
                 ' se depositan al banco.',
                 style: GoogleFonts.inter(fontSize: 10, color: Colors.white60),
               ),

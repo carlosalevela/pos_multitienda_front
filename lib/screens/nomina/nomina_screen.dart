@@ -1889,9 +1889,30 @@ class _PersonaDetalleState extends State<PersonaDetalle> {
             cerrar, 'Documento guardado'),
       ));
 
+  String get _empresa => context.read<AuthProvider>().empresaNombre;
+
+  /// El lugar del último memorando de esta persona; si no hay, la tienda.
+  String get _ultimoLugar => _docs
+          .where((d) => d.tipo == 'memorando' && d.lugar.isNotEmpty)
+          .map((d) => d.lugar)
+          .firstOrNull ??
+      widget.tiendaNombre;
+
+  DocumentoTrabajador _borrador(Map<String, dynamic> d) => DocumentoTrabajador(
+        id: 0, trabajador: _p.id, tipo: 'memorando',
+        fecha: DateTime.tryParse('${d['fecha']}') ?? DateTime.now(),
+        numero: (_docs.where((x) => x.tipo == 'memorando').map((x) => x.numero)
+                .fold<int>(0, (a, b) => a > b ? a : b)) + 1,
+        motivo: '${d['motivo']}', hechos: '${d['hechos']}', asunto: '${d['asunto']}',
+        lugar: '${d['lugar']}', cuerpo: '${d['cuerpo']}', solicitudes: '${d['solicitudes']}',
+      );
+
   void _memorando() => widget.abrir((cerrar) => FormMemorando(
         persona: _p.nombres,
         acento: widget.acento,
+        empresa: _empresa,
+        lugarInicial: _ultimoLugar,
+        onVer: (d) => _pdfMemorando(_borrador(d)),
         onCancelar: cerrar,
         onGuardar: (d) async {
           try {
@@ -1909,7 +1930,7 @@ class _PersonaDetalleState extends State<PersonaDetalle> {
   Future<void> _pdfMemorando(DocumentoTrabajador m) async {
     try {
       final b = await NominaPdf.memorando(_p, m, tienda: widget.tiendaNombre,
-          ciudad: widget.ciudad, empleador: widget.empleador);
+          ciudad: widget.ciudad, empleador: widget.empleador, empresa: _empresa);
       await NominaPdf.abrir(b, 'Memorando_${m.numero}_${_p.nombres}.pdf');
     } catch (_) {
       if (mounted) _msg('No se pudo generar el PDF.', error: true);

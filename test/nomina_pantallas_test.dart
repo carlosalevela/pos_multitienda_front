@@ -390,21 +390,37 @@ void main() {
       expect(enviado?.$2.single.$1, 'memorando.jpg');
     });
 
-    testWidgets('memorando', (t) async {
+    testWidgets('memorando: el motivo llena el texto del modelo de la empresa', (t) async {
       Map<String, dynamic>? enviado;
       await enHoja(t, FormMemorando(persona: 'Laura Gómez Ruiz', acento: const Color(0xFF059669),
+          empresa: 'Consentida – Boutique y Accesorios',
+          lugarInicial: 'Consentida Accesorios – Centro Comercial Unicentro',
           onCancelar: () {}, onGuardar: (d) async {
             enviado = d;
             return null;
           }), ancho: 320, alto: 1000);
       await t.tap(find.text('Llegadas tarde'));
+      await t.pump();
+      expect(find.text('Incumplimiento reiterado del horario laboral y retrasos en la apertura del establecimiento'),
+          findsOneWidget);
       await t.enterText(find.byType(TextField).last, 'Llegó a las 9:25 el 7 de octubre.');
       await t.pump();
       await _foto(t, 'nomina_form_memorando.png');
-      await t.tap(find.text('Crear y sacar PDF'));
+      await t.tap(find.text('Siguiente: revisar el texto'));
+      await t.pumpAndSettle();
+      expect(find.text('Por lo anterior, se solicita'.toUpperCase()), findsOneWidget);
+      await _foto(t, 'nomina_form_memorando_texto.png');
+      await t.ensureVisible(find.text('Guardar y ver PDF'));
+      await t.tap(find.text('Guardar y ver PDF'));
       await t.pump();
       expect(enviado?['motivo'], 'Llegadas tarde');
       expect(enviado?['firma'], 'pendiente');
+      expect(enviado?['lugar'], 'Consentida Accesorios – Centro Comercial Unicentro');
+      final cuerpo = enviado?['cuerpo'] as String;
+      expect(cuerpo, contains('Llegó a las 9:25 el 7 de octubre.'));
+      expect(cuerpo, contains('en el Centro Comercial Unicentro'));
+      expect(cuerpo, contains('40% del valor del contrato'));
+      expect((enviado?['solicitudes'] as String).split('\n'), hasLength(3));
     });
   });
 }

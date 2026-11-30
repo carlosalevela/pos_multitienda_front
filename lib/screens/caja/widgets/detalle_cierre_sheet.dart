@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../../models/sesion_historial.dart';
 import '../../../providers/config_provider.dart';
 import '../../../services/caja_service.dart';
+import '../../../services/registro_diario_builder.dart';
 import 'pdf/cierre_pdf.dart';
 import 'registro_movimiento_diario.dart';
 
@@ -68,17 +69,18 @@ class _Mov {
 List<_Mov> _buildMovs(SesionHistorial s) {
   final list = <_Mov>[];
   list.add(_Mov(_horaFmt(s.fechaApertura), 'Apertura de Turno', 'INICIAL', s.saldoInicial));
-  if (s.ventasEfectivo > 0) {
-    list.add(_Mov('—', 'Ventas Efectivo', 'INGRESO', s.ventasEfectivo));
+  // Por medio real (las mixtas y "bono + medio" repartidas).
+  if (s.medioEfectivo > 0) {
+    list.add(_Mov('—', 'Ventas Efectivo', 'INGRESO', s.medioEfectivo));
   }
-  if (s.ventasTarjeta > 0) {
-    list.add(_Mov('—', 'Ventas Tarjeta', 'INGRESO', s.ventasTarjeta));
+  if (s.medioTarjeta > 0) {
+    list.add(_Mov('—', 'Ventas Tarjeta', 'INGRESO', s.medioTarjeta));
   }
-  if (s.ventasTransferencia > 0) {
-    list.add(_Mov('—', 'Ventas Transferencia', 'INGRESO', s.ventasTransferencia));
+  if (s.medioTransferencia > 0) {
+    list.add(_Mov('—', 'Ventas Transferencia', 'INGRESO', s.medioTransferencia));
   }
-  if (s.ventasMixto > 0) {
-    list.add(_Mov('—', 'Ventas Mixto', 'INGRESO', s.ventasMixto));
+  if (s.medioBono > 0) {
+    list.add(_Mov('—', 'Pagado con bonos', 'INGRESO', s.medioBono));
   }
   if (s.abonosTotal > 0) {
     list.add(_Mov('—', 'Abonos (${s.numAbonos})', 'INGRESO', s.abonosTotal));
@@ -135,121 +137,10 @@ class _DetalleCierreSheetState extends State<DetalleCierreSheet> {
   }
 
   void _mostrarRegistro() {
+    // El mismo constructor del cierre y de Formatos Diarios. Esta copia
+    // propia mostraba como "total entregado" lo esperado con la base.
     final s = sesion;
-    DateTime fecha;
-    try { fecha = DateTime.parse(s.fechaApertura.replaceAll(' ', 'T')).toLocal(); }
-    catch (_) { fecha = DateTime.now(); }
-
-    final diferencia = s.montoFinalReal - s.montoFinalSistema;
-    final sobrante   = diferencia > 0 ? diferencia : 0.0;
-    final faltante   = diferencia < 0 ? diferencia.abs() : 0.0;
-
-    final efVentas  = s.ventasEfectivo + s.ventasMixtoEfectivo - s.compraBonasEfectivo;
-    final dtTotal   = s.ventasTarjeta + s.ventasMixtoTarjeta + s.abonosTarjeta + s.ingresosSepTarjeta - s.compraBonaTarjeta;
-    final trTotal   = s.ventasTransferencia + s.ventasMixtoTransferencia + s.abonosTransferencia + s.ingresosSepTransferencia - s.compraBonasTransferencia;
-    final efCount   = s.ventasDetalle.where((v) {
-      final m = v['metodo_pago'] as String? ?? '';
-      return m == 'efectivo' || m == 'mixto';
-    }).length;
-    final dtCount   = s.ventasDetalle.where((v) => v['metodo_pago'] == 'tarjeta').length - (s.compraBonaTarjeta > 0 ? 1 : 0);
-    final trCount   = s.ventasDetalle.where((v) => v['metodo_pago'] == 'transferencia').length - (s.compraBonasTransferencia > 0 ? 1 : 0);
-    final bonoCount = s.ventasDetalle.where((v) =>
-        (v['metodo_pago'] as String? ?? '').contains('bono')).length;
-
-    final filas = <FilaRegistro>[
-        FilaRegistro(signo: '+', concepto: 'VENTAS EN FACTURERO FÍSICO',
-            cantidad: efCount,
-            montos: efVentas > 0 ? {MedioPago.efectivo: efVentas} : {}),
-        FilaRegistro(signo: '+', concepto: 'INGRESOS SEPARADOS',
-            cantidad: s.numIngresosSep,
-            montos: {
-              if (s.ingresosSepEfectivo > 0)      MedioPago.efectivo:    s.ingresosSepEfectivo,
-              if (s.ingresosSepTarjeta > 0)       MedioPago.datafono:    s.ingresosSepTarjeta,
-              if (s.ingresosSepTransferencia > 0) MedioPago.bancolombia: s.ingresosSepTransferencia,
-            }),
-        FilaRegistro(signo: '+', concepto: 'ABONOS PAGOS CLIENTES',
-            cantidad: s.numAbonos,
-            montos: {
-              if ((s.abonosEfectivo + s.abonosCreditoEfectivo) > 0) MedioPago.efectivo: s.abonosEfectivo + s.abonosCreditoEfectivo,
-              if (s.abonosTarjeta > 0)       MedioPago.datafono:    s.abonosTarjeta,
-              if (s.abonosTransferencia > 0) MedioPago.bancolombia: s.abonosTransferencia,
-            }),
-        FilaRegistro(signo: '+', concepto: 'DEVOLUCIONES',
-            cantidad: s.numDevoluciones,
-            montos: s.devolucionesEfectivo > 0
-                ? {MedioPago.efectivo: s.devolucionesEfectivo} : {}),
-        FilaRegistro(signo: '+', concepto: 'COMPRA DE BONOS',
-            cantidad: s.numCompraBonos,
-            montos: {
-              if (s.compraBonasEfectivo > 0)      MedioPago.efectivo:    s.compraBonasEfectivo,
-              if (s.compraBonaTarjeta > 0)          MedioPago.datafono:    s.compraBonaTarjeta,
-              if (s.compraBonasTransferencia > 0)   MedioPago.bancolombia: s.compraBonasTransferencia,
-            }),
-        FilaRegistro(signo: '+', concepto: 'DATÁFONO',
-            cantidad: dtCount,
-            montos: dtTotal > 0 ? {MedioPago.datafono: dtTotal} : {}),
-        FilaRegistro(signo: '+', concepto: 'TRANSFERENCIAS',
-            cantidad: trCount,
-            montos: trTotal > 0 ? {MedioPago.bancolombia: trTotal} : {}),
-        FilaRegistro(signo: '+', concepto: 'BONOS REDIMIDOS',
-            cantidad: s.ventasBonoNum,
-            montos: s.ventasBono > 0
-                ? {MedioPago.bono: s.ventasBono} : {}),
-        FilaRegistro(signo: '+', concepto: 'BONOS + DIFERENCIA',
-            cantidad: s.ventasBonoDifNum,
-            montos: {
-              if (s.ventasBonoEfectivo > 0)        MedioPago.efectivo:    s.ventasBonoEfectivo,
-              if (s.ventasBonoTarjeta > 0)          MedioPago.datafono:    s.ventasBonoTarjeta,
-              if (s.ventasBonoTransferencia > 0)    MedioPago.bancolombia: s.ventasBonoTransferencia,
-              if (s.ventasBonoDifBonoParte > 0)     MedioPago.bono:        s.ventasBonoDifBonoParte,
-            }),
-        FilaRegistro(signo: '+', concepto: 'TOTAL EFECTIVO',
-            cantidad: s.numTransacciones,
-            montos: {MedioPago.efectivo: s.montoFinalSistema + s.gastosTotal}),
-        FilaRegistro(signo: '−', concepto: 'GASTOS',
-            cantidad: s.numGastos,
-            montos: s.gastosTotal > 0
-                ? {MedioPago.efectivo: s.gastosTotal} : {}),
-        if (sobrante > 0)
-          FilaRegistro(signo: '+', concepto: 'SOBRANTES',
-              cantidad: 1,
-              montos: {MedioPago.efectivo: sobrante}),
-        if (faltante > 0)
-          FilaRegistro(signo: '−', concepto: 'FALTANTE',
-              cantidad: 1,
-              montos: {MedioPago.efectivo: faltante}),
-    ];
-
-    final _efTotGen = s.montoFinalSistema + s.gastosTotal;
-    final _bonoTot  = s.ventasBono + s.ventasBonoDifBonoParte;
-    final totalGeneral = FilaRegistro(
-      signo: '+',
-      concepto: 'TOTAL GENERAL',
-      montos: {
-        if (_efTotGen != 0) MedioPago.efectivo:    _efTotGen,
-        if (dtTotal   != 0) MedioPago.datafono:    dtTotal,
-        if (trTotal   != 0) MedioPago.bancolombia: trTotal,
-        if (_bonoTot  != 0) MedioPago.bono:        _bonoTot,
-      },
-    );
-
-    final data = RegistroMovimientoData(
-      almacen:        s.tiendaNombre.toUpperCase(),
-      fecha:          fecha,
-      encargado:      s.empleadoNombre.toUpperCase(),
-      numeroVentas:   s.numTransacciones,
-      totalVentas:    s.ventasTotal,
-      realizo:        s.empleadoNombre,
-      observaciones:  s.observaciones,
-      filas:          filas,
-      totalGeneral:   totalGeneral,
-      totalEntregado: FilaRegistro(
-        signo: '+',
-        concepto: 'TOTAL EFECTIVO ENTREGADO',
-        cantidad: s.numTransacciones,
-        montos: {MedioPago.efectivo: s.montoFinalSistema},
-      ),
-    );
+    final data = construirRegistroDiario(s);
 
     showDialog(
       context: context,
@@ -794,18 +685,22 @@ class _DesglosePagos extends StatelessWidget {
   Widget build(BuildContext context) {
     final total = sesion.ventasTotal > 0 ? sesion.ventasTotal : 1.0;
     final items = <_PagoItem>[
-      if (sesion.ventasEfectivo > 0)
-        _PagoItem('Efectivo', sesion.ventasEfectivo, _cGreen,
-            sesion.ventasEfectivo / total),
-      if (sesion.ventasTarjeta > 0)
-        _PagoItem('Tarjeta (Débito/Crédito)', sesion.ventasTarjeta,
-            const Color(0xFF3F465C), sesion.ventasTarjeta / total),
-      if (sesion.ventasTransferencia > 0)
-        _PagoItem('Transferencias / Otros', sesion.ventasTransferencia,
-            const Color(0xFF3A485C), sesion.ventasTransferencia / total),
-      if (sesion.ventasMixto > 0)
-        _PagoItem('Pago Mixto', sesion.ventasMixto,
-            const Color(0xFF005236), sesion.ventasMixto / total),
+      // Por medio real: suman el total de ventas.
+      if (sesion.medioEfectivo > 0)
+        _PagoItem('Efectivo', sesion.medioEfectivo, _cGreen,
+            sesion.medioEfectivo / total),
+      if (sesion.medioTarjeta > 0)
+        _PagoItem('Tarjeta (Débito/Crédito)', sesion.medioTarjeta,
+            const Color(0xFF3F465C), sesion.medioTarjeta / total),
+      if (sesion.medioTransferencia > 0)
+        _PagoItem('Transferencias', sesion.medioTransferencia,
+            const Color(0xFF3A485C), sesion.medioTransferencia / total),
+      if (sesion.medioBono > 0)
+        _PagoItem('Pagado con bonos', sesion.medioBono,
+            const Color(0xFF005236), sesion.medioBono / total),
+      if (sesion.medioOtros > 0)
+        _PagoItem('A crédito', sesion.medioOtros,
+            const Color(0xFF8A6D00), sesion.medioOtros / total),
     ];
 
     return Container(

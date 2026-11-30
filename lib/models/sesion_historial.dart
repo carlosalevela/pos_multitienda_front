@@ -147,6 +147,20 @@ class SesionHistorial {
     required this.numTransacciones,
   });
 
+
+  // ── Ventas por medio REAL (la misma regla del servidor, ventas/metodos.py) ──
+  // La parte de cada medio de las ventas mixtas y "bono + medio" va a su
+  // medio; la parte pagada con bono va a bonos. Efectivo + tarjeta +
+  // transferencia + bonos + crédito = total. Antes las pantallas mostraban
+  // "Mixto" como si fuera un medio y la tarjeta o la transferencia no cuadraban.
+  double get medioEfectivo      => ventasEfectivo + ventasMixtoEfectivo + ventasBonoEfectivo;
+  double get medioTarjeta       => ventasTarjeta + ventasMixtoTarjeta + ventasBonoTarjeta;
+  double get medioTransferencia => ventasTransferencia + ventasMixtoTransferencia + ventasBonoTransferencia;
+  double get medioBono          => ventasBono + ventasBonoDifBonoParte;
+  /// Lo que queda (ventas a crédito, y mixtas viejas con otros pagos).
+  double get medioOtros => (ventasTotal - medioEfectivo - medioTarjeta - medioTransferencia - medioBono)
+      .clamp(0, double.infinity).toDouble();
+
   factory SesionHistorial.fromJson(Map<String, dynamic> j) => SesionHistorial(
     id:                    j['id']                ?? 0,
     empleadoNombre:        j['empleado_nombre']   ?? '',
