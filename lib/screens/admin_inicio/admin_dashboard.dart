@@ -28,6 +28,7 @@ import '../caja/caja_dashboard_admin.dart';
 import '../cajero_inicio/cajero_dashboard.dart';
 import '../separados/separados_screen.dart';
 import '../configuracion/configuracion_screen.dart';
+import '../../widgets/encabezado_movil.dart';
 import '../etiquetas/etiquetas_screen.dart';
 import '../documentos/documentos_screen.dart';
 import '../bonos/bonos_screen.dart';
@@ -1582,8 +1583,20 @@ class _MobileTopBar extends StatelessWidget {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Text(title, style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w800, color: _MC.dark)),
-            if (branch.isNotEmpty)
-              Text(branch, style: GoogleFonts.inter(fontSize: 11, color: _MC.mid, fontWeight: FontWeight.w500), overflow: TextOverflow.ellipsis),
+            // Una pantalla (p. ej. Contabilidad) puede poner aquí su selector
+            // de tienda; si no, se ve la sucursal.
+            ValueListenableBuilder<SelectorEncabezado?>(
+              valueListenable: EncabezadoMovil.selector,
+              builder: (_, sel, _) {
+                if (sel == null) {
+                  return branch.isEmpty
+                      ? const SizedBox.shrink()
+                      : Text(branch, style: GoogleFonts.inter(fontSize: 11, color: _MC.mid, fontWeight: FontWeight.w500),
+                          overflow: TextOverflow.ellipsis);
+                }
+                return SelectorTiendaBarra(selector: sel);
+              },
+            ),
           ]),
         ),
         ValueListenableBuilder<Map<String, dynamic>?>(

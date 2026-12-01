@@ -1,3 +1,4 @@
+import '../movil/ventas_conta_movil.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../theme/app_colors.dart';
@@ -24,6 +25,16 @@ class _TabVentasYVendedoresState extends State<TabVentasYVendedores> {
 
   @override
   Widget build(BuildContext context) {
+    // Celular: lista del día con filtros por medio, detalle y vendedores.
+    if (MediaQuery.sizeOf(context).width < 600) {
+      final a = widget.auth;
+      return VentasContaMovil(
+        tiendaId: widget.tiendaId,
+        // El servidor solo deja anular al administrador.
+        puedeAnular: a.esAdmin || a.esSuperadmin,
+        conVendedores: a.esAdmin || a.esSuperadmin || a.esSupervisor,
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

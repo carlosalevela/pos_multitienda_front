@@ -7,8 +7,14 @@ import '../../theme/app_colors.dart';
 import '../../providers/contabilidad_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/empleado_service.dart';
+import '../../widgets/encabezado_movil.dart';
 
 import 'tabs/tab_resumen.dart';
+import 'movil/clientes_conta_movil.dart';
+import 'movil/comun_movil.dart' show MantenerVivo;
+import 'movil/finanzas_movil.dart';
+import 'movil/productos_conta_movil.dart';
+import 'movil/tiendas_movil.dart';
 import 'tabs/tab_top_productos.dart';
 import 'tabs/tab_comparativo.dart';
 import 'tabs/tab_ventas_y_vendedores.dart';
@@ -65,8 +71,40 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
 
   @override
   void dispose() {
+    EncabezadoMovil.quitar(this);
     _tabCtrl.dispose();
     super.dispose();
+  }
+
+  // ── Celular: la tienda va en la barra de la app ─────
+
+  bool get _puedeCambiarTienda {
+    final a = context.read<AuthProvider>();
+    return a.esSuperadmin || a.esAdmin || a.esSupervisor;
+  }
+
+  /// Pone en la barra de arriba la tienda que se está viendo (o la quita en
+  /// el computador). Se llama después de cada build.
+  void _sincronizarEncabezado(bool movil, AuthProvider auth) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!movil) return EncabezadoMovil.quitar(this);
+      EncabezadoMovil.poner(SelectorEncabezado(
+        etiqueta: _labelTienda(auth),
+        duenio: this,
+        onTap: _puedeCambiarTienda && _tiendas.isNotEmpty ? _elegirTiendaMovil : null,
+      ));
+    });
+  }
+
+  Future<void> _elegirTiendaMovil() async {
+    final elegida = await elegirTiendaMovil(context,
+        tiendas: _tiendas, actual: _tiendaAdmin);
+    if (elegida == null || !mounted) return;
+    final id = elegida.id;
+    if (id == _tiendaAdmin) return;
+    setState(() => _tiendaAdmin = id);
+    _recargarTodo();
   }
 
   // ── HELPERS ────────────────────────────────────────
@@ -83,7 +121,10 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
   // volvía a "este mes" aunque mostrara otro período.
   void _cargarTodo(
       ContabilidadProvider cont, AuthProvider auth, int? tiendaId) {
-    cont.cargarTopProductos(tiendaId: tiendaId);
+    // Los "más vendidos" de siempre solo los usa la pestaña Productos vieja
+    // (computador y cajero). En el celular del admin, Productos pide lo suyo.
+    final movilAdmin = MediaQuery.sizeOf(context).width < 600 && _puedeCambiarTienda;
+    if (!movilAdmin) cont.cargarTopProductos(tiendaId: tiendaId);
   }
 
   void _recargarTodo() {
@@ -112,6 +153,7 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
     final auth  = context.watch<AuthProvider>();
     final esCaj = auth.rol == 'cajero';
     final movil = MediaQuery.sizeOf(context).width < 600;
+    _sincronizarEncabezado(movil, auth);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -124,8 +166,8 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
 
-              // Fila del título
-              Padding(
+              // Fila del título (en el celular ya está en la barra de la app)
+              if (!movil) Padding(
                 padding: movil
                     ? const EdgeInsets.fromLTRB(14, 12, 14, 8)
                     : const EdgeInsets.fromLTRB(24, 20, 24, 12),
@@ -185,13 +227,13 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
               // Banners (success/error)
               if (cont.successMsg.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  padding: EdgeInsets.fromLTRB(movil ? 12 : 24, movil ? 8 : 0, movil ? 12 : 24, 0),
                   child: _banner(cont.successMsg,
                       isError: false, onClose: cont.limpiarMensajes),
                 ),
               if (cont.errorMsg.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  padding: EdgeInsets.fromLTRB(movil ? 12 : 24, movil ? 8 : 0, movil ? 12 : 24, 0),
                   child: _banner(cont.errorMsg,
                       isError: true, onClose: cont.limpiarMensajes),
                 ),
@@ -212,7 +254,7 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
                 ),
                 indicatorSize: TabBarIndicatorSize.tab,
                 dividerColor: AppColors.outlineVariant,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: EdgeInsets.symmetric(horizontal: movil ? 4 : 16),
                 tabs: _buildTabs(esCaj),
               ),
 
@@ -231,8 +273,15 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
               child: TabBarView(
                 controller: _tabCtrl,
                 children: [
-                  for (final (i, v) in _buildViews(esCaj, cont, auth).indexed)
-                    movil && (i > 0 || esCaj) ? Padding(padding: const EdgeInsets.all(12), child: v) : v,
+                  // En el celular las pestañas del admin tienen su propio diseño de
+                  // borde a borde; las del cajero (Dashboard y Productos de siempre)
+                  // van con margen.
+                  for (final (i, v) in _buildViews(esCaj, cont, auth, movil: movil).indexed)
+                    // En el celular las pestañas quedan vivas al pasar a otra: no
+                    // vuelven a cargar ni pierden el período escogido.
+                    movil
+                        ? MantenerVivo(child: esCaj && i != 1 ? Padding(padding: const EdgeInsets.all(12), child: v) : v)
+                        : v,
                 ],
               ),
             ),
@@ -343,7 +392,7 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
   // admin  : Dashboard | Ventas | Finanzas | Clientes | Productos | Tiendas
 
   List<Widget> _buildViews(
-      bool esCaj, ContabilidadProvider cont, AuthProvider auth) {
+      bool esCaj, ContabilidadProvider cont, AuthProvider auth, {bool movil = false}) {
 
     final tabDashboard = TabResumen(
       cont: cont, fmt: _fmt, tiendaId: _tiendaId, esCajero: esCaj,
@@ -352,6 +401,17 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
     final tabProductos = TabTopProductos(cont: cont, fmt: _fmt);
 
     if (esCaj) return [tabDashboard, tabVentas, tabProductos];
+
+    if (movil) {
+      return [
+        tabDashboard,
+        tabVentas,
+        FinanzasMovil(tiendaId: _tiendaId, tiendas: _tiendas),
+        ClientesContaMovil(tiendaId: _tiendaId, tiendaNombre: _labelTienda(auth)),
+        ProductosContaMovil(tiendaId: _tiendaId),
+        const TiendasMovil(),
+      ];
+    }
 
     return [
       tabDashboard,

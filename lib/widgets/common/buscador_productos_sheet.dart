@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../models/producto.dart';
 import '../../services/inventario_service.dart';
 import '../../services/barcode_service.dart';
+import 'escaneo_productos.dart';
 
 class BuscadorProductosSheet extends StatefulWidget {
   final int? tiendaId;
@@ -60,18 +61,15 @@ class _BuscadorProductosSheetState extends State<BuscadorProductosSheet> {
     _ctrl.addListener(_buscarDebounced);
     setState(() => _cargando = true);
     try {
-      final result = await _service.buscarProductoPos(q: codigo, tiendaId: widget.tiendaId);
+      // Solo el código exacto: si es uno, se escoge solo; si varios
+      // productos lo comparten, quedan en la lista para escoger.
+      final lista = await productosPorCodigo(codigo, tiendaId: widget.tiendaId);
       if (!mounted) return;
-      if (result['success'] == true) {
-        final lista = result['data'] as List<Producto>;
-        if (lista.length == 1) {
-          Navigator.pop(context, lista.first);
-          return;
-        }
-        _productos = lista;
-      } else {
-        _productos = [];
+      if (lista.length == 1) {
+        Navigator.pop(context, lista.first);
+        return;
       }
+      _productos = lista;
     } catch (_) {
       _productos = [];
     }

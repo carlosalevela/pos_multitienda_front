@@ -1,6 +1,5 @@
 // Dashboard de contabilidad en el celular: maneja el período, la fecha y la
-// carga. Día, mes y año usan el panel nuevo (una sola consulta); semana y
-// rango siguen con la vista de rango de siempre.
+// carga. Día, semana, mes, año y rango usan el mismo panel (una consulta).
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -10,7 +9,7 @@ import '../../../providers/contabilidad_provider.dart';
 import '../../../theme/app_colors.dart';
 import '../../../utils/range_picker.dart';
 import '../../clientes/widgets/clientes_movil.dart' show CM;
-import '../tabs/tab_rango.dart';
+import 'comun_movil.dart' show alAparecer;
 import 'panel_movil.dart';
 
 class DashboardMovil extends StatefulWidget {
@@ -42,9 +41,7 @@ class _DashboardMovilState extends State<DashboardMovil> {
     _fecha = _hoy;
     _rangoIni = _hoy.subtract(Duration(days: _hoy.weekday - 1));
     _rangoFin = _hoy;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _cargar();
-    });
+    alAparecer(this, _cargar);
   }
 
   @override
@@ -52,63 +49,72 @@ class _DashboardMovilState extends State<DashboardMovil> {
     super.didUpdateWidget(old);
     // Otra tienda: se recarga con el mismo período y la misma fecha.
     if (old.tiendaId != widget.tiendaId) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _cargar();
-      });
+      alAparecer(this, _cargar);
     }
   }
 
-  TipoPanel? get _tipo => switch (_vista) {
+  TipoPanel get _tipo => switch (_vista) {
         VistaMovil.dia => TipoPanel.dia,
+        VistaMovil.semana => TipoPanel.semana,
         VistaMovil.mes => TipoPanel.mes,
         VistaMovil.anio => TipoPanel.anio,
-        _ => null,
+        VistaMovil.rango => TipoPanel.rango,
       };
 
-  Future<void> _cargar() async {
-    final t = _tipo;
-    if (t == null) return;   // semana y rango: TabRango carga sola
-    await widget.cont.cargarPanel(tipo: t, fecha: _fecha, tiendaId: widget.tiendaId);
-  }
+  Future<void> _cargar() => _vista == VistaMovil.rango
+      ? widget.cont.cargarPanel(tipo: TipoPanel.rango, fecha: _rangoIni, hasta: _rangoFin,
+          tiendaId: widget.tiendaId)
+      : widget.cont.cargarPanel(tipo: _tipo, fecha: _fecha, tiendaId: widget.tiendaId);
 
   void _ir(VistaMovil v, DateTime f) {
     setState(() { _vista = v; _fecha = f; });
     _cargar();
   }
 
+  Future<void> _elegirRango() async {
+    final r = await showDateRangePicker(
+      context: context,
+      initialDateRange: DateTimeRange(start: _rangoIni, end: _rangoFin),
+      firstDate: DateTime(_hoy.year - 2),
+      lastDate: _hoy,
+      locale: const Locale('es', 'CO'),
+      builder: (ctx, child) => rangePickerDialog(ctx, child!),
+    );
+    if (r == null || !mounted) return;
+    setState(() { _vista = VistaMovil.rango; _rangoIni = r.start; _rangoFin = r.end; });
+    _cargar();
+  }
+
   Future<void> _elegirVista(VistaMovil v) async {
-    if (v == VistaMovil.semana) {
-      setState(() {
-        _vista = v;
-        _rangoIni = _hoy.subtract(Duration(days: _hoy.weekday - 1));
-        _rangoFin = _hoy;
-      });
-      return;
-    }
-    if (v == VistaMovil.rango) {
-      final r = await showDateRangePicker(
-        context: context,
-        initialDateRange: DateTimeRange(start: _rangoIni, end: _rangoFin),
-        firstDate: DateTime(_hoy.year - 2),
-        lastDate: _hoy,
-        locale: const Locale('es', 'CO'),
-        builder: (ctx, child) => rangePickerDialog(ctx, child!),
-      );
-      if (r == null || !mounted) return;
-      setState(() { _vista = v; _rangoIni = r.start; _rangoFin = r.end; });
-      return;
-    }
+    if (v == VistaMovil.rango) return _elegirRango();
     // Al pasar de un período a otro se queda en la fecha que se estaba viendo.
     _ir(v, _fecha.isAfter(_hoy) ? _hoy : _fecha);
   }
 
+  int get _diasRango => _rangoFin.difference(_rangoIni).inDays + 1;
+
   DateTime _mover(int paso) => switch (_vista) {
         VistaMovil.mes => DateTime(_fecha.year, _fecha.month + paso, 1),
         VistaMovil.anio => DateTime(_fecha.year + paso, 1, 1),
-        _ => DateTime(_fecha.year, _fecha.month, _fecha.day + paso),
+        VistaMovil.semana => DateTime(_fecha.year, _fecha.month, _fecha.day + 7 * paso - (_fecha.weekday - 1)),
+        VistaMovil.rango => DateTime(_rangoIni.year, _rangoIni.month, _rangoIni.day + _diasRango * paso),
+        VistaMovil.dia => DateTime(_fecha.year, _fecha.month, _fecha.day + paso),
       };
 
   bool get _puedeSiguiente => !_mover(1).isAfter(_hoy);
+
+  void _paso(int p) {
+    if (_vista == VistaMovil.rango) {
+      final n = _diasRango;
+      final ini = _mover(p);
+      var fin = DateTime(ini.year, ini.month, ini.day + n - 1);
+      if (fin.isAfter(_hoy)) fin = _hoy;
+      setState(() { _rangoIni = ini; _rangoFin = fin; });
+      _cargar();
+      return;
+    }
+    _ir(_vista, _mover(p));
+  }
 
   Future<void> _elegirDia() async {
     final d = await showDatePicker(
@@ -123,7 +129,8 @@ class _DashboardMovilState extends State<DashboardMovil> {
         child: child!,
       ),
     );
-    if (d != null && mounted) _ir(VistaMovil.dia, d);
+    // En la semana, escoger cualquier día abre la semana de ese día.
+    if (d != null && mounted) _ir(_vista == VistaMovil.semana ? VistaMovil.semana : VistaMovil.dia, d);
   }
 
   @override
@@ -133,37 +140,37 @@ class _DashboardMovilState extends State<DashboardMovil> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       EncabezadoPanelMovil(
         vista: _vista,
-        titulo: tituloPeriodo(_vista, _fecha, _hoy),
+        titulo: _vista == VistaMovil.rango
+            ? tituloPeriodo(_vista, _rangoIni, _hoy, hasta: _rangoFin)
+            : tituloPeriodo(_vista, _fecha, _hoy),
         puedeSiguiente: _puedeSiguiente,
         onVista: _elegirVista,
-        onAnterior: () => _ir(_vista, _mover(-1)),
-        onSiguiente: () => _ir(_vista, _mover(1)),
-        onTocarFecha: _vista == VistaMovil.dia ? _elegirDia : null,
+        onAnterior: () => _paso(-1),
+        onSiguiente: () => _paso(1),
+        onTocarFecha: switch (_vista) {
+          VistaMovil.dia || VistaMovil.semana => _elegirDia,
+          VistaMovil.rango => _elegirRango,
+          _ => null,
+        },
       ),
       Container(height: 1, color: CM.borde),
       Expanded(
-        child: tipo == null
-            ? Padding(
-                padding: const EdgeInsets.all(12),
-                child: TabRango(cont: c, fmt: widget.fmt, tiendaId: widget.tiendaId,
-                    fechaIni: _rangoIni, fechaFin: _rangoFin),
-              )
-            : ColoredBox(
-                color: CM.fondo,
-                child: RefreshIndicator(
-                  color: CM.verde,
-                  onRefresh: _cargar,
-                  child: PanelMovil(
-                    // Solo se muestra si es del período pedido (por si llega tarde).
-                    panel: c.panel?.tipo == tipo ? c.panel : null,
-                    cargando: c.cargandoPanel,
-                    error: c.errorPanel,
-                    onReintentar: _cargar,
-                    onAbrirDia: (d) => _ir(VistaMovil.dia, d),
-                    onAbrirMes: (m) => _ir(VistaMovil.mes, DateTime(_fecha.year, m, 1)),
-                  ),
-                ),
-              ),
+        child: ColoredBox(
+          color: CM.fondo,
+          child: RefreshIndicator(
+            color: CM.verde,
+            onRefresh: _cargar,
+            child: PanelMovil(
+              // Solo se muestra si es del período pedido (por si llega tarde).
+              panel: c.panel?.tipo == tipo ? c.panel : null,
+              cargando: c.cargandoPanel,
+              error: c.errorPanel,
+              onReintentar: _cargar,
+              onAbrirDia: (d) => _ir(VistaMovil.dia, d),
+              onAbrirMes: (m) => _ir(VistaMovil.mes, DateTime(_fecha.year, m, 1)),
+            ),
+          ),
+        ),
       ),
     ]);
   }

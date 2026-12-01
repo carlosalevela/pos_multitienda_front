@@ -30,8 +30,53 @@ class _C {
 }
 
 // ── Formatters ─────────────────────────────────────────────────
-final _fmt = NumberFormat('#,##0', 'en_US');
-String _cur(double v) => '\$${_fmt.format(v)}';
+final _fmt = NumberFormat('#,##0', 'es_CO');
+/// Plata como $100.000 (antes salía $100,000).
+String _cur(double v) => '${v < 0 ? '-' : ''}\$${_fmt.format(v.abs())}';
+
+double _abonosTodos(SesionCaja s) =>
+    s.abonosTotal + s.ingresosSepEfectivo + s.ingresosSepTarjeta + s.ingresosSepTransferencia;
+
+/// Una línea del desglose: (texto, valor, se resta).
+typedef _Fila = (String, double, bool);
+
+/// Cómo se pagaron las ventas: efectivo siempre, lo demás si hubo.
+List<_Fila> _filasVentas(SesionCaja s) {
+  final d = s.desglose;
+  if (d == null) return const [];
+  return [
+    ('Efectivo', d.venta('efectivo'), false),
+    if (d.venta('tarjeta') != 0) ('Tarjeta', d.venta('tarjeta'), false),
+    if (d.venta('transferencia') != 0) ('Transferencia', d.venta('transferencia'), false),
+    if (d.venta('bono') != 0) ('Bono', d.venta('bono'), false),
+    if (d.venta('otros').abs() >= 1) ('Otros', d.venta('otros'), false),
+  ];
+}
+
+List<_Fila> _filasGastos(SesionCaja s) {
+  final d = s.desglose;
+  if (d == null) return const [];
+  return [
+    ('En efectivo', d.gastosEfectivo, false),
+    ('Otros medios', d.gastosOtros, false),
+  ];
+}
+
+/// De dónde sale el efectivo esperado; las líneas suman el total.
+List<_Fila> _filasEsperado(SesionCaja s) {
+  final d = s.desglose;
+  if (d == null) return const [];
+  return [
+    ('Base', d.pieza('base'), false),
+    ('+ Ventas ef.', d.pieza('ventas'), false),
+    if (d.pieza('abonos') != 0) ('+ Abonos ef.', d.pieza('abonos'), false),
+    if (d.pieza('ingresos') != 0) ('+ Ingresos ef.', d.pieza('ingresos'), false),
+    if (d.pieza('cambios') != 0) ('+ Cambios cobrados', d.pieza('cambios'), false),
+    if (d.pieza('gastos') != 0) ('− Gastos ef.', d.pieza('gastos'), true),
+    if (d.pieza('devuelto') != 0) ('− Devuelto ef.', d.pieza('devuelto'), true),
+    if (d.pieza('cancelaciones') != 0) ('− Separados cancelados', d.pieza('cancelaciones'), true),
+  ];
+}
 
 String _turnoNombre(DateTime ap) {
   final h = ap.toLocal().hour;
@@ -251,8 +296,9 @@ class _KpiRow extends StatelessWidget {
     return _buildRow(hayGastos);
   }
 
+  // Mismo alto en las tarjetas de una fila aunque tengan distintas líneas.
   Widget _buildMobileKpi(bool hayGastos) => Column(children: [
-    Row(children: [
+    IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Expanded(child: _KpiCard(
         icon: Icons.payments_rounded,
         iconBg: _C.greenContainer,
@@ -262,6 +308,7 @@ class _KpiRow extends StatelessWidget {
         topRightColor: _C.greenOn,
         label: 'Ventas del Turno',
         value: _cur(sesion.ventasTotal),
+        filas: _filasVentas(sesion),
         valueColor: _C.textPrimary,
         cardBg: _C.surface,
         leftBorder: _C.green,
@@ -274,23 +321,25 @@ class _KpiRow extends StatelessWidget {
         topRight: 'Egresos',
         topRightBg: _C.surfaceHigh,
         topRightColor: _C.textFaint,
-        label: 'Gastos / Egresos',
+        label: 'Gastos del Turno',
         value: hayGastos ? '-${_cur(sesion.gastosTotal)}' : _cur(0),
+        filas: _filasGastos(sesion),
         valueColor: hayGastos ? _C.error : _C.textPrimary,
         cardBg: _C.surface,
         leftBorder: _C.textFaint,
       )),
-    ]),
+    ])),
     const SizedBox(height: 12),
     _KpiCard(
       icon: Icons.account_balance_wallet_rounded,
       iconBg: Colors.white.withValues(alpha: 0.12),
       iconColor: _C.navyText,
-      topRight: 'Base + ventas',
+      topRight: 'Lo que debe haber',
       topRightBg: Colors.white.withValues(alpha: 0.1),
       topRightColor: _C.navyText,
       label: 'Efectivo Esperado',
       value: _cur(sesion.montoEsperado),
+      filas: _filasEsperado(sesion),
       valueColor: Colors.white,
       labelColor: _C.navyText,
       cardBg: _C.navy,
@@ -298,7 +347,7 @@ class _KpiRow extends StatelessWidget {
     ),
   ]);
 
-  Widget _buildRow(bool hayGastos) => Row(children: [
+  Widget _buildRow(bool hayGastos) => IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       // Ventas del Turno
       Expanded(child: _KpiCard(
         icon: Icons.payments_rounded,
@@ -309,6 +358,7 @@ class _KpiRow extends StatelessWidget {
         topRightColor: _C.greenOn,
         label: 'Ventas del Turno',
         value: _cur(sesion.ventasTotal),
+        filas: _filasVentas(sesion),
         valueColor: _C.textPrimary,
         cardBg: _C.surface,
         leftBorder: _C.green,
@@ -322,8 +372,9 @@ class _KpiRow extends StatelessWidget {
         topRight: 'Egresos del turno',
         topRightBg: _C.surfaceHigh,
         topRightColor: _C.textFaint,
-        label: 'Gastos / Egresos',
+        label: 'Gastos del Turno',
         value: hayGastos ? '-${_cur(sesion.gastosTotal)}' : _cur(0),
+        filas: _filasGastos(sesion),
         valueColor: hayGastos ? _C.error : _C.textPrimary,
         cardBg: _C.surface,
         leftBorder: _C.textFaint,
@@ -334,17 +385,18 @@ class _KpiRow extends StatelessWidget {
         icon: Icons.account_balance_wallet_rounded,
         iconBg: Colors.white.withValues(alpha: 0.12),
         iconColor: _C.navyText,
-        topRight: 'Incluye base inicial',
+        topRight: 'Lo que debe haber',
         topRightBg: Colors.white.withValues(alpha: 0.1),
         topRightColor: _C.navyText,
         label: 'Efectivo Esperado',
         value: _cur(sesion.montoEsperado),
+        filas: _filasEsperado(sesion),
         valueColor: Colors.white,
         labelColor: _C.navyText,
         cardBg: _C.navy,
         leftBorder: _C.navy,
       )),
-    ]);
+    ]));
 }
 
 class _KpiCard extends StatelessWidget {
@@ -355,6 +407,7 @@ class _KpiCard extends StatelessWidget {
   final String   label, value;
   final Color    valueColor, cardBg, leftBorder;
   final Color?   labelColor;
+  final List<_Fila> filas;
 
   const _KpiCard({
     required this.icon,
@@ -369,11 +422,13 @@ class _KpiCard extends StatelessWidget {
     required this.cardBg,
     required this.leftBorder,
     this.labelColor,
+    this.filas = const [],
   });
 
   @override
   Widget build(BuildContext context) {
     final lColor = labelColor ?? _C.textSecond;
+    final oscura = cardBg == _C.navy;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -413,6 +468,29 @@ class _KpiCard extends StatelessWidget {
         Text(value,
             style: GoogleFonts.inter(
                 fontSize: 26, fontWeight: FontWeight.w700, color: valueColor)),
+        if (filas.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Container(
+            height: 1,
+            color: oscura ? Colors.white.withValues(alpha: 0.12) : _C.divider,
+          ),
+          const SizedBox(height: 6),
+          for (final (t, v, resta) in filas)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(children: [
+                Expanded(child: Text(t,
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(fontSize: 12, color: lColor))),
+                Text(resta ? '-${_cur(v)}' : _cur(v),
+                    style: GoogleFonts.inter(
+                        fontSize: 12, fontWeight: FontWeight.w600,
+                        color: oscura
+                            ? (resta ? const Color(0xFFFFB4AB) : Colors.white)
+                            : (resta ? _C.error : _C.textPrimary))),
+              ]),
+            ),
+        ],
       ]),
     );
   }
@@ -459,9 +537,12 @@ class _CierrePanel extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         _CierreRow('Ventas Totales',   _cur(sesion.ventasTotal)),
-        if (sesion.abonosTotal > 0)
-          _CierreRow('Abonos (${sesion.numAbonos})', _cur(sesion.abonosTotal)),
-        _CierreRow('Efectivo Sistema', _cur(sesion.montoEsperado)),
+        // Todos los abonos (también el inicial de cada separado) y por
+        // cualquier medio; antes faltaba el inicial y no cuadraba con el
+        // desglose del efectivo.
+        if (_abonosTodos(sesion) > 0)
+          _CierreRow('Abonos (todos los medios)', _cur(_abonosTodos(sesion))),
+        _CierreRow('Efectivo esperado', _cur(sesion.montoEsperado)),
         const SizedBox(height: 20),
         SizedBox(
           width: double.infinity, height: 52,

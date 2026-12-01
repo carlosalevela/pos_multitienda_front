@@ -1,5 +1,88 @@
 # Cambios
 
+## 1.6.3
+
+### Lector de código de barras
+- **Escanear ya no mete el producto equivocado.** Antes la búsqueda del código traía también productos por nombre y por precio, sin orden, y el POS, Separados, Compras y Etiquetas agregaban el primero. Ahora se busca solo el código exacto: si es uno se agrega, si varios productos tienen el mismo código sale una lista para escoger (con stock de la tienda), y si no existe dice "Código no encontrado".
+- **Códigos repetidos:** aviso en Inventario ("11 códigos repetidos en 42 productos") y pantalla para corregirlos (escribir o generar un código nuevo).
+- **Se permiten códigos repetidos.** Hay almacenes que usan un mismo código para todos los productos de un precio (todos los de $44.900 llevan el mismo). Se pueden guardar así, también al importar desde Excel, y al escanear sale la lista de los productos con ese código para escoger uno.
+- **Cámara en el POS del celular** (se queda abierta para escanear varios seguidos, con linterna) y en Etiquetas.
+- Con una ventana abierta el escaneo lo atiende solo esa ventana (en Etiquetas, lote de etiquetas y orden de compra se podía agregar dos veces).
+
+### Recibos en PDF (nuevo diseño)
+- Venta, separado, abono, cambio/devolución y bono de saldo a favor con un solo estilo, limpio y del largo justo (antes eran una tira de 1,5 m casi toda en blanco).
+- **El recibo de venta dice cómo se pagó, parte por parte** ("Bono BON-7QZS5G $25.000 + Efectivo $12.500") y lo que le quedó al bono; antes faltaba el efectivo.
+- **El botón "Cobrar" (sin imprimir) también guarda el recibo.** Antes solo se guardaba al cobrar e imprimir: en noviembre había 2 recibos de 32 ventas.
+- El PDF del cierre de caja y el registro diario se quedan igual.
+
+### Orden de compra, recepción, cotización y reporte del día (nuevo diseño)
+- Los cuatro documentos tamaño carta tienen el mismo estilo que los recibos: nombre de la tienda, tipo de documento, número, recuadros con lo importante, tablas limpias y la plata como $100.000 (antes salía $100,000).
+- **Orden de compra:** muestra el estado (pendiente, recibida o cancelada), si es a crédito y cuándo vence, los productos nuevos y en qué tienda va cada parte. Tiene firmas de quien la hizo, quien la aprueba y el proveedor.
+- **Recepción:** muestra el margen de cada producto, el valor a precio de venta, el código y el stock después de recibir. Tiene firmas de quien entrega y quien recibe.
+- **Las órdenes largas pasan de hoja.** Antes todo iba en una sola hoja y lo que no cabía se perdía. Ahora el encabezado de la tabla se repite y cada hoja lleva su número.
+- **Cotización:** muestra el precio por mayor o especial ("antes $55.000"), cuánto se ahorra el cliente y hasta qué fecha vale. **En el celular ahora abre** (antes no pasaba nada al tocar el botón).
+- **Reporte del día:** cómo entró la plata y a qué cuenta, lo más vendido, cada venta con su hora y su vendedor, los cambios con lo que cobraron o devolvieron en caja, los abonos, los gastos y el neto del día.
+
+### Documentos
+- En el celular: nombres claros ("Cierre de caja · turno #78"), por día, filtros por tipo, "Todos los equipos" / "Este teléfono", y el PDF se ve en la app con botones para imprimir o compartir por WhatsApp. Antes en el celular abrir un documento no hacía nada.
+- Servidor: los administradores no veían ni podían abrir los documentos guardados; ya pueden. La lista ya no trae los PDF completos (más rápida) y no muestra repetidos; un documento que se vuelve a subir se reemplaza.
+- En Android los PDF se guardaban en una sola carpeta con barras en el nombre; ahora por tienda, tipo, año y mes.
+- **Buscador:** por número (FAC-38 encuentra FAC-000038), separado, turno ("turno 7") o persona, y resalta lo encontrado.
+- **Compartir con un toque** desde cada fila, sin abrir el documento. Cada día dice cuántos documentos tiene.
+- **Filtros:** los dos tipos con más documentos a la vista y el resto en "Más" (antes se cortaban en la orilla). Los tipos sin documentos salen apagados.
+- **Vista previa nueva:** todas las páginas (antes solo la primera), con zoom (pellizcar o los botones − y +) y "página 1 de 2". Dice si es un recibo de 80 mm o una hoja carta. Tiene Compartir, Imprimir y "Guardar aquí", que deja una copia en el teléfono para verla sin internet.
+- **Las cotizaciones quedan guardadas** en Documentos (antes se perdían al cerrarlas).
+- **Documentos sin subir:** si no hay internet al guardar, el PDF queda pendiente y se sube solo al volver a entrar o con "Subir ahora". Antes ese documento nunca llegaba al servidor y el administrador no lo veía.
+- **Errores dichos claro:** "Sin conexión con el servidor", "La sesión venció", "El servidor tuvo un error", "El archivo está dañado", cada uno con Reintentar. Antes todo decía "no se pudo conectar", y si fallaba la lectura en el teléfono la pantalla se quedaba cargando para siempre.
+- **"Ver más antiguos":** la lista ya no se queda solo en los 200 documentos más nuevos.
+- **Servidor:** solo acepta PDF de verdad (antes guardaba páginas de error o archivos cortados que después no abrían) y solo tipos conocidos. Un documento que se vuelve a subir queda con la fecha nueva (antes aparecía en el día de la primera vez). Un filtro mal escrito responde con el motivo en vez de un error 500. Los nombres con tilde o eñe se descargan bien.
+
+### Flujo de caja (nuevo diseño en el computador y números corregidos)
+- **Faltantes y sobrantes por separado.** Antes se sumaban y un sobrante tapaba un faltante: en noviembre salía "−$16.200" cuando en realidad faltaron $50.000 (turnos #73 y #78) y sobraron $33.800 (#76). También en el celular.
+- **Cuadra con la caja, turno por turno.** Los cambios y devoluciones se cuentan en el turno en que se hicieron (antes, en el turno de la venta original). Ahora suma también los abonos a créditos, los ingresos manuales y los separados cancelados. Los turnos abiertos después de las 7 p. m. ya no salen con la fecha del día siguiente.
+- **Cómo entró la plata:** una barra con efectivo, tarjeta y transferencia, y cuánto fue ventas, compra de bonos, abonos y cobros de cambios. Lo pagado con bonos se muestra aparte porque no es plata nueva.
+- **Turnos con los descuadres primero** (o por fecha). Cada uno muestra efectivo, otros medios, lo que salió, el flujo y cómo cerró ("Faltó $30.000", "Sobró $33.800", "Exacto", "Abierta"). También marca "sin base" y los turnos de varios días ("9 → 14 nov"). Al tocar un turno se ve su detalle y el cuadre del cajón.
+- Con todas las tiendas, la tabla dice de qué tienda es cada turno. Si hay cajas abiertas sale un aviso. Si el servidor falla lo dice (antes salía "Sin sesiones en el período").
+- **El Excel** sale con las mismas columnas y totales que la pantalla. Antes usaba una copia aparte de la cuenta, con los mismos errores.
+
+### Contabilidad en el celular (nuevo)
+- Semana y Rango también con el Dashboard nuevo: una barra por día; tocarla abre el día.
+- La semana se compara con la semana pasada y el rango con los mismos días antes del rango.
+- Un solo encabezado: la tienda que se está viendo va en la barra de la app, debajo de "Contabilidad" ("Todas las tiendas ▾"); al tocarla sale la lista de tiendas desde abajo. Se quitó el segundo encabezado con el título repetido. El cajero ve su tienda sin poder cambiarla.
+- En el computador, junto al total de ventas del día, mes y rango, se ven los bonos vendidos aparte.
+
+### Finanzas, Productos, Clientes y Tiendas en el celular (nuevo)
+- Todas con período (semana, mes, año, rango) con flechas, y la tienda de la barra de arriba. Al cambiar de tienda no se mezclan los datos.
+- **Finanzas:** estado de resultados paso a paso (ventas, cambios, costo, margen bruto, gastos por categoría, averías, ganancia; bonos vendidos aparte). Punto de equilibrio explicado: si no hay gastos fijos registrados lo dice, y se puede probar con un valor ("necesitas vender $X, vas en $Y"). **Flujo de caja por turno** (estaba hecho pero no se podía abrir): entradas, salidas y diferencias, con los turnos con sobrante o faltante primero. Cuentas de cada tienda.
+- **Productos:** ahora con período (antes mostraba todo desde siempre). Los que más se venden, los que más ganancia dejan y los que hay que revisar (margen bajo o sin costo). Avisa cuántos productos no tienen precio de compra y cuáles son.
+- **Clientes:** los que más compran en el período (avisa si casi todo se vende a "Consumidor final") y la cartera a crédito con lo que debe cada uno, desde cuándo y un botón para cobrar por WhatsApp.
+- **Tiendas:** una tarjeta por tienda ordenadas por ganancia, con su parte del total, vendido, ventas, ticket, cambios y los bonos vendidos aparte. Salen también las tiendas sin ventas.
+- Servidor: el comparativo de tiendas no mostraba una tienda con gastos y sin ventas (su pérdida no se veía en los totales); ahora salen todas.
+
+### Ventas en el celular (nuevo)
+- Lista del día con resumen (productos y bonos vendidos aparte), búsqueda por factura, cliente o bono, y filtros por medio de pago: cada venta sale en cada medio que usó (las mixtas y las de bono + efectivo ya no se pierden en el filtro).
+- Cada venta muestra cómo se pagó ("Bono $25.000 + Efectivo $12.500", cuenta de la transferencia, lo que le quedó al bono). La compra de un bono sale marcada "BONO VENDIDO".
+- Detalle de la venta con productos, pagos, quién vendió y el turno. Anular solo para el administrador y con la caja de ese turno abierta; si no se puede, dice por qué.
+- Vendedores por semana, mes o rango: lo vendido en productos, ticket, bonos que vendió, medios de pago, cambios y el día a día. El cajero no ve esta parte (antes le salía con error).
+- Si falla la conexión dice "no se pudo cargar" (antes parecía un día sin ventas). Al cambiar de tienda no se mezclan los datos.
+- La lista de ventas carga mucho más rápido: 6 consultas al servidor sin importar cuántas ventas haya (antes unas 3 por venta).
+
+### Bonos: compra de bonos y bonos redimidos por separado
+- "Vendido" cuenta solo productos, también los pagados con bono (bonos redimidos). La compra de bonos va aparte: es plata que entró, pero no es venta hasta que se gaste. Antes se contaba dos veces (al vender el bono y al comprar con él) e inflaba la ganancia.
+- Aplica en el Dashboard, día, semana, mes, año, rango, estado de resultados, comparativo, punto de equilibrio, vendedores y Excel. La plata nueva y el cuadre de efectivo sí incluyen la compra de bonos.
+
+### Celular: un solo encabezado en todas las pantallas
+- Separados, Devoluciones, Caja, Formatos Diarios y Configuración ya no repiten el título debajo de la barra de la app; el contenido empieza más arriba.
+- Separados y Configuración muestran la tienda en la barra de la app. Devoluciones deja solo el chip del período. Formatos Diarios se actualiza deslizando hacia abajo (también cuando está vacío).
+
+### Cierre de caja más claro
+- **La tarjeta de caja dice de dónde sale cada número.** "Ventas del turno" muestra cuánto fue en efectivo, tarjeta, transferencia y bono. "Gastos" separa los pagados en efectivo. "Efectivo esperado" muestra base + ventas en efectivo + abonos + cambios cobrados − gastos − lo devuelto, y las líneas suman el total. Antes se veía "Ventas $120.000" y "Esperado $144.000" con base de $100.000 y no se entendía por qué no daba $220.000: lo pagado con tarjeta, transferencia o bono no entra al cajón.
+- En el panel de cierre, "Abonos" incluye el abono inicial de cada separado (antes faltaba) y "Efectivo Sistema" se llama "Efectivo esperado", como en la tarjeta. La plata sale como $100.000.
+- **El efectivo esperado de un turno ya cerrado es el mismo en todas las pantallas:** el que se guardó al cerrar. Antes el historial lo recalculaba con las reglas de hoy y no cuadraba con lo contado ni con la diferencia (turno #70: esperado $789.700, contado $779.700, diferencia $0).
+
+### Para actualizar el servidor
+Archivos: `caja/serializers.py`, `configuracion/views.py`, `contabilidad/panel.py`, `contabilidad/views.py`, `documentos/views.py`, `productos/serializers.py`, `productos/urls.py`, `productos/views.py`, `ventas/metodos.py`, `ventas/serializers.py`, `ventas/views.py`. Sin migraciones nuevas: solo reiniciar el servidor. Primero el servidor y después la app.
+
 ## 1.6.2
 
 ### Contabilidad en el celular (nuevo)

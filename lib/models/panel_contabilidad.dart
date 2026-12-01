@@ -6,12 +6,14 @@ int _i(dynamic v) => v is num ? v.toInt() : int.tryParse('${v ?? 0}') ?? 0;
 List<Map<String, dynamic>> _l(dynamic v) =>
     (v as List? ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
 
-enum TipoPanel { dia, mes, anio }
+enum TipoPanel { dia, semana, mes, anio, rango }
 
 String claveTipo(TipoPanel t) => switch (t) {
       TipoPanel.dia => 'dia',
+      TipoPanel.semana => 'semana',
       TipoPanel.mes => 'mes',
       TipoPanel.anio => 'anio',
+      TipoPanel.rango => 'rango',
     };
 
 class ResultadoPanel {
@@ -26,10 +28,12 @@ class ResultadoPanel {
 
 class PlataMedio {
   final String medio;
-  final double ventas, abonos, cambios, total;
-  const PlataMedio(this.medio, this.ventas, this.abonos, this.cambios, this.total);
+  /// ventas = de productos; bonos = compra de bonos por este medio.
+  final double ventas, bonos, abonos, cambios, total;
+  const PlataMedio(this.medio, this.ventas, this.abonos, this.cambios, this.total, {this.bonos = 0});
   factory PlataMedio.fromJson(Map<String, dynamic> j) => PlataMedio(
-      '${j['medio']}', _d(j['ventas']), _d(j['abonos']), _d(j['cambios']), _d(j['total']));
+      '${j['medio']}', _d(j['ventas']), _d(j['abonos']), _d(j['cambios']), _d(j['total']),
+      bonos: _d(j['bonos']));
 }
 
 class CierrePanel {
@@ -47,8 +51,10 @@ class PuntoEvolucion {
   // Solo en el año:
   final String nombre;
   final double cambios, gastos, ganancia;
+  /// Semana y rango: el día.
+  final DateTime? fecha;
   const PuntoEvolucion({required this.clave, required this.total, required this.cantidad,
-      this.nombre = '', this.cambios = 0, this.gastos = 0, this.ganancia = 0});
+      this.nombre = '', this.cambios = 0, this.gastos = 0, this.ganancia = 0, this.fecha});
   factory PuntoEvolucion.fromJson(Map<String, dynamic> j) => PuntoEvolucion(
         clave: _i(j['clave']),
         total: _d(j['total'] ?? j['vendido']),
@@ -57,6 +63,7 @@ class PuntoEvolucion {
         cambios: _d(j['cambios']),
         gastos: _d(j['gastos']),
         ganancia: _d(j['ganancia']),
+        fecha: j['fecha'] == null ? null : DateTime.tryParse('${j['fecha']}'),
       );
 }
 
@@ -84,7 +91,11 @@ class PanelContabilidad {
   final ResultadoPanel resultado;
   final int porCada100;
   final List<PlataMedio> plata;
+  /// bonos = bonos redimidos (productos pagados con bono).
   final double plataNueva, bonos, credito;
+  /// Compra de bonos: plata que entró, no es venta todavía.
+  final double bonosVendidos;
+  final int bonosVendidosCantidad;
   final double efEntro, efGastos, efDevuelto, efEsperado;
   final int cierresTotal, cierresExactos, sobrantes, faltantes;
   final double sobranteTotal, faltanteTotal;
@@ -112,6 +123,7 @@ class PanelContabilidad {
     required this.compEtiqueta, required this.compVendido, required this.compPct,
     required this.resultado, required this.porCada100,
     required this.plata, required this.plataNueva, required this.bonos, required this.credito,
+    this.bonosVendidos = 0, this.bonosVendidosCantidad = 0,
     required this.efEntro, required this.efGastos, required this.efDevuelto, required this.efEsperado,
     required this.cierresTotal, required this.cierresExactos, required this.sobrantes,
     required this.faltantes, required this.sobranteTotal, required this.faltanteTotal,
@@ -131,8 +143,11 @@ class PanelContabilidad {
     final se = Map<String, dynamic>.from(j['separados'] as Map? ?? {});
     final ca = Map<String, dynamic>.from(j['cambios'] as Map? ?? {});
     final de = Map<String, dynamic>.from(j['devoluciones'] as Map? ?? {});
+    final bv = Map<String, dynamic>.from(j['bonos_vendidos'] as Map? ?? {});
     return PanelContabilidad(
-      tipo: switch ('${j['tipo']}') { 'mes' => TipoPanel.mes, 'anio' => TipoPanel.anio, _ => TipoPanel.dia },
+      tipo: switch ('${j['tipo']}') {
+        'semana' => TipoPanel.semana, 'mes' => TipoPanel.mes, 'anio' => TipoPanel.anio,
+        'rango' => TipoPanel.rango, _ => TipoPanel.dia },
       desde: DateTime.parse('${j['desde']}'),
       hasta: DateTime.parse('${j['hasta']}'),
       etiqueta: '${j['etiqueta'] ?? ''}',
@@ -146,7 +161,9 @@ class PanelContabilidad {
       porCada100: _i(j['por_cada_100']),
       plata: _l(j['plata']).map(PlataMedio.fromJson).toList(),
       plataNueva: _d(j['plata_nueva']),
-      bonos: _d(j['bonos']),
+      bonos: _d(j['bonos_redimidos'] ?? j['bonos']),
+      bonosVendidos: _d(bv['total']),
+      bonosVendidosCantidad: _i(bv['cantidad']),
       credito: _d(j['credito']),
       efEntro: _d(ef['entro']),
       efGastos: _d(ef['gastos']),

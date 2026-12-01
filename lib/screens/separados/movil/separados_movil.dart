@@ -208,11 +208,7 @@ class SeparadosMovil extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Row(children: [
-                      Expanded(child: Text('Separados', style: cf(size: 20, w: FontWeight.w800, color: CM.oscuro))),
-                      if (datos.tiendaNombre != null) Flexible(child: _chipTienda()),
-                    ]),
-                    const SizedBox(height: 12),
+                    // El título y la tienda van en la barra de la app (un solo encabezado).
                     SizedBox(
                       height: 90,
                       child: ListView(scrollDirection: Axis.horizontal, children: [
@@ -303,28 +299,6 @@ class SeparadosMovil extends StatelessWidget {
       ]),
     );
   }
-
-  Widget _chipTienda() => Material(
-        color: const Color(0xFFECFDF5),
-        borderRadius: BorderRadius.circular(20),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: datos.puedeCambiarTienda ? acciones.onTienda : null,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: CM.borde2, width: 1.5)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.storefront_outlined, size: 14, color: CM.verdeOs),
-              const SizedBox(width: 5),
-              Flexible(child: Text(datos.tiendaNombre!, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: cf(size: 12, w: FontWeight.w700, color: CM.verdeOs))),
-              if (datos.puedeCambiarTienda)
-                const Icon(Icons.keyboard_arrow_down_rounded, size: 17, color: CM.verdeOs),
-            ]),
-          ),
-        ),
-      );
 
   Widget _alerta(String t) => Material(
         color: const Color(0xFFFFF7ED),

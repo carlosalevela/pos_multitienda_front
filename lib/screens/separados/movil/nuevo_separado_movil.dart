@@ -58,6 +58,8 @@ class ServiciosNuevoSep {
   /// Abre el formulario de cliente; devuelve el creado o null.
   final Future<Cliente?> Function(BuildContext context) crearCliente;
   final Future<List<Producto>> Function(String q) buscarProductos;
+  /// Lo escaneado: solo el código exacto (si falta, usa [buscarProductos]).
+  final Future<List<Producto>> Function(String codigo)? porCodigo;
   final Future<String?> Function(BuildContext context) escanear;
   /// null si quedó creado; si no, el error para mostrar.
   final Future<String?> Function(PedidoSeparado p) crear;
@@ -66,6 +68,7 @@ class ServiciosNuevoSep {
     required this.buscarClientes,
     required this.crearCliente,
     required this.buscarProductos,
+    this.porCodigo,
     required this.escanear,
     required this.crear,
   });
@@ -193,7 +196,7 @@ class _NuevoSeparadoMovilState extends State<NuevoSeparadoMovil> {
     final c = await widget.servicios.escanear(context);
     if (c == null || c.trim().isEmpty || !mounted) return;
     setState(() => _ocupado = true);
-    final l = await widget.servicios.buscarProductos(c.trim());
+    final l = await (widget.servicios.porCodigo ?? widget.servicios.buscarProductos)(c.trim());
     if (!mounted) return;
     setState(() => _ocupado = false);
     if (l.isEmpty) {

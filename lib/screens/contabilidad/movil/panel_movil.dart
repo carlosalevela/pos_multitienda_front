@@ -20,13 +20,24 @@ const _inicialMes = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
 
 String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
-/// "Hoy · sábado 14 de noviembre", "Noviembre 2026", "2026".
-String tituloPeriodo(VistaMovil v, DateTime f, DateTime hoy) {
+String _corta(DateTime d) => '${d.day} ${_mesesLargos[d.month].substring(0, 3)}';
+
+/// "Hoy · sábado 14 de noviembre", "9 nov – 15 nov", "Noviembre 2026", "2026".
+/// Rango: de [f] a [hasta].
+String tituloPeriodo(VistaMovil v, DateTime f, DateTime hoy, {DateTime? hasta}) {
   switch (v) {
     case VistaMovil.mes:
       return '${_cap(_mesesLargos[f.month])} ${f.year}';
     case VistaMovil.anio:
       return '${f.year}';
+    case VistaMovil.semana:
+      final ini = DateTime(f.year, f.month, f.day - (f.weekday - 1));
+      final fin = DateTime(ini.year, ini.month, ini.day + 6);
+      final actual = !hoy.isBefore(ini) && !hoy.isAfter(fin);
+      return '${actual ? 'Esta semana · ' : ''}${_corta(ini)} – ${_corta(fin)}';
+    case VistaMovil.rango:
+      final h = hasta ?? f;
+      return '${_corta(f)} – ${_corta(h)}${h.year != hoy.year ? ' ${h.year}' : ''}';
     default:
       final esHoy = f.year == hoy.year && f.month == hoy.month && f.day == hoy.day;
       final t = '${_dias[f.weekday - 1]} ${f.day} de ${_mesesLargos[f.month]}';
@@ -65,7 +76,7 @@ class EncabezadoPanelMovil extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final conFecha = vista == VistaMovil.dia || vista == VistaMovil.mes || vista == VistaMovil.anio;
+    const conFecha = true;
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -162,6 +173,7 @@ class PanelMovil extends StatelessWidget {
     }
     final hijos = <Widget>[
       _hero(p),
+      if (p.bonosVendidosCantidad > 0) _bonosVendidos(p),
       if (p.cajasAbiertas.isNotEmpty)
         _aviso('Hay ${p.cajasAbiertas.length == 1 ? 'una caja abierta' : '${p.cajasAbiertas.length} cajas abiertas'}'
             ' (${p.cajasAbiertas.map((c) => c['tienda']).toSet().join(', ')}): lo de hoy puede cambiar.',
@@ -181,6 +193,7 @@ class PanelMovil extends StatelessWidget {
         child: Text(
           switch (p.tipo) {
             TipoPanel.dia => 'Desliza hacia abajo para actualizar',
+            TipoPanel.semana || TipoPanel.rango => 'Toca un día de la gráfica para abrir ese día',
             TipoPanel.mes => 'Toca un día del calendario para abrir ese día',
             TipoPanel.anio => 'Toca un mes de la gráfica para abrir ese mes',
           },
@@ -257,9 +270,11 @@ class PanelMovil extends StatelessWidget {
     final r = p.resultado;
     final etiqueta = switch (p.tipo) {
       TipoPanel.dia => 'VENDIDO',
+      TipoPanel.semana => 'VENDIDO EN LA SEMANA',
+      TipoPanel.rango => 'VENDIDO EN EL PERÍODO',
       TipoPanel.mes => 'VENDIDO EN ${_mesesLargos[p.desde.month].toUpperCase()}',
       TipoPanel.anio => 'VENDIDO EN ${p.desde.year}',
-    };
+    } + (p.bonosVendidosCantidad > 0 ? ' (PRODUCTOS)' : '');
     String? comp;
     if (p.compPct != null) {
       final sube = p.compPct! >= 0;
@@ -313,6 +328,29 @@ class PanelMovil extends StatelessWidget {
       ]),
     );
   }
+
+  /// Compra de bonos: entra la plata, pero no es venta hasta que se gaste.
+  Widget _bonosVendidos(PanelContabilidad p) => Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(color: const Color(0xFFFFFBEB), borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFFDE68A), width: 1.5)),
+        child: Row(children: [
+          Container(
+            width: 32, height: 32, alignment: Alignment.center,
+            decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(10)),
+            child: const Icon(Icons.card_giftcard_rounded, size: 18, color: CM.ambar),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Bonos vendidos: ${p.bonosVendidosCantidad}',
+                style: cf(size: 13, w: FontWeight.w800, color: const Color(0xFF92400E))),
+            Text('Entró la plata; cuenta como venta cuando se gasten.',
+                style: cf(size: 11.5, color: const Color(0xFF78350F), h: 1.3)),
+          ])),
+          const SizedBox(width: 8),
+          Text(pesosCO(p.bonosVendidos), style: cf(size: 14, w: FontWeight.w800, color: const Color(0xFF92400E))),
+        ]),
+      );
 
   static Widget _pildora(String t) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
@@ -407,9 +445,81 @@ class PanelMovil extends StatelessWidget {
 
   Widget _evolucion(BuildContext context, PanelContabilidad p) => switch (p.tipo) {
         TipoPanel.dia => _horas(p),
+        TipoPanel.semana || TipoPanel.rango => _diasPeriodo(p),
         TipoPanel.mes => _calendario(p),
         TipoPanel.anio => _meses(p),
       };
+
+  /// Semana y rango: una barra por día (también los que no vendieron).
+  Widget _diasPeriodo(PanelContabilidad p) {
+    final ds = p.evolucion;
+    if (ds.isEmpty) return const SizedBox.shrink();
+    final max = ds.map((d) => d.total).reduce((a, b) => a > b ? a : b);
+    final pico = max > 0 ? ds.firstWhere((d) => d.total == max) : null;
+    final conVentas = ds.where((d) => d.total > 0).length;
+    final pocos = ds.length <= 7;
+    const ini = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+    String etiqueta(PuntoEvolucion d) {
+      final f = d.fecha;
+      if (f == null) return '${d.clave}';
+      return pocos ? '${ini[f.weekday - 1]} ${f.day}' : '${f.day}';
+    }
+
+    return _caja(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _titulo('Día por día', sub: pico?.fecha == null ? null : 'pico: ${_dias[pico!.fecha!.weekday - 1]} ${pico.fecha!.day}'),
+      SizedBox(
+        height: 96,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          for (final d in ds)
+            Expanded(child: Semantics(
+              button: onAbrirDia != null && d.fecha != null,
+              label: '${d.fecha == null ? d.clave : '${_dias[d.fecha!.weekday - 1]} ${d.fecha!.day}'}: '
+                  '${d.total > 0 ? pesosCO(d.total) : 'sin ventas'}',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onAbrirDia == null || d.fecha == null ? null : () => onAbrirDia!(d.fecha!),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: pocos ? 3 : 1),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    if (pocos && d.total > 0)
+                      FittedBox(child: Text(formatoCompacto(d.total),
+                          style: cf(size: 9.5, w: FontWeight.w800, color: CM.oscuro))),
+                    const SizedBox(height: 2),
+                    Container(
+                      height: d.total <= 0 || max <= 0 ? 3 : (d.total / max * 76).clamp(4.0, 76.0),
+                      decoration: BoxDecoration(
+                        color: d.total <= 0 ? const Color(0xFFE2E8F0) : d == pico ? CM.verde : const Color(0xFF6EE7B7),
+                        borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+            )),
+        ]),
+      ),
+      const SizedBox(height: 4),
+      Row(children: [
+        for (final (i, d) in ds.indexed)
+          Expanded(child: Text(
+            pocos || i == 0 || i == ds.length - 1 || (d.fecha?.day ?? 0) % 5 == 0 ? etiqueta(d) : '',
+            textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.clip,
+            style: cf(size: pocos ? 10 : 8.5, w: d == pico ? FontWeight.w800 : FontWeight.w600,
+                color: d == pico ? CM.tinta : CM.gris2))),
+      ]),
+      if (pocos)
+        Row(children: [
+          for (final d in ds)
+            Expanded(child: Text(d.cantidad > 0 ? '${d.cantidad}' : '–', textAlign: TextAlign.center,
+                style: cf(size: 9.5, color: CM.gris2))),
+        ]),
+      _nota(conVentas == 0
+          ? 'Sin ventas en estos días.'
+          : 'Se vendió $conVentas de ${ds.length} días.'
+              '${pico != null && p.vendido > 0 ? ' El ${_dias[pico.fecha!.weekday - 1]} ${pico.fecha!.day} hizo el '
+                  '${(pico.total / p.vendido * 100).round()}% del período.' : ''}'),
+    ]));
+  }
 
   Widget _horas(PanelContabilidad p) {
     final hs = p.evolucion;
@@ -572,7 +682,8 @@ class PanelMovil extends StatelessWidget {
   Widget _plata(PanelContabilidad p) {
     final total = p.plataNueva <= 0 ? 1.0 : p.plataNueva;
     return _caja(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _titulo('¿Por dónde entró la plata?', sub: 'ventas + abonos'),
+      _titulo('¿Por dónde entró la plata?',
+          sub: p.bonosVendidos > 0 ? 'ventas + bonos + abonos' : 'ventas + abonos'),
       if (p.plata.isEmpty)
         Text('No entró plata en este período.', style: cf(size: 12, color: CM.gris2))
       else ...[
@@ -596,10 +707,12 @@ class PanelMovil extends StatelessWidget {
           ]),
         ),
       ],
-      if (p.bonos > 0 || p.credito > 0)
+      if (p.bonos > 0 || p.credito > 0 || p.bonosVendidos > 0)
         _nota([
-          if (p.bonos > 0) 'Aparte, ${pesosCO(p.bonos)} se pagaron con bonos: esa plata entró el día que se '
-              'vendió el bono, por eso no se suma otra vez.',
+          if (p.bonosVendidos > 0) 'Incluye ${pesosCO(p.bonosVendidos)} de bonos vendidos.',
+          if (p.bonos > 0) 'Aparte, ${pesosCO(p.bonos)} en productos se '
+              'pagaron con bonos (bonos redimidos): esa plata entró el día que se vendió el bono, '
+              'por eso no se suma otra vez.',
           if (p.credito > 0) '${pesosCO(p.credito)} se vendieron a crédito: entran cuando el cliente abona.',
         ].join(' ')),
     ]));
@@ -608,6 +721,7 @@ class PanelMovil extends StatelessWidget {
   Widget _filaMedio(PlataMedio m) {
     final partes = [
       if (m.ventas > 0) 'ventas ${pesosCO(m.ventas)}',
+      if (m.bonos > 0) 'bonos ${pesosCO(m.bonos)}',
       if (m.abonos > 0) 'abonos ${pesosCO(m.abonos)}',
       if (m.cambios > 0) 'cambios ${pesosCO(m.cambios)}',
     ];

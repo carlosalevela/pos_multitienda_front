@@ -100,6 +100,9 @@ class VentaService {
     String? fecha,
     int?    sesionId,
     int?    clienteId,
+    /// true: si falla lanza el error (para mostrar "no se pudo cargar" en
+    /// vez de una lista vacía que parece "sin ventas").
+    bool    lanzarError = false,
   }) async {
     try {
       final response = await ApiClient.instance.get(
@@ -117,9 +120,11 @@ class VentaService {
       return List<Map<String, dynamic>>.from(data);
     } on DioException catch (e) {
       debugPrint('❌ listarVentas error: ${e.response?.data}');
+      if (lanzarError) rethrow;
       return [];
     } catch (e) {
       debugPrint('❌ listarVentas error: $e');
+      if (lanzarError) rethrow;
       return [];
     }
   }

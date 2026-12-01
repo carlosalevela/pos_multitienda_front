@@ -14,6 +14,7 @@ import '../../providers/proveedores_provider.dart';
 import '../../services/barcode_service.dart';
 import '../../services/etiqueta_service.dart';
 import '../../theme/app_text_styles.dart';
+import '../../widgets/common/escaneo_productos.dart';
 
 const _kBorder      = Color(0xFFE5E7EB);
 const _kMuted       = Color(0xFF6B7280);
@@ -139,18 +140,25 @@ class _LoteDialogState extends State<LoteDialog> {
 
   Future<void> _onBarcode(String codigo) async {
     if (!mounted) return;
+    if (ModalRoute.of(context)?.isCurrent == false) return;
     setState(() => _scanActivo = true);
     _scanTimer?.cancel();
     _scanTimer = Timer(const Duration(milliseconds: 1500),
         () { if (mounted) setState(() => _scanActivo = false); });
 
     setState(() => _buscando = true);
-    final res = await context.read<ProveedoresProvider>().buscarProductos(q: codigo);
+    final r = await buscarEscaneo(codigo);
     if (!mounted) return;
     setState(() => _buscando = false);
+    final prod = switch (r) {
+      EscaneoUno(:final producto) => producto,
+      EscaneoVarios(:final productos) => await elegirProductoRepetido(context, codigo, productos),
+      _ => null,
+    };
+    if (!mounted || (r is EscaneoVarios && prod == null)) return;
 
-    if (res.isNotEmpty) {
-      _agregarProducto(res.first);
+    if (prod != null) {
+      _agregarProducto(prod.toJson());
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(

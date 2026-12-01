@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import '../models/contabilidad_models.dart';
 import '../models/panel_contabilidad.dart';
@@ -35,6 +36,8 @@ class ContabilidadProvider extends ChangeNotifier {
   Map<String, dynamic>?    comparativoTotales;
   List<VentaEmpleado>      vendedores           = [];
   FlujoCajaResumen?        flujoCaja;
+  /// Por qué no cargó el flujo (sin conexión, error del servidor…).
+  String?                  errorFlujo;
 
   bool   _guardando       = false;
   bool   _exportando      = false;
@@ -135,13 +138,15 @@ class ContabilidadProvider extends ChangeNotifier {
 
   /// [fecha]: cualquier día dentro del período. Limpia lo anterior para que
   /// nunca se vean los datos de otra tienda u otra fecha mientras carga.
-  Future<void> cargarPanel({required TipoPanel tipo, required DateTime fecha, int? tiendaId}) async {
+  Future<void> cargarPanel({required TipoPanel tipo, required DateTime fecha, DateTime? hasta,
+      int? tiendaId}) async {
     final t = _empezar('panel');
     panel = null;
     errorPanel = false;
     notifyListeners();
     try {
-      final res = await _service.getPanel(tipo: tipo, fecha: _fechaStr(fecha), tiendaId: tiendaId);
+      final res = await _service.getPanel(tipo: tipo, fecha: _fechaStr(fecha),
+          hasta: hasta == null ? null : _fechaStr(hasta), tiendaId: tiendaId);
       if (_vigente('panel', t)) panel = res;
     } catch (e) {
       debugPrint('❌ panel: $e');
@@ -386,6 +391,7 @@ class ContabilidadProvider extends ChangeNotifier {
     int? tiendaId,
   }) async {
     final t = _empezar('flujo');
+    errorFlujo = null;
     notifyListeners();
     try {
       final res = await _service.getFlujoCaja(
@@ -394,6 +400,14 @@ class ContabilidadProvider extends ChangeNotifier {
       if (_vigente('flujo', t)) flujoCaja = res;
     } catch (e) {
       _error('flujo', t, 'Error al cargar flujo de caja', e);
+      if (_vigente('flujo', t)) {
+        flujoCaja = null;
+        errorFlujo = e is DioException && e.response == null
+            ? 'Sin conexión con el servidor.'
+            : e is DioException
+                ? 'El servidor no pudo armar el flujo (${e.response?.statusCode}).'
+                : 'No se pudo cargar el flujo de caja.';
+      }
     } finally {
       _terminar('flujo', t);
     }

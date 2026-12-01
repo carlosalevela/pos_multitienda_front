@@ -111,24 +111,28 @@ void main() {
   });
 
   group('datos reales', () {
-    testWidgets('día 14 nov: vendido, ganancia real, plata y caja cuadrada', (t) async {
+    testWidgets('día 14 nov: vendido (productos), bonos aparte, ganancia, plata y caja', (t) async {
       await _montar(t, _pantalla(_panel('dia'), VistaMovil.dia), alto: 2350);
       await t.pumpAndSettle();
-      expect(find.text('\$941.200'), findsWidgets);
-      expect(find.text('13 ventas · ticket \$72.400'), findsOneWidget);
+      expect(find.text('VENDIDO (PRODUCTOS)'), findsOneWidget);
+      expect(find.text('\$251.200'), findsWidgets);
+      expect(find.text('9 ventas · ticket \$27.911'), findsOneWidget);
+      expect(find.text('Bonos vendidos: 4'), findsOneWidget);
+      expect(find.text('\$690.000'), findsOneWidget);
       expect(find.text('El sábado anterior: sin ventas'), findsOneWidget);
-      expect(find.text('\$945.500'), findsWidgets);                  // ganancia real
+      expect(find.text('\$255.500'), findsWidgets);                  // ganancia real
       expect(find.text('los cambios sumaron'), findsOneWidget);
       expect(find.text('Cambios (la clienta pagó diferencia)'), findsOneWidget);
       expect(find.text('+ \$23.800'), findsOneWidget);
       expect(find.text('− \$14.500'), findsOneWidget);                // costo
       expect(find.text('\$745.900'), findsOneWidget);                 // efectivo
       expect(find.text('\$956.200'), findsOneWidget);                 // plata nueva
-      expect(find.textContaining('152.500 se pagaron con bonos'), findsOneWidget);
+      expect(find.textContaining('Incluye \$690.000 de bonos vendidos'), findsOneWidget);
+      expect(find.textContaining('152.500 en productos se pagaron con bonos (bonos redimidos)'), findsOneWidget);
       expect(find.textContaining('Caja cuadrada. 2 cierres de Ginna M.'), findsOneWidget);
       expect(find.textContaining('740.900'), findsOneWidget);         // efectivo que debía quedar
       expect(find.text('pico 2 p. m.'), findsOneWidget);
-      expect(find.text('VENDIDO'), findsOneWidget);
+      expect(find.text('VENDIDO (PRODUCTOS)'), findsOneWidget);
       expect(find.text('gana 94%'), findsOneWidget);
       expect(find.text('Ginna Montilla'), findsOneWidget);
       await _foto(t, 'conta_1_dia.png');
@@ -138,14 +142,15 @@ void main() {
       DateTime? abierto;
       await _montar(t, _pantalla(_panel('mes'), VistaMovil.mes, dia: (d) => abierto = d), alto: 2300);
       await t.pumpAndSettle();
-      expect(find.text('VENDIDO EN NOVIEMBRE'), findsOneWidget);
-      expect(find.text('\$1.483.620'), findsWidgets);
-      expect(find.text('\$1.465.563'), findsWidgets);
+      expect(find.text('VENDIDO EN NOVIEMBRE (PRODUCTOS)'), findsOneWidget);
+      expect(find.text('\$693.620'), findsWidgets);
+      expect(find.text('\$675.563'), findsWidgets);
+      expect(find.text('Bonos vendidos: 7'), findsOneWidget);
       expect(find.text('2 cierres con faltante (\$50.000).'), findsOneWidget);
       expect(find.text('7 exactos'), findsOneWidget);
       expect(find.text('1 sobrante +\$33.800'), findsOneWidget);
       expect(find.text('2 faltantes −\$50.000'), findsOneWidget);
-      expect(find.textContaining('Mejor día: sábado 14 con \$941.200 (63% del mes)'), findsOneWidget);
+      expect(find.textContaining('Mejor día: sábado 14 con \$251.200'), findsOneWidget);
       expect(find.text('Productos que más dejan'), findsOneWidget);
       await _foto(t, 'conta_2_mes.png');
       await t.tap(find.bySemanticsLabel(RegExp(r'^Día 14: ')));
@@ -156,16 +161,34 @@ void main() {
       int? abierto;
       await _montar(t, _pantalla(_panel('anio'), VistaMovil.anio, mes: (m) => abierto = m), alto: 3000);
       await t.pumpAndSettle();
-      expect(find.text('VENDIDO EN 2026'), findsOneWidget);
-      expect(find.text('\$2.621.879'), findsWidgets);
-      expect(find.text('\$2.418.734'), findsWidgets);
+      expect(find.text('VENDIDO EN 2026 (PRODUCTOS)'), findsOneWidget);
+      expect(find.text('\$1.831.879'), findsWidgets);
+      expect(find.text('\$1.628.734'), findsWidgets);
       expect(find.text('Meses en rojo: Agosto, Octubre.'), findsOneWidget);
-      expect(find.textContaining('Mejor mes: noviembre.'), findsOneWidget);
+      expect(find.textContaining('Mejor mes: '), findsOneWidget);
       expect(find.text('Mes por mes'), findsOneWidget);
       expect(find.text('Total'), findsOneWidget);
       await _foto(t, 'conta_3_anio.png');
       await t.tap(find.bySemanticsLabel(RegExp(r'^Noviembre: ')));
       expect(abierto, 11);
+    });
+
+    testWidgets('semana 9–15 nov: barra por día y la barra abre el día', (t) async {
+      DateTime? abierto;
+      await _montar(t, _pantalla(_panel('semana'), VistaMovil.semana, dia: (d) => abierto = d), alto: 2300);
+      await t.pumpAndSettle();
+      expect(find.text('9 nov – 15 nov'), findsOneWidget);
+      expect(find.text('VENDIDO EN LA SEMANA (PRODUCTOS)'), findsOneWidget);
+      expect(find.text('\$416.100'), findsWidgets);
+      expect(find.text('\$417.215'), findsWidgets);
+      expect(find.text('Bonos vendidos: 5'), findsOneWidget);
+      expect(find.text('\$740.000'), findsOneWidget);
+      expect(find.text('pico: sábado 14'), findsOneWidget);
+      expect(find.textContaining('Se vendió 3 de 7 días.'), findsOneWidget);
+      expect(find.text('Caja cuadrada: los 2 cierres salieron exactos.'), findsOneWidget);
+      await _foto(t, 'conta_6_semana.png');
+      await t.tap(find.bySemanticsLabel(RegExp(r'^sábado 14: ')));
+      expect(abierto, DateTime(2026, 11, 14));
     });
 
     testWidgets('movimientos: la fila de abonos abre el detalle', (t) async {
@@ -219,6 +242,20 @@ void main() {
       expect(falso.pedidos.last, containsPair('fecha', '2026-10-01'));
     });
 
+    testWidgets('semana: carga la semana y las flechas van de semana en semana', (t) async {
+      final c = ContabilidadProvider();
+      await _montar(t, dash(c, 1));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Semana'));
+      await t.pumpAndSettle();
+      expect(falso.pedidos.last, containsPair('tipo', 'semana'));
+      expect(find.text('Esta semana · 30 nov – 6 dic'), findsOneWidget);
+      await t.tap(find.bySemanticsLabel('Anterior'));
+      await t.pumpAndSettle();
+      expect(falso.pedidos.last, containsPair('fecha', '2026-11-23'));
+      expect(find.text('23 nov – 29 nov'), findsOneWidget);
+    });
+
     testWidgets('cambiar de tienda recarga con el mismo período y fecha (domingo 29)', (t) async {
       final c = ContabilidadProvider();
       final tienda = ValueNotifier<int?>(1);
@@ -245,7 +282,7 @@ void main() {
       await t.tap(find.text('Reintentar'));
       await t.pumpAndSettle();
       expect(find.text('No se pudo cargar'), findsNothing);
-      expect(find.text('VENDIDO'), findsOneWidget);
+      expect(find.text('VENDIDO (PRODUCTOS)'), findsOneWidget);
     });
   });
 }

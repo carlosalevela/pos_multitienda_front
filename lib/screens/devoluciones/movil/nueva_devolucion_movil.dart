@@ -55,6 +55,8 @@ class ServiciosNuevaDev {
   /// Productos que todavía se pueden devolver. Devuelve (venta, error).
   final Future<(VentaDisponibleModel?, String?)> Function(VentaResumenModel v) disponible;
   final Future<List<Producto>> Function(String q) buscarProductos;
+  /// Lo escaneado: solo el código exacto (si falta, usa [buscarProductos]).
+  final Future<List<Producto>> Function(String codigo)? porCodigo;
   final Future<String?> Function(BuildContext context) escanear;
   /// null si quedó registrada; si no, el error para mostrar.
   final Future<String?> Function(PedidoDev p) registrar;
@@ -64,6 +66,7 @@ class ServiciosNuevaDev {
     required this.buscarFactura,
     required this.disponible,
     required this.buscarProductos,
+    this.porCodigo,
     required this.escanear,
     required this.registrar,
   });
@@ -250,7 +253,7 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
     final c = await widget.servicios.escanear(context);
     if (c == null || c.trim().isEmpty || !mounted) return;
     setState(() => _ocupado = true);
-    final l = await widget.servicios.buscarProductos(c.trim());
+    final l = await (widget.servicios.porCodigo ?? widget.servicios.buscarProductos)(c.trim());
     if (!mounted) return;
     setState(() => _ocupado = false);
     if (l.isEmpty) {

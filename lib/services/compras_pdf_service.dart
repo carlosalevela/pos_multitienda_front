@@ -1,733 +1,265 @@
 // lib/services/compras_pdf_service.dart
 //
-// Genera PDFs de Órdenes de Compra y Recibos de Recepción.
-// Los guarda localmente en DocumentoService y los abre en el visor del sistema.
+// PDFs de la orden de compra y de la recepción de mercancía, en el estilo
+// carta común (carta_pdf.dart). Se guardan en DocumentoService y se abren:
+// en el celular el diálogo de imprimir/compartir, en el computador el visor.
 
-import 'dart:io';
 import 'dart:typed_data';
-import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:pdf/pdf.dart';
+
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
+
 import 'documento_service.dart';
+import 'pdf/carta_pdf.dart';
 
-// ── Paleta (misma que el proyecto) ───────────────────────────
-const _pGreen      = PdfColor.fromInt(0xFF006C49);
-const _pGreenLight = PdfColor.fromInt(0xFFB7F5D9);
-const _pMint       = PdfColor.fromInt(0xFF6CF8BB);
-const _pNavy       = PdfColor.fromInt(0xFF131B2E);
-const _pOnSurf     = PdfColor.fromInt(0xFF191C1E);
-const _pOnVar      = PdfColor.fromInt(0xFF45464D);
-const _pOutline    = PdfColor.fromInt(0xFF76777D);
-const _pOutVar     = PdfColor.fromInt(0xFFC6C6CD);
-const _pSurfLow    = PdfColor.fromInt(0xFFF2F4F6);
-const _pSurfHigh   = PdfColor.fromInt(0xFFECEEF0);
-const _pWhite      = PdfColors.white;
-const _pRed        = PdfColor.fromInt(0xFFBA1A1A);
-const _pRedCont    = PdfColor.fromInt(0xFFFFDAD6);
-const _pAmber      = PdfColor.fromInt(0xFFF59E0B);
-const _pAmberCont  = PdfColor.fromInt(0xFFFEF3C7);
+double _n(dynamic v) => double.tryParse(v?.toString() ?? '') ?? 0;
+String _t(dynamic v) => v?.toString().trim() ?? '';
 
-// ── Formatters ────────────────────────────────────────────────
-final _numFmt = NumberFormat('#,##0', 'en_US');
-String _m(double v) => '\$${_numFmt.format(v.abs())}';
-String _fmtFecha(String? iso) {
-  if (iso == null || iso.isEmpty) return '—';
-  try {
-    final d = DateTime.parse(iso);
-    return DateFormat('dd/MM/yyyy').format(d);
-  } catch (_) {
-    return iso.length >= 10 ? iso.substring(0, 10) : iso;
-  }
+DateTime? _fecha(dynamic iso) {
+  final s = _t(iso);
+  if (s.isEmpty) return null;
+  return DateTime.tryParse(s)?.toLocal();
 }
+
+String _fechaHora(DateTime? d) => d == null ? '' : '${fechaCorta(d)} · ${horaCorta(d)}';
 
 class ComprasPDFService {
   ComprasPDFService._();
   static final instance = ComprasPDFService._();
 
-  // ── Orden de Compra ───────────────────────────────────────
+  // ── Orden de compra ───────────────────────────────────────
 
   /// Genera, guarda y abre el PDF de una orden de compra.
-  /// [compra] es el Map devuelto por la API después de crear la orden.
+  /// [compra] es el Map devuelto por la API (CompraSerializer).
   Future<void> abrirOrdenCompra(Map<String, dynamic> compra) async {
-    final bytes = await _buildOrdenCompra(compra);
-    final numero = compra['numero_orden']?.toString() ?? 'OC';
-    await DocumentoService.instance.guardarOrdenCompra(
-      bytes: bytes, numeroOrden: numero);
-    await _abrir(bytes, 'orden_compra_$numero.pdf');
+    final bytes = await ordenCompraBytes(compra);
+    final numero = _t(compra['numero_orden']).isEmpty ? 'OC' : _t(compra['numero_orden']);
+    await DocumentoService.instance.guardarOrdenCompra(bytes: bytes, numeroOrden: numero);
+    await abrirPdfCarta(bytes, 'orden_compra_$numero.pdf');
   }
 
-  // ── Recibo de Recepción ───────────────────────────────────
+  // ── Recepción ─────────────────────────────────────────────
 
   /// Genera, guarda y abre el recibo de recepción.
-  /// [compra] es el Map de la orden. [resultado] es el Map devuelto por
-  /// RecibirCompraView (tiene 'productos', 'tienda', 'detail').
+  /// [resultado] es lo que devuelve RecibirCompraView ('productos', 'tienda').
   Future<void> abrirRecepcion({
     required Map<String, dynamic> compra,
     required Map<String, dynamic> resultado,
   }) async {
-    final bytes = await _buildRecepcion(compra, resultado);
-    final numero = compra['numero_orden']?.toString() ?? 'OC';
-    await DocumentoService.instance.guardarRecepcion(
-      bytes: bytes, numeroOrden: numero);
-    await _abrir(bytes, 'recepcion_$numero.pdf');
+    final bytes = await recepcionBytes(compra, resultado);
+    final numero = _t(compra['numero_orden']).isEmpty ? 'OC' : _t(compra['numero_orden']);
+    await DocumentoService.instance.guardarRecepcion(bytes: bytes, numeroOrden: numero);
+    await abrirPdfCarta(bytes, 'recepcion_$numero.pdf');
   }
 
   // ─────────────────────────── GENERADORES ─────────────────
 
-  Future<List<int>> _buildOrdenCompra(Map<String, dynamic> compra) async {
-    final doc = pw.Document();
-    final detalles = (compra['detalles'] as List?)
-            ?.cast<Map<String, dynamic>>() ??
-        [];
-    final total =
-        double.tryParse(compra['total']?.toString() ?? '0') ?? 0;
-
-    doc.addPage(pw.Page(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.symmetric(horizontal: 36, vertical: 32),
-      build: (ctx) => pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-        children: [
-          _buildHeaderOrden(compra),
-          pw.SizedBox(height: 18),
-          _buildInfoOrden(compra),
-          pw.SizedBox(height: 18),
-          _buildTablaProductos(detalles),
-          pw.SizedBox(height: 10),
-          _buildTotalRow(total),
-          pw.SizedBox(height: 20),
-          if ((compra['observaciones']?.toString() ?? '').isNotEmpty)
-            _buildObservaciones(compra['observaciones'].toString()),
-          pw.Spacer(),
-          _buildFooterOrden(compra),
-        ],
-      ),
-    ));
-    return doc.save();
+  static String _tienda(Map<String, dynamic> compra, [Map<String, dynamic>? resultado]) {
+    final t = _t(resultado?['tienda']).isNotEmpty ? _t(resultado?['tienda']) : _t(compra['tienda_nombre']);
+    return t.isEmpty ? 'Varias tiendas' : t;
   }
 
-  Future<List<int>> _buildRecepcion(
-    Map<String, dynamic> compra,
-    Map<String, dynamic> resultado,
-  ) async {
-    final doc = pw.Document();
-    final productos = (resultado['productos'] as List?)
-            ?.cast<Map<String, dynamic>>() ??
-        [];
-    final total =
-        double.tryParse(compra['total']?.toString() ?? '0') ?? 0;
-
-    doc.addPage(pw.Page(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.symmetric(horizontal: 36, vertical: 32),
-      build: (ctx) => pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-        children: [
-          _buildHeaderRecepcion(compra),
-          pw.SizedBox(height: 18),
-          _buildInfoRecepcion(compra, resultado),
-          pw.SizedBox(height: 18),
-          _buildTablaRecepcion(productos),
-          pw.SizedBox(height: 10),
-          _buildTotalRow(total, label: 'Total costo'),
-          pw.SizedBox(height: 20),
-          _buildSellosRecepcion(),
-          pw.Spacer(),
-          _buildFooterRecepcion(),
-        ],
+  static List<pw.Widget> _credito(Carta c, Map<String, dynamic> compra) {
+    if (compra['a_credito'] != true) return [];
+    final vence = _fecha(compra['fecha_vencimiento']);
+    final pagado = compra['pagado'] == true;
+    return [
+      c.nota(
+        pagado
+            ? 'Compra a crédito, ya pagada al proveedor.'
+            : 'Compra a crédito${vence != null ? ': vence el ${fechaCorta(vence)}' : ''}. '
+                'Queda en Por pagar hasta que se le pague al proveedor.',
+        titulo: 'Crédito con el proveedor',
+        tono: pagado ? 'v' : 'a',
       ),
-    ));
-    return doc.save();
+    ];
   }
 
-  // ─────────────────────────── WIDGETS PDF ─────────────────
+  /// "Contado", "Crédito · vence 31 dic 2026" o "Crédito · pagada".
+  static String _pago(Map<String, dynamic> compra) {
+    if (compra['a_credito'] != true) return 'Contado';
+    if (compra['pagado'] == true) return 'Crédito · pagada';
+    final vence = _fecha(compra['fecha_vencimiento']);
+    return vence == null ? 'Crédito' : 'Crédito · vence ${fechaCorta(vence)}';
+  }
 
-  // ── Header orden de compra ────────────────────────────────
+  static Future<Uint8List> ordenCompraBytes(Map<String, dynamic> compra) async {
+    final c = await Carta.cargar();
+    final detalles = (compra['detalles'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+    final numero = _t(compra['numero_orden']).isEmpty ? '—' : _t(compra['numero_orden']);
+    final fecha = _fecha(compra['fecha_orden']);
+    final estado = _t(compra['estado']);
+    final obs = _t(compra['observaciones']);
 
-  pw.Widget _buildHeaderOrden(Map<String, dynamic> compra) {
-    final numero  = compra['numero_orden']?.toString() ?? '—';
-    final fecha   = _fmtFecha(compra['fecha_orden']?.toString());
+    var unidades = 0.0, totalCalc = 0.0, nuevos = 0;
+    final filas = <List<String>>[];
+    final notas = <String?>[];
+    for (final (i, d) in detalles.indexed) {
+      final cant = _n(d['cantidad']);
+      final precio = _n(d['precio_unitario']);
+      final sub = d['subtotal'] != null ? _n(d['subtotal']) : cant * precio;
+      final venta = _n(d['precio_venta']);
+      final libre = d['producto'] == null && _t(d['nombre_libre']).isNotEmpty;
+      unidades += cant;
+      totalCalc += sub;
+      if (libre) nuevos++;
+      final nombre = _t(d['producto_nombre']).isNotEmpty ? _t(d['producto_nombre']) : _t(d['nombre_libre']);
+      filas.add([
+        '${i + 1}',
+        nombre.isEmpty ? '—' : nombre,
+        _t(d['categoria_nombre']).isEmpty ? '—' : _t(d['categoria_nombre']),
+        cantidad(cant),
+        pesos(precio),
+        venta > 0 ? pesos(venta) : '—',
+        pesos(sub),
+      ]);
+      final reparto = ((d['distribuciones'] as List?) ?? const [])
+          .cast<Map<String, dynamic>>()
+          .where((x) => _n(x['cantidad']) > 0)
+          .map((x) => '${_t(x['tienda_nombre'])}: ${cantidad(_n(x['cantidad']))}')
+          .join(' · ');
+      final extra = [if (libre) 'Producto nuevo', if (reparto.isNotEmpty) reparto].join(' · ');
+      notas.add(extra.isEmpty ? null : extra);
+    }
+    final total = compra['total'] != null ? _n(compra['total']) : totalCalc;
 
-    return pw.Container(
-      decoration: const pw.BoxDecoration(
-        color: _pNavy,
-        borderRadius: pw.BorderRadius.all(pw.Radius.circular(8)),
-      ),
-      padding: const pw.EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      child: pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-        children: [
-          pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Text('ORDEN DE COMPRA',
-                  style: pw.TextStyle(
-                    color: _pMint,
-                    fontSize: 9,
-                    fontWeight: pw.FontWeight.bold,
-                    letterSpacing: 2.5,
-                  )),
-              pw.SizedBox(height: 4),
-              pw.Text(numero,
-                  style: pw.TextStyle(
-                    color: _pWhite,
-                    fontSize: 22,
-                    fontWeight: pw.FontWeight.bold,
-                  )),
-            ],
-          ),
-          pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.end,
-            children: [
-              _estadoChipPdf('pendiente'),
-              pw.SizedBox(height: 6),
-              pw.Text(fecha,
-                  style: pw.TextStyle(
-                      color: _pOutVar, fontSize: 10)),
-            ],
-          ),
-        ],
-      ),
+    final tabla = c.tabla(
+      const [
+        Col('#', ancho: .35),
+        Col('Producto', ancho: 3.2),
+        Col('Categoría', ancho: 1.4),
+        Col('Cant.', ancho: .7, derecha: true),
+        Col('Costo unit.', ancho: 1.2, derecha: true),
+        Col('Precio venta', ancho: 1.2, derecha: true),
+        Col('Subtotal', ancho: 1.3, derecha: true),
+      ],
+      [for (final (i, f) in filas.indexed) notas[i] == null ? f : [f[0], '${f[1]}\n${notas[i]}', ...f.sublist(2)]],
+      total: ['', 'Total', '', cantidad(unidades), '', '', pesos(total)],
     );
-  }
 
-  pw.Widget _buildHeaderRecepcion(Map<String, dynamic> compra) {
-    final numero = compra['numero_orden']?.toString() ?? '—';
-    final fecha  = _fmtFecha(
-        (compra['fecha_recepcion'] ?? compra['fecha_orden'])?.toString());
-
-    return pw.Container(
-      decoration: const pw.BoxDecoration(
-        color: _pGreen,
-        borderRadius: pw.BorderRadius.all(pw.Radius.circular(8)),
-      ),
-      padding: const pw.EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      child: pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-        children: [
-          pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Text('RECIBO DE RECEPCIÓN',
-                  style: pw.TextStyle(
-                    color: _pMint,
-                    fontSize: 9,
-                    fontWeight: pw.FontWeight.bold,
-                    letterSpacing: 2.5,
-                  )),
-              pw.SizedBox(height: 4),
-              pw.Text(numero,
-                  style: pw.TextStyle(
-                    color: _pWhite,
-                    fontSize: 22,
-                    fontWeight: pw.FontWeight.bold,
-                  )),
-            ],
-          ),
-          pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.end,
-            children: [
-              _estadoChipPdf('recibida'),
-              pw.SizedBox(height: 6),
-              pw.Text('Recepción: $fecha',
-                  style: pw.TextStyle(
-                      color: _pGreenLight, fontSize: 10)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Sección info ──────────────────────────────────────────
-
-  pw.Widget _buildInfoOrden(Map<String, dynamic> compra) {
-    return pw.Container(
-      decoration: pw.BoxDecoration(
-        color: _pSurfLow,
-        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
-        border: pw.Border.all(color: _pOutVar),
-      ),
-      padding: const pw.EdgeInsets.all(14),
-      child: pw.Row(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          pw.Expanded(child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              _infoSection('PROVEEDOR'),
-              _infoVal(compra['proveedor_nombre']),
-            ],
-          )),
-          pw.Expanded(child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              _infoSection('SUCURSAL'),
-              _infoVal(compra['tienda_nombre']),
-            ],
-          )),
-          pw.Expanded(child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              _infoSection('SOLICITADO POR'),
-              _infoVal(compra['empleado_nombre']),
-            ],
-          )),
-          pw.Expanded(child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              _infoSection('FECHA'),
-              _infoVal(_fmtFecha(compra['fecha_orden']?.toString())),
-            ],
-          )),
-        ],
-      ),
-    );
-  }
-
-  pw.Widget _buildInfoRecepcion(
-    Map<String, dynamic> compra,
-    Map<String, dynamic> resultado,
-  ) {
-    final tienda  = resultado['tienda']?.toString() ?? compra['tienda_nombre'] ?? '—';
-    final fechaRec = _fmtFecha(
-        (compra['fecha_recepcion'] ?? compra['fecha_orden'])?.toString());
-
-    return pw.Container(
-      decoration: pw.BoxDecoration(
-        color: _pSurfLow,
-        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
-        border: pw.Border.all(color: _pOutVar),
-      ),
-      padding: const pw.EdgeInsets.all(14),
-      child: pw.Row(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          pw.Expanded(child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              _infoSection('PROVEEDOR'),
-              _infoVal(compra['proveedor_nombre']),
-            ],
-          )),
-          pw.Expanded(child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              _infoSection('SUCURSAL'),
-              _infoVal(tienda),
-            ],
-          )),
-          pw.Expanded(child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              _infoSection('RECIBIDO POR'),
-              _infoVal(compra['empleado_nombre']),
-            ],
-          )),
-          pw.Expanded(child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              _infoSection('FECHA RECEPCIÓN'),
-              _infoVal(fechaRec),
-            ],
-          )),
-        ],
-      ),
-    );
-  }
-
-  // ── Tabla productos (orden de compra) ─────────────────────
-
-  pw.Widget _buildTablaProductos(List<Map<String, dynamic>> detalles) {
-    const headerBg = _pNavy;
-    const altBg    = _pSurfLow;
-
-    return pw.Table(
-      border: pw.TableBorder.all(color: _pOutVar, width: 0.5),
-      columnWidths: const {
-        0: pw.FixedColumnWidth(24),         // #
-        1: pw.FlexColumnWidth(3.5),         // Producto
-        2: pw.FlexColumnWidth(2),           // Categoría
-        3: pw.FixedColumnWidth(50),         // Cant.
-        4: pw.FixedColumnWidth(70),         // P. Costo
-        5: pw.FixedColumnWidth(75),         // Subtotal
+    return c.documento(
+      tienda: _tienda(compra),
+      meta: 'Proveedor: ${_t(compra['proveedor_nombre']).isEmpty ? '—' : _t(compra['proveedor_nombre'])}',
+      meta2: _t(compra['empleado_nombre']).isEmpty ? '' : 'Elaborada por ${_t(compra['empleado_nombre'])}',
+      tipo: 'ORDEN DE COMPRA',
+      numero: numero,
+      fecha: _fechaHora(fecha),
+      estado: switch (estado) {
+        'recibida' => 'RECIBIDA',
+        'cancelada' => 'CANCELADA',
+        'pendiente' => 'PENDIENTE',
+        _ => '',
       },
-      children: [
-        // Encabezado
-        pw.TableRow(
-          decoration: const pw.BoxDecoration(color: headerBg),
-          children: [
-            _th('#'),
-            _th('PRODUCTO'),
-            _th('CATEGORÍA'),
-            _th('CANT.'),
-            _th('P. COSTO'),
-            _th('SUBTOTAL'),
+      tonoEstado: switch (estado) { 'recibida' => 'v', 'cancelada' => 'r', _ => 'a' },
+      pie: 'Orden de compra $numero · ${_t(compra['proveedor_nombre'])}',
+      contenido: [
+        c.kpis([
+          Kpi('Total de la orden', pesos(total), tono: 'v'),
+          Kpi('Productos', '${detalles.length}', sub: nuevos == 1 ? '1 nuevo' : (nuevos > 1 ? '$nuevos nuevos' : 'referencias')),
+          Kpi('Unidades', cantidad(unidades)),
+          Kpi('Pago', compra['a_credito'] == true ? 'Crédito' : 'Contado',
+              sub: compra['a_credito'] == true && _fecha(compra['fecha_vencimiento']) != null
+                  ? 'vence ${fechaCorta(_fecha(compra['fecha_vencimiento'])!)}'
+                  : ''),
+        ]),
+        c.datos([
+          ('Proveedor', _t(compra['proveedor_nombre'])),
+          ('Tienda de destino', _tienda(compra)),
+          ('Elaborada por', _t(compra['empleado_nombre'])),
+          ('Fecha', fecha == null ? '' : fechaCorta(fecha)),
+        ]),
+        c.seccion('Productos pedidos', sub: '${detalles.length} referencias'),
+        tabla,
+        c.totalGrande('Total', total),
+        ..._credito(c, compra),
+        if (obs.isNotEmpty) c.nota(obs, titulo: 'Observaciones'),
+        c.firmas(['Elaboró', 'Aprobó', 'Proveedor']),
+      ],
+    );
+  }
+
+  static Future<Uint8List> recepcionBytes(Map<String, dynamic> compra, Map<String, dynamic> resultado) async {
+    final c = await Carta.cargar();
+    final productos = (resultado['productos'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
+    final numero = _t(compra['numero_orden']).isEmpty ? '—' : _t(compra['numero_orden']);
+    final recibida = _fecha(compra['fecha_recepcion']) ?? DateTime.now();
+    final pedida = _fecha(compra['fecha_orden']);
+
+    var unidades = 0.0, costoTotal = 0.0, ventaTotal = 0.0, nuevos = 0;
+    final filas = <List<String>>[];
+    for (final (i, p) in productos.indexed) {
+      final cant = _n(p['cantidad_recibida']);
+      final costo = _n(p['precio_compra']);
+      final venta = _n(p['precio_venta']);
+      final nuevo = p['es_nuevo'] == true;
+      unidades += cant;
+      costoTotal += cant * costo;
+      ventaTotal += cant * venta;
+      if (nuevo) nuevos++;
+      final reparto = ((p['distribucion'] as List?) ?? const []).map((e) => e.toString()).join(' · ');
+      final nota = [
+        if (nuevo) 'Nuevo',
+        if (_t(p['codigo_barras']).isNotEmpty) 'Cód. ${_t(p['codigo_barras'])}',
+        if (reparto.isNotEmpty) reparto,
+      ].join(' · ');
+      final margen = venta > 0 && costo > 0 ? '${((venta - costo) / venta * 100).round()}%' : '—';
+      filas.add([
+        '${i + 1}',
+        nota.isEmpty ? _t(p['producto']) : '${_t(p['producto'])}\n$nota',
+        cantidad(cant),
+        pesos(costo),
+        venta > 0 ? pesos(venta) : '—',
+        margen,
+        p['stock_actual'] != null ? cantidad(_n(p['stock_actual'])) : '—',
+      ]);
+    }
+    final total = compra['total'] != null ? _n(compra['total']) : costoTotal;
+    final margenTotal = ventaTotal > 0 ? ((ventaTotal - costoTotal) / ventaTotal * 100).round() : null;
+
+    return c.documento(
+      tienda: _tienda(compra, resultado),
+      meta: 'Proveedor: ${_t(compra['proveedor_nombre']).isEmpty ? '—' : _t(compra['proveedor_nombre'])}',
+      meta2: [
+        if (pedida != null) 'Orden del ${fechaCorta(pedida)}',
+        if (_t(compra['empleado_nombre']).isNotEmpty) 'pedida por ${_t(compra['empleado_nombre'])}',
+      ].join(' · '),
+      tipo: 'RECEPCIÓN DE MERCANCÍA',
+      numero: numero,
+      fecha: _fechaHora(recibida),
+      estado: 'RECIBIDA',
+      tonoEstado: 'v',
+      pie: 'Recepción $numero · ${_t(compra['proveedor_nombre'])}',
+      contenido: [
+        c.kpis([
+          Kpi('Costo recibido', pesos(total), tono: 'v'),
+          Kpi('Unidades', cantidad(unidades), sub: '${productos.length} productos'),
+          Kpi('Valor a precio venta', ventaTotal > 0 ? pesos(ventaTotal) : '—',
+              sub: margenTotal != null ? 'margen $margenTotal%' : ''),
+          Kpi('Productos nuevos', '$nuevos', sub: nuevos > 0 ? 'creados al recibir' : 'todos existían'),
+        ]),
+        c.datos([
+          ('Proveedor', _t(compra['proveedor_nombre'])),
+          ('Tienda', _tienda(compra, resultado)),
+          ('Recibida', fechaCorta(recibida)),
+          ('Pago', _pago(compra)),
+        ]),
+        c.seccion('Mercancía recibida', sub: 'entró al inventario'),
+        c.tabla(
+          const [
+            Col('#', ancho: .35),
+            Col('Producto', ancho: 3.4),
+            Col('Cant.', ancho: .7, derecha: true),
+            Col('Costo', ancho: 1.1, derecha: true),
+            Col('Precio venta', ancho: 1.2, derecha: true),
+            Col('Margen', ancho: .8, derecha: true),
+            Col('Stock', ancho: .8, derecha: true),
           ],
+          filas,
+          total: ['', 'Total', cantidad(unidades), pesos(costoTotal), ventaTotal > 0 ? pesos(ventaTotal) : '', '', ''],
         ),
-        // Filas
-        ...detalles.asMap().entries.map((e) {
-          final i = e.key;
-          final d = e.value;
-          final nombre   = d['producto_nombre'] ?? d['nombre_libre'] ?? '—';
-          final cat      = d['categoria_nombre']?.toString() ?? '—';
-          final cantidad = double.tryParse(d['cantidad'].toString()) ?? 0;
-          final precio   = double.tryParse(d['precio_unitario'].toString()) ?? 0;
-          final sub      = double.tryParse(d['subtotal']?.toString() ?? '0') ?? (cantidad * precio);
-          final bg = i.isOdd ? altBg : _pWhite;
-
-          return pw.TableRow(
-            decoration: pw.BoxDecoration(color: bg),
-            children: [
-              _td('${i + 1}', align: pw.TextAlign.center),
-              _td(nombre.toString()),
-              _td(cat),
-              _td(_fmtCant(cantidad), align: pw.TextAlign.center),
-              _td(_m(precio), align: pw.TextAlign.right),
-              _tdBold(_m(sub), align: pw.TextAlign.right),
-            ],
-          );
-        }),
+        // El costo ya está arriba y en el total de la tabla: sin recuadro
+        // repetido, las firmas caben en la misma hoja.
+        c.firmas(['Entregó (proveedor)', 'Recibió']),
       ],
     );
-  }
-
-  // ── Tabla recepción ───────────────────────────────────────
-
-  pw.Widget _buildTablaRecepcion(List<Map<String, dynamic>> productos) {
-    const headerBg = _pGreen;
-    const altBg    = _pSurfLow;
-
-    if (productos.isEmpty) {
-      return pw.Container(
-        color: _pSurfLow,
-        padding: const pw.EdgeInsets.all(12),
-        child: pw.Text('Sin detalle de productos disponible.',
-            style: pw.TextStyle(color: _pOutline, fontSize: 10)),
-      );
-    }
-
-    return pw.Table(
-      border: pw.TableBorder.all(color: _pOutVar, width: 0.5),
-      columnWidths: const {
-        0: pw.FixedColumnWidth(22),         // #
-        1: pw.FlexColumnWidth(3.5),         // Producto
-        2: pw.FixedColumnWidth(45),         // Cant.
-        3: pw.FixedColumnWidth(68),         // P. Costo
-        4: pw.FixedColumnWidth(68),         // P. Venta
-        5: pw.FixedColumnWidth(68),         // Stock
-      },
-      children: [
-        pw.TableRow(
-          decoration: const pw.BoxDecoration(color: headerBg),
-          children: [
-            _th('#'),
-            _th('PRODUCTO'),
-            _th('CANT.'),
-            _th('P. COSTO'),
-            _th('P. VENTA'),
-            _th('STOCK'),
-          ],
-        ),
-        ...productos.asMap().entries.map((e) {
-          final i = e.key;
-          final p = e.value;
-          final nombre   = p['producto']?.toString() ?? '—';
-          final cantidad = double.tryParse(p['cantidad_recibida']?.toString() ?? '0') ?? 0;
-          final costo    = double.tryParse(p['precio_compra']?.toString() ?? '0') ?? 0;
-          final venta    = double.tryParse(p['precio_venta']?.toString() ?? '0') ?? 0;
-          final stock    = double.tryParse(p['stock_actual']?.toString() ?? '0') ?? 0;
-          final bg = i.isOdd ? altBg : _pWhite;
-          final esNuevo  = p['es_nuevo'] as bool? ?? false;
-
-          return pw.TableRow(
-            decoration: pw.BoxDecoration(color: bg),
-            children: [
-              _td('${i + 1}', align: pw.TextAlign.center),
-              pw.Padding(
-                padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(nombre,
-                        style: pw.TextStyle(
-                            fontSize: 9,
-                            fontWeight: pw.FontWeight.bold,
-                            color: _pOnSurf)),
-                    if (esNuevo)
-                      pw.Text('NUEVO',
-                          style: pw.TextStyle(
-                              fontSize: 7, color: _pWhite,
-                              fontWeight: pw.FontWeight.bold,
-                              background: pw.BoxDecoration(
-                                color: _pGreen,
-                                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(3)),
-                              ))),
-                  ],
-                ),
-              ),
-              _td(_fmtCant(cantidad), align: pw.TextAlign.center),
-              _td(_m(costo), align: pw.TextAlign.right),
-              _tdBold(_m(venta), align: pw.TextAlign.right),
-              _td(_fmtCant(stock), align: pw.TextAlign.center),
-            ],
-          );
-        }),
-      ],
-    );
-  }
-
-  // ── Total ─────────────────────────────────────────────────
-
-  pw.Widget _buildTotalRow(double total, {String label = 'Total'}) {
-    return pw.Row(
-      mainAxisAlignment: pw.MainAxisAlignment.end,
-      children: [
-        pw.Container(
-          decoration: pw.BoxDecoration(
-            color: _pNavy,
-            borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
-          ),
-          padding: const pw.EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: pw.Row(children: [
-            pw.Text('$label: ',
-                style: pw.TextStyle(
-                    color: _pOutVar, fontSize: 11)),
-            pw.Text(_m(total),
-                style: pw.TextStyle(
-                    color: _pWhite,
-                    fontSize: 16,
-                    fontWeight: pw.FontWeight.bold)),
-          ]),
-        ),
-      ],
-    );
-  }
-
-  // ── Observaciones ─────────────────────────────────────────
-
-  pw.Widget _buildObservaciones(String obs) {
-    return pw.Container(
-      decoration: pw.BoxDecoration(
-        color: _pSurfLow,
-        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
-        border: pw.Border.all(color: _pOutVar),
-      ),
-      padding: const pw.EdgeInsets.all(10),
-      margin: const pw.EdgeInsets.only(bottom: 10),
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          _infoSection('OBSERVACIONES'),
-          pw.SizedBox(height: 4),
-          pw.Text(obs,
-              style: pw.TextStyle(fontSize: 10, color: _pOnSurf)),
-        ],
-      ),
-    );
-  }
-
-  // ── Sellos ────────────────────────────────────────────────
-
-  pw.Widget _buildSellosRecepcion() {
-    return pw.Row(children: [
-      _sello(
-        icon: 'OK',
-        label: 'RECIBIDA CORRECTAMENTE',
-        bg: _pGreenLight,
-        fg: _pGreen,
-      ),
-      pw.SizedBox(width: 12),
-      _sello(
-        icon: '+',
-        label: 'INVENTARIO ACTUALIZADO',
-        bg: _pSurfHigh,
-        fg: _pOnVar,
-      ),
-    ]);
-  }
-
-  pw.Widget _sello({
-    required String icon,
-    required String label,
-    required PdfColor bg,
-    required PdfColor fg,
-  }) {
-    return pw.Container(
-      decoration: pw.BoxDecoration(
-        color: bg,
-        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
-        border: pw.Border.all(color: fg),
-      ),
-      padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      child: pw.Row(children: [
-        pw.Text(icon, style: const pw.TextStyle(fontSize: 12)),
-        pw.SizedBox(width: 6),
-        pw.Text(label,
-            style: pw.TextStyle(
-                fontSize: 9,
-                fontWeight: pw.FontWeight.bold,
-                color: fg,
-                letterSpacing: 0.5)),
-      ]),
-    );
-  }
-
-  // ── Footers ───────────────────────────────────────────────
-
-  pw.Widget _buildFooterOrden(Map<String, dynamic> compra) {
-    return pw.Container(
-      decoration: const pw.BoxDecoration(
-        border: pw.Border(top: pw.BorderSide(color: _pOutVar)),
-      ),
-      padding: const pw.EdgeInsets.only(top: 8),
-      child: pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-        children: [
-          pw.Text('Sistema POS Multitienda',
-              style: pw.TextStyle(color: _pOutline, fontSize: 8)),
-          pw.Text(
-              'Generado: ${DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now())}',
-              style: pw.TextStyle(color: _pOutline, fontSize: 8)),
-          pw.Text(compra['numero_orden']?.toString() ?? '',
-              style: pw.TextStyle(color: _pOutline, fontSize: 8)),
-        ],
-      ),
-    );
-  }
-
-  pw.Widget _buildFooterRecepcion() {
-    return pw.Container(
-      decoration: const pw.BoxDecoration(
-        border: pw.Border(top: pw.BorderSide(color: _pOutVar)),
-      ),
-      padding: const pw.EdgeInsets.only(top: 8),
-      child: pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-        children: [
-          pw.Text('Sistema POS Multitienda',
-              style: pw.TextStyle(color: _pOutline, fontSize: 8)),
-          pw.Text(
-              'Generado: ${DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now())}',
-              style: pw.TextStyle(color: _pOutline, fontSize: 8)),
-          pw.Text('Este documento es un comprobante interno.',
-              style: pw.TextStyle(color: _pOutline, fontSize: 8)),
-        ],
-      ),
-    );
-  }
-
-  // ── Atom helpers ──────────────────────────────────────────
-
-  pw.Widget _estadoChipPdf(String estado) {
-    late PdfColor bg, fg;
-    late String label;
-    switch (estado) {
-      case 'pendiente':
-        bg = _pAmberCont; fg = _pAmber; label = 'PENDIENTE';
-        break;
-      case 'recibida':
-        bg = _pGreenLight; fg = _pGreen; label = 'RECIBIDA';
-        break;
-      case 'cancelada':
-        bg = _pRedCont; fg = _pRed; label = 'CANCELADA';
-        break;
-      default:
-        bg = _pSurfLow; fg = _pOutline; label = estado.toUpperCase();
-    }
-    return pw.Container(
-      decoration: pw.BoxDecoration(
-        color: bg,
-        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
-      ),
-      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      child: pw.Text(label,
-          style: pw.TextStyle(
-              fontSize: 8,
-              fontWeight: pw.FontWeight.bold,
-              color: fg,
-              letterSpacing: 1)),
-    );
-  }
-
-  pw.Widget _infoSection(String label) => pw.Text(label,
-      style: pw.TextStyle(
-          fontSize: 7.5,
-          fontWeight: pw.FontWeight.bold,
-          color: _pOutline,
-          letterSpacing: 1));
-
-  pw.Widget _infoVal(dynamic v) => pw.Padding(
-    padding: const pw.EdgeInsets.only(top: 3),
-    child: pw.Text(
-        v?.toString().isNotEmpty == true ? v.toString() : '—',
-        style: pw.TextStyle(
-            fontSize: 10,
-            fontWeight: pw.FontWeight.bold,
-            color: _pOnSurf)),
-  );
-
-  pw.Widget _th(String text, {PdfColor color = _pWhite}) => pw.Padding(
-    padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-    child: pw.Text(text,
-        style: pw.TextStyle(
-            fontSize: 8,
-            fontWeight: pw.FontWeight.bold,
-            color: color,
-            letterSpacing: 0.5)),
-  );
-
-  pw.Widget _td(String text, {pw.TextAlign align = pw.TextAlign.left}) =>
-      pw.Padding(
-        padding:
-            const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: pw.Text(text,
-            textAlign: align,
-            style: pw.TextStyle(fontSize: 9, color: _pOnSurf)),
-      );
-
-  pw.Widget _tdBold(String text, {pw.TextAlign align = pw.TextAlign.left}) =>
-      pw.Padding(
-        padding:
-            const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: pw.Text(text,
-            textAlign: align,
-            style: pw.TextStyle(
-                fontSize: 9,
-                fontWeight: pw.FontWeight.bold,
-                color: _pOnSurf)),
-      );
-
-  String _fmtCant(double v) =>
-      v.truncateToDouble() == v ? v.toInt().toString() : v.toStringAsFixed(1);
-
-  // ── Abrir en visor ────────────────────────────────────────
-
-  Future<void> _abrir(List<int> bytes, String nombre) async {
-    if (kIsWeb) {
-      await Printing.sharePdf(
-          bytes: Uint8List.fromList(bytes), filename: nombre);
-      return;
-    }
-    // En el celular no hay "xdg-open": se muestra para imprimir o compartir.
-    if (Platform.isAndroid || Platform.isIOS) {
-      await Printing.layoutPdf(
-          onLayout: (_) async => Uint8List.fromList(bytes), name: nombre);
-      return;
-    }
-    final dir  = await getTemporaryDirectory();
-    final safe = nombre.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-    final file = File('${dir.path}${Platform.pathSeparator}$safe');
-    await file.writeAsBytes(bytes);
-    if (Platform.isWindows) {
-      await Process.run('cmd', ['/c', 'start', '', file.path]);
-    } else if (Platform.isMacOS) {
-      await Process.run('open', [file.path]);
-    } else {
-      await Process.run('xdg-open', [file.path]);
-    }
   }
 }

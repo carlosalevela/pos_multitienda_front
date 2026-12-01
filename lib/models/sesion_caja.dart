@@ -1,3 +1,35 @@
+/// De dónde sale el efectivo esperado y cómo se pagaron las ventas del
+/// turno ("desglose_efectivo" del servidor). Las piezas suman el esperado.
+class DesgloseEfectivo {
+  final Map<String, double> ventas;    // efectivo, tarjeta, transferencia, bono, otros
+  final double gastosEfectivo, gastosOtros;
+  final Map<String, double> esperado;  // base, ventas, abonos, ingresos, cambios, gastos, devuelto, cancelaciones
+
+  const DesgloseEfectivo({
+    required this.ventas, required this.gastosEfectivo,
+    required this.gastosOtros, required this.esperado,
+  });
+
+  static Map<String, double> _mapa(dynamic m) => {
+        if (m is Map)
+          for (final e in m.entries) '${e.key}': double.tryParse('${e.value}') ?? 0,
+      };
+
+  static DesgloseEfectivo? fromJson(dynamic j) {
+    if (j is! Map) return null;
+    final g = j['gastos'] is Map ? j['gastos'] as Map : const {};
+    return DesgloseEfectivo(
+      ventas: _mapa(j['ventas']),
+      gastosEfectivo: double.tryParse('${g['efectivo'] ?? 0}') ?? 0,
+      gastosOtros: double.tryParse('${g['otros'] ?? 0}') ?? 0,
+      esperado: _mapa(j['esperado']),
+    );
+  }
+
+  double venta(String medio) => ventas[medio] ?? 0;
+  double pieza(String k) => esperado[k] ?? 0;
+}
+
 class SesionCaja {
   final int     id;
   final String  estado;
@@ -38,6 +70,7 @@ class SesionCaja {
   final double cambiosCobrarTra;
   final double cambiosDevTra;
   final String observaciones;
+  final DesgloseEfectivo? desglose;
 
   SesionCaja({
     required this.id,
@@ -75,6 +108,7 @@ class SesionCaja {
     this.cambiosCobrarTra    = 0,
     this.cambiosDevTra       = 0,
     this.observaciones       = '',
+    this.desglose,
   });
 
   double get netoCambiosTarjeta       => cambiosCobrarTar - cambiosDevTar;
@@ -132,6 +166,7 @@ class SesionCaja {
                            (json['devoluciones']?['cambios_devolver_tra']
                             ?? json['cambios_devolver_tra'])?.toString() ?? '0') ?? 0,
     observaciones:       json['observaciones']?.toString() ?? '',
+    desglose:            DesgloseEfectivo.fromJson(json['desglose_efectivo']),
   );
 
   bool get abierta => estado == 'abierta';

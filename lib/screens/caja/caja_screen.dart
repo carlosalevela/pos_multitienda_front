@@ -60,19 +60,24 @@ class _CajaScreenState extends State<CajaScreen>
     final auth    = context.watch<AuthProvider>();
     final rol     = auth.rol;
     final esAdmin = rol == 'admin' || rol == 'supervisor' || rol == 'superadmin';
+    // En el celular el título ya está en la barra de la app; las tarjetas de
+    // caja abierta / cerrada muestran el estado.
+    final movil = MediaQuery.sizeOf(context).width < 600;
 
     return FadeTransition(
       opacity: _fadeAnim,
       child: Container(
         color: const Color(0xFFF7F9FB),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(28, 24, 28, 0),
+          padding: movil ? const EdgeInsets.fromLTRB(12, 12, 12, 0) : const EdgeInsets.fromLTRB(28, 24, 28, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
 
-              _buildHeader(caja, esAdmin),
-              const SizedBox(height: 16),
+              if (!movil) ...[
+                _buildHeader(caja, esAdmin),
+                const SizedBox(height: 16),
+              ],
 
               // Mensajes globales (admin y cajero cerrada)
               if (!caja.cajaAbierta) ...[

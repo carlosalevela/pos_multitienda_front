@@ -23,6 +23,7 @@ import 'devolucion_detalle_movil.dart';
 import 'devoluciones_movil.dart';
 import 'devoluciones_reglas.dart';
 import 'nueva_devolucion_movil.dart';
+import '../../../widgets/common/escaneo_productos.dart';
 
 class DevolucionesMovilScreen extends StatefulWidget {
   const DevolucionesMovilScreen({super.key});
@@ -207,6 +208,7 @@ class _DevolucionesMovilScreenState extends State<DevolucionesMovilScreen> {
             final r = await _inventario.buscarProductoPos(q: q, tiendaId: _tienda);
             return r['success'] == true ? (r['data'] as List<Producto>) : <Producto>[];
           },
+          porCodigo: (c) => productosPorCodigo(c, tiendaId: _tienda),
           escanear: escanearConCamara,
           registrar: (p) async {
             final r = await _registrar(p);

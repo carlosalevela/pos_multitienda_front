@@ -226,8 +226,12 @@ class _TabResumenDiaState extends State<TabResumenDia> {
     final totalAbonos = cont.abonosDia.fold<double>(0.0, (s, a) => s + _d(a, 'monto'));
 
     final kpis = [
+      // Solo productos; la compra de bonos va aparte en el subtítulo.
       _KpiData(label: 'Total Ventas',   value: '\$${widget.fmt.format(r.totalVentas)}',
-               sub: '${r.numVentas} transacciones', subColor: AppColors.secondary, accent: true),
+               sub: r.numBonosVendidos > 0
+                   ? '${r.numVentas} ventas · + \$${widget.fmt.format(r.bonosVendidos)} en bonos vendidos'
+                   : '${r.numVentas} transacciones',
+               subColor: AppColors.secondary, accent: true),
       _KpiData(label: 'Ticket Prom.',   value: '\$${widget.fmt.format(ticketProm)}',
                sub: 'por venta', subColor: AppColors.onSurfaceVariant),
       _KpiData(label: 'Utilidad Bruta', value: '\$${widget.fmt.format(r.utilidadBruta.abs())}',

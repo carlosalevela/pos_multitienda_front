@@ -17,12 +17,11 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../../services/recibo_pdf_service.dart';
 import '../../../services/thermal_printer_service.dart';
 import '../../../services/windows_printer_service.dart';
-import '../../../models/producto.dart';
 import '../../../services/barcode_service.dart';
-import '../../../services/inventario_service.dart';
 import '../../../providers/config_provider.dart';
 import '../../../models/cuenta_bancaria.dart';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart' show PaperSize;
+import '../../../widgets/common/escaneo_productos.dart';
 
 // ── Paleta del sistema de diseño ─────────────────────────────
 const _kGreen     = Color(0xFF10B981);   // emerald
@@ -193,19 +192,9 @@ class _SeparadoFormState extends State<SeparadoForm> {
     if (!mounted) return;
     if (ModalRoute.of(context)?.isCurrent == false) return;
 
-    final result = await InventarioService().buscarProductoPos(
-      q: codigo, tiendaId: widget.tiendaId,
-    );
-    if (!mounted) return;
-
-    final productos = result['data'] as List<Producto>;
-    if (productos.isEmpty) {
-      _snack('Código no encontrado: $codigo', isError: true);
-      return;
-    }
-
-    // Usar el primer resultado (el backend ya priorizó match exacto en codigo_barras)
-    final p   = productos.first;
+    // Solo el código exacto; si lo tienen varios productos, se escoge.
+    final p = await resolverEscaneo(context, codigo, tiendaId: widget.tiendaId);
+    if (p == null || !mounted) return;
     final idx = _items.indexWhere((i) => i.productoId == p.id);
     if (idx >= 0) {
       setState(() => _items[idx].cantidad++);

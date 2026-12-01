@@ -15,6 +15,7 @@ import '../../../theme/app_text_styles.dart';
 import '../compras_theme.dart'; // solo fmt(), esAdmin()
 import 'fila_producto_widget.dart';
 import 'pdf_preview_dialog.dart';
+import '../../../widgets/common/escaneo_productos.dart';
 
 class NuevaOrdenDialog extends StatefulWidget {
   const NuevaOrdenDialog({super.key});
@@ -61,20 +62,27 @@ class _NuevaOrdenDialogState extends State<NuevaOrdenDialog> {
 
   Future<void> _onBarcode(String codigo) async {
     if (!mounted) return;
+    // Con otra ventana encima, el escaneo es de esa ventana.
+    if (ModalRoute.of(context)?.isCurrent == false) return;
     _pulsarEscaner();
 
     setState(() => _buscandoBarcode = true);
-    // Búsqueda a nivel empresa (sin tiendaId) para encontrar cualquier
-    // producto existente sin importar en qué tienda tenga inventario.
-    final prov = context.read<ProveedoresProvider>();
-    final resultados = await prov.buscarProductos(q: codigo);
+    // Código exacto, a nivel empresa (sin tienda): cualquier producto
+    // existente aunque no tenga inventario en esa tienda.
+    final r = await buscarEscaneo(codigo);
     if (!mounted) return;
     setState(() => _buscandoBarcode = false);
+    final prod = switch (r) {
+      EscaneoUno(:final producto) => producto,
+      EscaneoVarios(:final productos) => await elegirProductoRepetido(context, codigo, productos),
+      _ => null,
+    };
+    if (!mounted) return;
+    if (r is EscaneoVarios && prod == null) return;   // cerró la lista sin escoger
 
-    if (resultados.isNotEmpty) {
-      final p      = resultados.first;
-      final id     = p['id'] as int;
-      final nombre = p['nombre'] as String? ?? '';
+    if (prod != null) {
+      final id     = prod.id;
+      final nombre = prod.nombre;
       setState(() => _detalles.add({
         'producto':         id,
         'nombre':           nombre,

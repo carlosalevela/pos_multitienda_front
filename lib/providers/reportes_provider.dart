@@ -100,6 +100,9 @@ class ReportesProvider extends ChangeNotifier {
           _toStr(d['tipo_diferencia']) == 'exacto')
       .length;
 
+  /// Lo que un cambio o devolución movió en la caja (+ cobró, − devolvió).
+  double impactoCaja(Map<String, dynamic> d) => _impactoCajaDevolucion(d);
+
   double get impactoCajaDevoluciones => _devoluciones.fold(
       0.0, (sum, d) => sum + _impactoCajaDevolucion(d));
 

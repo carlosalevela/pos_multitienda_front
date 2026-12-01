@@ -27,6 +27,7 @@ import 'widgets/averias_dialog.dart';
 import 'widgets/producto_detalle_sheet.dart';
 import 'widgets/camera_scanner_sheet.dart';
 import 'widgets/inventario_movil.dart';
+import 'widgets/codigos_repetidos.dart';
 
 class InventarioScreen extends StatefulWidget {
   const InventarioScreen({super.key});
@@ -686,10 +687,15 @@ class _InventarioScreenState extends State<InventarioScreen>
     if (MediaQuery.sizeOf(context).width < 600) {
       return FadeTransition(
         opacity: _fadeAnim,
-        child: _buildMovil(inv,
-            esCajero: esCajero,
-            esAdmin: esAdmin,
-            puedeGestionar: puedeGestionar),
+        child: Column(children: [
+          // Códigos de barras repetidos (al escanearlos hay que escoger a mano).
+          if (puedeGestionar)
+            const AvisoCodigosRepetidos(margen: EdgeInsets.fromLTRB(12, 10, 12, 0)),
+          Expanded(child: _buildMovil(inv,
+              esCajero: esCajero,
+              esAdmin: esAdmin,
+              puedeGestionar: puedeGestionar)),
+        ]),
       );
     }
 
@@ -704,6 +710,8 @@ class _InventarioScreenState extends State<InventarioScreen>
             children: [
               _buildHeader(esCajero, esAdmin, inv),
               const SizedBox(height: 14),
+              if (puedeGestionar)
+                const AvisoCodigosRepetidos(margen: EdgeInsets.only(bottom: 12)),
               if (esAdmin && _tiendas.isNotEmpty) ...[
                 _selectorTienda(),
                 const SizedBox(height: 12),

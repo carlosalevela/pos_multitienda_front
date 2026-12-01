@@ -100,6 +100,7 @@ class ContabilidadService {
   Future<PanelContabilidad> getPanel({
     required TipoPanel tipo,
     required String fecha,
+    String? hasta,
     int? tiendaId,
   }) async {
     final r = await ApiClient.instance.get(
@@ -107,6 +108,7 @@ class ContabilidadService {
       queryParameters: {
         'tipo': claveTipo(tipo),
         'fecha': fecha,
+        if (hasta != null) 'hasta': hasta,
         if (tiendaId != null) 'tienda_id': tiendaId,
       },
     );
@@ -470,13 +472,10 @@ class ContabilidadService {
           if (tiendaId != null) 'tienda_id': tiendaId,
         },
       );
-      return FlujoCajaResumen.fromJson(r.data);
+      return FlujoCajaResumen.fromJson(Map<String, dynamic>.from(r.data as Map));
     } on DioException catch (e) {
       debugPrint('❌ getFlujoCaja error: ${e.response?.data}');
-      return null;
-    } catch (e) {
-      debugPrint('❌ getFlujoCaja error: $e');
-      return null;
+      rethrow;
     }
   }
 

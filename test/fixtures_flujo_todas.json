@@ -1,0 +1,2431 @@
+{
+ "periodo": {
+  "desde": "2026-01-01",
+  "hasta": "2026-12-01",
+  "tienda_id": null
+ },
+ "resumen": {
+  "total_entradas": 3081948.0,
+  "total_salidas": 172360.0,
+  "flujo_neto": 2909588.0,
+  "gastos": 112500.0,
+  "devoluciones": 59860.0,
+  "total_diferencias": 13476.0,
+  "faltantes": {
+   "total": -50000.0,
+   "turnos": [
+    73,
+    78
+   ]
+  },
+  "sobrantes": {
+   "total": 63476.0,
+   "turnos": [
+    5,
+    6,
+    7,
+    19,
+    76
+   ]
+  },
+  "por_medio": {
+   "efectivo": 1987793.0,
+   "tarjeta": 499120.0,
+   "transferencia": 595035.0
+  },
+  "por_concepto": {
+   "ventas": 1585679.0,
+   "bonos_vendidos": 790000.0,
+   "abonos": 656254.0,
+   "ingresos": 0.0,
+   "cambios": 50015.0,
+   "bonos_redimidos": 265000.0
+  },
+  "num_sesiones": 28,
+  "abiertas": 0,
+  "varias_tiendas": true
+ },
+ "sesiones": [
+  {
+   "sesion_id": 1,
+   "fecha": "2026-04-25",
+   "fecha_cierre": "2026-04-25",
+   "hora_apertura": "12:40",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 0.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 0.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 100000.0,
+    "contado": 100000.0
+   },
+   "monto_final_sistema": 100000.0,
+   "monto_final_real": 100000.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 2,
+   "fecha": "2026-04-27",
+   "fecha_cierre": "2026-04-27",
+   "hora_apertura": "18:49",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 0.0,
+   "sin_base": true,
+   "entradas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 0.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 0.0,
+   "cuadre": {
+    "base": 0.0,
+    "debia": 0.0,
+    "contado": 0.0
+   },
+   "monto_final_sistema": 0.0,
+   "monto_final_real": 0.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 3,
+   "fecha": "2026-04-28",
+   "fecha_cierre": "2026-04-28",
+   "hora_apertura": "11:23",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 297500.0,
+    "efectivo": 125000.0,
+    "otros": 172500.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 125000.0,
+      "tarjeta": 125000.0,
+      "transferencia": 47500.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 125000.0,
+    "ventas_tarjeta": 125000.0,
+    "ventas_transferencia": 47500.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 2500.0,
+    "efectivo": 2500.0,
+    "otros": 0.0,
+    "gastos": 2500.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 2500.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 295000.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 222500.0,
+    "contado": 222500.0
+   },
+   "monto_final_sistema": 222500.0,
+   "monto_final_real": 222500.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 4,
+   "fecha": "2026-04-28",
+   "fecha_cierre": "2026-04-29",
+   "hora_apertura": "18:37",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 0.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 0.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 100000.0,
+    "contado": 100000.0
+   },
+   "monto_final_sistema": 100000.0,
+   "monto_final_real": 100000.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 5,
+   "fecha": "2026-04-29",
+   "fecha_cierre": "2026-04-29",
+   "hora_apertura": "10:41",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 318750.0,
+    "efectivo": 243750.0,
+    "otros": 75000.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 243750.0,
+      "tarjeta": 25000.0,
+      "transferencia": 50000.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 243750.0,
+    "ventas_tarjeta": 25000.0,
+    "ventas_transferencia": 50000.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 15000.0,
+    "efectivo": 15000.0,
+    "otros": 0.0,
+    "gastos": 15000.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 15000.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 303750.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 328750.0,
+    "contado": 330000.0
+   },
+   "monto_final_sistema": 328750.0,
+   "monto_final_real": 330000.0,
+   "diferencia": 1250.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 6,
+   "fecha": "2026-04-29",
+   "fecha_cierre": "2026-04-29",
+   "hora_apertura": "12:40",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 196875.0,
+    "efectivo": 84375.0,
+    "otros": 112500.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 84375.0,
+      "tarjeta": 25000.0,
+      "transferencia": 87500.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 84375.0,
+    "ventas_tarjeta": 25000.0,
+    "ventas_transferencia": 87500.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 62500.0,
+    "efectivo": 62500.0,
+    "otros": 0.0,
+    "gastos": 50000.0,
+    "devoluciones": 12500.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 50000.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 12500.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 134375.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 121875.0,
+    "contado": 150000.0
+   },
+   "monto_final_sistema": 121875.0,
+   "monto_final_real": 150000.0,
+   "diferencia": 28125.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 7,
+   "fecha": "2026-05-02",
+   "fecha_cierre": "2026-05-02",
+   "hora_apertura": "13:07",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 526250.0,
+    "efectivo": 356250.0,
+    "otros": 170000.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 106250.0,
+      "tarjeta": 12500.0,
+      "transferencia": 137500.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 250000.0,
+      "tarjeta": 20000.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 106250.0,
+    "ventas_tarjeta": 12500.0,
+    "ventas_transferencia": 137500.0,
+    "ventas_mixto": 0.0,
+    "abonos": 270000.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 37500.0,
+    "efectivo": 37500.0,
+    "otros": 0.0,
+    "gastos": 25000.0,
+    "devoluciones": 12500.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 25000.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 12500.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 488750.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 418750.0,
+    "contado": 419000.0
+   },
+   "monto_final_sistema": 418750.0,
+   "monto_final_real": 419000.0,
+   "diferencia": 250.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 19,
+   "fecha": "2026-07-02",
+   "fecha_cierre": "2026-07-02",
+   "hora_apertura": "17:38",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 64084.0,
+    "efectivo": 63949.0,
+    "otros": 135.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 63949.0,
+      "tarjeta": 0.0,
+      "transferencia": 135.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 63949.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 135.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 64084.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 163949.0,
+    "contado": 164000.0
+   },
+   "monto_final_sistema": 163949.0,
+   "monto_final_real": 164000.0,
+   "diferencia": 51.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 22,
+   "fecha": "2026-08-12",
+   "fecha_cierre": "2026-08-12",
+   "hora_apertura": "10:59",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 50000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 0.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 0.0,
+   "cuadre": {
+    "base": 50000.0,
+    "debia": 0.0,
+    "contado": 0.0
+   },
+   "monto_final_sistema": 0.0,
+   "monto_final_real": 0.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 23,
+   "fecha": "2026-08-12",
+   "fecha_cierre": "2026-08-12",
+   "hora_apertura": "10:59",
+   "tienda_id": 2,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE NOVACENTRO",
+   "empleado": "Ana Novacentro",
+   "monto_inicial": 30000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 0.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 0.0,
+   "cuadre": {
+    "base": 30000.0,
+    "debia": 0.0,
+    "contado": 0.0
+   },
+   "monto_final_sistema": 0.0,
+   "monto_final_real": 0.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 25,
+   "fecha": "2026-08-12",
+   "fecha_cierre": "2026-08-12",
+   "hora_apertura": "11:06",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 50000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 1200.0,
+    "efectivo": 1200.0,
+    "otros": 0.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 1200.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 1200.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 1200.0,
+   "cuadre": {
+    "base": 50000.0,
+    "debia": 0.0,
+    "contado": 0.0
+   },
+   "monto_final_sistema": 0.0,
+   "monto_final_real": 0.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 26,
+   "fecha": "2026-08-12",
+   "fecha_cierre": "2026-08-12",
+   "hora_apertura": "11:06",
+   "tienda_id": 2,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE NOVACENTRO",
+   "empleado": "Ana Novacentro",
+   "monto_inicial": 50000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 20000.0,
+    "efectivo": 20000.0,
+    "otros": 0.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 20000.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 20000.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 20000.0,
+   "cuadre": {
+    "base": 50000.0,
+    "debia": 0.0,
+    "contado": 0.0
+   },
+   "monto_final_sistema": 0.0,
+   "monto_final_real": 0.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 28,
+   "fecha": "2026-08-12",
+   "fecha_cierre": "2026-08-12",
+   "hora_apertura": "11:16",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 50000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 0.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 13700.0,
+    "efectivo": 13700.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 13700.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 13700.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": -13700.0,
+   "cuadre": {
+    "base": 50000.0,
+    "debia": 0.0,
+    "contado": 0.0
+   },
+   "monto_final_sistema": 0.0,
+   "monto_final_real": 0.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 29,
+   "fecha": "2026-08-12",
+   "fecha_cierre": "2026-08-12",
+   "hora_apertura": "11:16",
+   "tienda_id": 2,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE NOVACENTRO",
+   "empleado": "Ana Novacentro",
+   "monto_inicial": 50000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 0.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 20000.0,
+    "efectivo": 20000.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 20000.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 20000.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": -20000.0,
+   "cuadre": {
+    "base": 50000.0,
+    "debia": 0.0,
+    "contado": 0.0
+   },
+   "monto_final_sistema": 0.0,
+   "monto_final_real": 0.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 31,
+   "fecha": "2026-08-12",
+   "fecha_cierre": "2026-08-12",
+   "hora_apertura": "11:18",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 50000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 10000.0,
+    "efectivo": 10000.0,
+    "otros": 0.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 10000.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 0.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 10000.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 10000.0,
+   "cuadre": {
+    "base": 50000.0,
+    "debia": 0.0,
+    "contado": 0.0
+   },
+   "monto_final_sistema": 0.0,
+   "monto_final_real": 0.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 32,
+   "fecha": "2026-08-12",
+   "fecha_cierre": "2026-08-12",
+   "hora_apertura": "11:18",
+   "tienda_id": 2,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE NOVACENTRO",
+   "empleado": "Ana Novacentro",
+   "monto_inicial": 50000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 100000.0,
+    "efectivo": 100000.0,
+    "otros": 0.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 100000.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 0.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 100000.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 100000.0,
+   "cuadre": {
+    "base": 50000.0,
+    "debia": 0.0,
+    "contado": 0.0
+   },
+   "monto_final_sistema": 0.0,
+   "monto_final_real": 0.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 34,
+   "fecha": "2026-08-12",
+   "fecha_cierre": "2026-08-12",
+   "hora_apertura": "11:21",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 2400.0,
+    "efectivo": 0.0,
+    "otros": 2400.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 2400.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 0.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 2400.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 1160.0,
+    "efectivo": 1160.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 1160.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 1160.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 1240.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 2400.0,
+    "contado": 2400.0
+   },
+   "monto_final_sistema": 2400.0,
+   "monto_final_real": 2400.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 35,
+   "fecha": "2026-08-12",
+   "fecha_cierre": "2026-08-12",
+   "hora_apertura": "11:21",
+   "tienda_id": 2,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE NOVACENTRO",
+   "empleado": "Ana Novacentro",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 34.0,
+    "efectivo": 34.0,
+    "otros": 0.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 34.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 0.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 34.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 34.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 34.0,
+    "contado": 34.0
+   },
+   "monto_final_sistema": 34.0,
+   "monto_final_real": 34.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 69,
+   "fecha": "2026-11-09",
+   "fecha_cierre": "2026-11-14",
+   "hora_apertura": "11:32",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 188715.0,
+    "efectivo": 26215.0,
+    "otros": 162500.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 13700.0,
+      "tarjeta": 0.0,
+      "transferencia": 101200.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 50000.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 12515.0,
+      "tarjeta": 0.0,
+      "transferencia": 11300.0
+     }
+    },
+    "ventas_efectivo": 13700.0,
+    "ventas_tarjeta": 50000.0,
+    "ventas_transferencia": 101200.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 23815.0
+   },
+   "bonos_redimidos": 50000.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 188715.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 112515.0,
+    "contado": 112515.0
+   },
+   "monto_final_sistema": 112515.0,
+   "monto_final_real": 112515.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 70,
+   "fecha": "2026-11-14",
+   "fecha_cierre": "2026-11-14",
+   "hora_apertura": "13:37",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 743700.0,
+    "efectivo": 694700.0,
+    "otros": 49000.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 40000.0,
+      "tarjeta": 12500.0,
+      "transferencia": 20000.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 500000.0,
+      "tarjeta": 15000.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 142200.0,
+      "tarjeta": 1500.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 12500.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 540000.0,
+    "ventas_tarjeta": 27500.0,
+    "ventas_transferencia": 20000.0,
+    "ventas_mixto": 0.0,
+    "abonos": 143700.0,
+    "cambios_cobrar": 12500.0
+   },
+   "bonos_redimidos": 102500.0,
+   "salidas": {
+    "total": 5000.0,
+    "efectivo": 5000.0,
+    "otros": 0.0,
+    "gastos": 5000.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 5000.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 738700.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 779700.0,
+    "contado": 779700.0
+   },
+   "monto_final_sistema": 779700.0,
+   "monto_final_real": 779700.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 71,
+   "fecha": "2026-11-14",
+   "fecha_cierre": "2026-11-17",
+   "hora_apertura": "14:24",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 201200.0,
+    "efectivo": 51200.0,
+    "otros": 150000.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 26200.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 25000.0,
+      "tarjeta": 150000.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 51200.0,
+    "ventas_tarjeta": 150000.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 50000.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 201200.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 151200.0,
+    "contado": 151200.0
+   },
+   "monto_final_sistema": 151200.0,
+   "monto_final_real": 151200.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 72,
+   "fecha": "2026-11-18",
+   "fecha_cierre": "2026-11-18",
+   "hora_apertura": "16:09",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 0.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 0.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 100000.0,
+    "contado": 100000.0
+   },
+   "monto_final_sistema": 100000.0,
+   "monto_final_real": 100000.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 73,
+   "fecha": "2026-11-18",
+   "fecha_cierre": "2026-11-18",
+   "hora_apertura": "16:26",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 0.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 0.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 100000.0,
+    "contado": 70000.0
+   },
+   "monto_final_sistema": 100000.0,
+   "monto_final_real": 70000.0,
+   "diferencia": -30000.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 74,
+   "fecha": "2026-11-18",
+   "fecha_cierre": "2026-11-18",
+   "hora_apertura": "16:56",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 0.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 0.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 100000.0,
+    "contado": 100000.0
+   },
+   "monto_final_sistema": 100000.0,
+   "monto_final_real": 100000.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 75,
+   "fecha": "2026-11-19",
+   "fecha_cierre": "2026-11-19",
+   "hora_apertura": "09:16",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 181200.0,
+    "efectivo": 18700.0,
+    "otros": 162500.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 13700.0,
+      "tarjeta": 50000.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 5000.0,
+      "tarjeta": 0.0,
+      "transferencia": 112500.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 13700.0,
+    "ventas_tarjeta": 50000.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 117500.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 12500.0,
+   "salidas": {
+    "total": 5000.0,
+    "efectivo": 5000.0,
+    "otros": 0.0,
+    "gastos": 5000.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 5000.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 176200.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 113700.0,
+    "contado": 113700.0
+   },
+   "monto_final_sistema": 113700.0,
+   "monto_final_real": 113700.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 76,
+   "fecha": "2026-11-19",
+   "fecha_cierre": "2026-11-19",
+   "hora_apertura": "10:17",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 0.0,
+   "sin_base": true,
+   "entradas": {
+    "total": 98700.0,
+    "efectivo": 86200.0,
+    "otros": 12500.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 37500.0,
+      "tarjeta": 12500.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 25000.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 10000.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 13700.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 62500.0,
+    "ventas_tarjeta": 12500.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 10000.0,
+    "cambios_cobrar": 13700.0
+   },
+   "bonos_redimidos": 25000.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 98700.0,
+   "cuadre": {
+    "base": 0.0,
+    "debia": 86200.0,
+    "contado": 120000.0
+   },
+   "monto_final_sistema": 86200.0,
+   "monto_final_real": 120000.0,
+   "diferencia": 33800.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 77,
+   "fecha": "2026-11-20",
+   "fecha_cierre": "2026-11-20",
+   "hora_apertura": "16:39",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 131340.0,
+    "efectivo": 106220.0,
+    "otros": 25120.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 81200.0,
+      "tarjeta": 120.0,
+      "transferencia": 20000.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 25000.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 20.0,
+      "tarjeta": 0.0,
+      "transferencia": 5000.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 106200.0,
+    "ventas_tarjeta": 120.0,
+    "ventas_transferencia": 20000.0,
+    "ventas_mixto": 0.0,
+    "abonos": 5020.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 25000.0,
+   "salidas": {
+    "total": 10000.0,
+    "efectivo": 10000.0,
+    "otros": 0.0,
+    "gastos": 10000.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 10000.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 121340.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 196220.0,
+    "contado": 196220.0
+   },
+   "monto_final_sistema": 196220.0,
+   "monto_final_real": 196220.0,
+   "diferencia": 0.0,
+   "estado": "cerrada"
+  },
+  {
+   "sesion_id": 78,
+   "fecha": "2026-11-21",
+   "fecha_cierre": "2026-11-21",
+   "hora_apertura": "11:13",
+   "tienda_id": 1,
+   "tienda_nombre": "CONSENTIDA BOUTIQUE 27",
+   "empleado": "Ginna Montilla",
+   "monto_inicial": 100000.0,
+   "sin_base": false,
+   "entradas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "detalle": {
+     "ventas": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "bonos_vendidos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "abonos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "ingresos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cambios": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    },
+    "ventas_efectivo": 0.0,
+    "ventas_tarjeta": 0.0,
+    "ventas_transferencia": 0.0,
+    "ventas_mixto": 0.0,
+    "abonos": 0.0,
+    "cambios_cobrar": 0.0
+   },
+   "bonos_redimidos": 0.0,
+   "salidas": {
+    "total": 0.0,
+    "efectivo": 0.0,
+    "otros": 0.0,
+    "gastos": 0.0,
+    "devoluciones": 0.0,
+    "cancelaciones": 0.0,
+    "detalle": {
+     "gastos": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "devoluciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     },
+     "cancelaciones": {
+      "efectivo": 0.0,
+      "tarjeta": 0.0,
+      "transferencia": 0.0
+     }
+    }
+   },
+   "flujo_sesion": 0.0,
+   "cuadre": {
+    "base": 100000.0,
+    "debia": 100000.0,
+    "contado": 80000.0
+   },
+   "monto_final_sistema": 100000.0,
+   "monto_final_real": 80000.0,
+   "diferencia": -20000.0,
+   "estado": "cerrada"
+  }
+ ],
+ "advertencia_cajas_abiertas": []
+}

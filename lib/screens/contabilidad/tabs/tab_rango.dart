@@ -231,7 +231,10 @@ class _TabRangoState extends State<TabRango> {
     final abTotal = _d(abonos, 'total');
 
     final kpis = [
-      _kpi('Total Ventas',    '\$${widget.fmt.format(ventas)}',  '$nv transacciones',
+      _kpi('Total Ventas',    '\$${widget.fmt.format(ventas)}',
+          (r['bonos_vendidos'] as Map?)?['cantidad'] is int && (r['bonos_vendidos'] as Map)['cantidad'] > 0
+              ? '$nv ventas · + \$${widget.fmt.format(((r['bonos_vendidos'] as Map)['total'] as num).toDouble())} en bonos'
+              : '$nv transacciones',
           AppColors.secondary, comp['pct_ventas'], accent: true),
       _kpi('Ticket Promedio', '\$${widget.fmt.format(ticket)}',  'Por venta',
           AppColors.onSurfaceVariant, comp['pct_ticket']),

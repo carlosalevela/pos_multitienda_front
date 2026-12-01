@@ -93,11 +93,9 @@ class DevolucionesMovil extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Row(children: [
-                      Expanded(child: Text('Devoluciones', style: cf(size: 20, w: FontWeight.w800, color: CM.oscuro))),
-                      _chipRango(),
-                    ]),
-                    const SizedBox(height: 12),
+                    // El título ya está en la barra de la app; aquí solo el período.
+                    Align(alignment: Alignment.centerLeft, child: _chipRango()),
+                    const SizedBox(height: 10),
                     SizedBox(
                       height: 90,
                       child: ListView(scrollDirection: Axis.horizontal, children: [

@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/thermal_printer_service.dart';
 import '../../services/tier_service.dart';
 import '../../services/windows_printer_service.dart';
+import '../../widgets/encabezado_movil.dart';
 
 class ConfiguracionScreen extends StatefulWidget {
   const ConfiguracionScreen({super.key});
@@ -75,6 +76,7 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen>
 
   @override
   void dispose() {
+    EncabezadoMovil.quitar(this);
     _tabs.dispose();
     _monedaSimboloCtrl.dispose();
     _monedaCodigoCtrl.dispose();
@@ -256,11 +258,19 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen>
     // Superadmin sin tienda seleccionada: solo mostrar el picker
     final sinSeleccion = auth.esSuperadmin && _tiendaSeleccionada == null;
 
+    // En el celular: un solo encabezado; la tienda va en la barra de la app.
+    final movil = MediaQuery.sizeOf(context).width < 600;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!movil || nombreTienda.isEmpty) return EncabezadoMovil.quitar(this);
+      EncabezadoMovil.poner(SelectorEncabezado(etiqueta: nombreTienda, duenio: this));
+    });
+
     return Scaffold(
       backgroundColor: const Color(0xFFF7F9FB),
       body: Column(
         children: [
-          _Header(tienda: nombreTienda),
+          if (!movil) _Header(tienda: nombreTienda),
 
           // Selector de tienda para superadmin
           if (auth.esSuperadmin)

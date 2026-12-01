@@ -55,6 +55,9 @@ class ResumenDiario {
   final List<Map<String, dynamic>> topProductosDia;
   final List<Map<String, dynamic>> vendedoresDia;
   final Map<String, dynamic>       cuadreEfectivo;
+  /// Compra de bonos del día: plata que entró, no es venta (va aparte).
+  final double bonosVendidos;
+  final int    numBonosVendidos;
 
   ResumenDiario({
     required this.fecha,
@@ -72,6 +75,8 @@ class ResumenDiario {
     this.topProductosDia    = const [],
     this.vendedoresDia      = const [],
     this.cuadreEfectivo     = const {},
+    this.bonosVendidos      = 0,
+    this.numBonosVendidos   = 0,
   });
 
   factory ResumenDiario.fromJson(Map<String, dynamic> j) => ResumenDiario(
@@ -90,6 +95,8 @@ class ResumenDiario {
     topProductosDia:     List<Map<String, dynamic>>.from(j['top_productos_dia']     ?? []),
     vendedoresDia:       List<Map<String, dynamic>>.from(j['vendedores_dia']        ?? []),
     cuadreEfectivo:      Map<String, dynamic>.from(j['cuadre_efectivo']            ?? {}),
+    bonosVendidos:       ((j['bonos_vendidos'] as Map?)?['total'] ?? 0).toDouble(),
+    numBonosVendidos:    ((j['bonos_vendidos'] as Map?)?['cantidad'] ?? 0) as int,
   );
 }
 
@@ -110,6 +117,9 @@ class ResumenMensual {
   final List<Map<String, dynamic>> topProductosMes;
   final List<Map<String, dynamic>> vendedoresMes;
   final Map<String, dynamic>       mesAnterior;
+  /// Compra de bonos del mes (aparte de lo vendido).
+  final double bonosVendidos;
+  final int    numBonosVendidos;
 
   ResumenMensual({
     required this.anio,
@@ -127,6 +137,8 @@ class ResumenMensual {
     required this.topProductosMes,
     required this.vendedoresMes,
     required this.mesAnterior,
+    this.bonosVendidos    = 0,
+    this.numBonosVendidos = 0,
   });
 
   factory ResumenMensual.fromJson(Map<String, dynamic> j) => ResumenMensual(
@@ -145,6 +157,8 @@ class ResumenMensual {
     topProductosMes:    List<Map<String, dynamic>>.from(j['top_productos_mes']    ?? []),
     vendedoresMes:      List<Map<String, dynamic>>.from(j['vendedores_mes']       ?? []),
     mesAnterior:        Map<String, dynamic>.from(j['mes_anterior']               ?? {}),
+    bonosVendidos:      ((j['bonos_vendidos'] as Map?)?['total'] ?? 0).toDouble(),
+    numBonosVendidos:   ((j['bonos_vendidos'] as Map?)?['cantidad'] ?? 0) as int,
   );
 }
 
@@ -478,22 +492,53 @@ class FlujoCajaResumen {
   final double totalEntradas, totalSalidas, flujoNeto, totalDiferencias;
   final int    numSesiones;
   final List<Map<String, dynamic>> sesiones;
+  // Faltantes y sobrantes aparte: un sobrante no tapa un faltante.
+  final double faltantes, sobrantes, gastos, devoluciones;
+  final List<int> turnosFaltantes, turnosSobrantes;
+  /// Lo que entró por medio (efectivo, tarjeta, transferencia) y por concepto
+  /// (ventas, bonos_vendidos, abonos, ingresos, cambios, bonos_redimidos).
+  final Map<String, double> porMedio, porConcepto;
+  final int abiertas;
+  final bool variasTiendas;
+  final List<Map<String, dynamic>> cajasAbiertas;
 
   FlujoCajaResumen({
     required this.totalEntradas,   required this.totalSalidas,
     required this.flujoNeto,       required this.totalDiferencias,
     required this.numSesiones,     required this.sesiones,
+    this.faltantes = 0, this.sobrantes = 0, this.gastos = 0, this.devoluciones = 0,
+    this.turnosFaltantes = const [], this.turnosSobrantes = const [],
+    this.porMedio = const {}, this.porConcepto = const {},
+    this.abiertas = 0, this.variasTiendas = false, this.cajasAbiertas = const [],
   });
 
+  static double _d(dynamic v) => double.tryParse('${v ?? 0}') ?? 0;
+  static Map<String, double> _mapa(dynamic m) =>
+      {if (m is Map) for (final e in m.entries) '${e.key}': _d(e.value)};
+  static List<int> _ids(dynamic m) =>
+      m is Map && m['turnos'] is List ? [for (final x in m['turnos'] as List) (x as num).toInt()] : const [];
+
   factory FlujoCajaResumen.fromJson(Map<String, dynamic> j) {
-    final res = j['resumen'] ?? {};
+    final res = (j['resumen'] as Map?) ?? const {};
     return FlujoCajaResumen(
-      totalEntradas:    (res['total_entradas']    ?? 0).toDouble(),
-      totalSalidas:     (res['total_salidas']     ?? 0).toDouble(),
-      flujoNeto:        (res['flujo_neto']        ?? 0).toDouble(),
-      totalDiferencias: (res['total_diferencias'] ?? 0).toDouble(),
-      numSesiones:       res['num_sesiones']      ?? 0,
-      sesiones: List<Map<String, dynamic>>.from(j['sesiones'] ?? []),
+      totalEntradas:    _d(res['total_entradas']),
+      totalSalidas:     _d(res['total_salidas']),
+      flujoNeto:        _d(res['flujo_neto']),
+      totalDiferencias: _d(res['total_diferencias']),
+      numSesiones:      (res['num_sesiones'] as num?)?.toInt() ?? 0,
+      sesiones: [for (final x in (j['sesiones'] as List? ?? const [])) Map<String, dynamic>.from(x as Map)],
+      faltantes:   _d((res['faltantes'] as Map?)?['total']),
+      sobrantes:   _d((res['sobrantes'] as Map?)?['total']),
+      turnosFaltantes: _ids(res['faltantes']),
+      turnosSobrantes: _ids(res['sobrantes']),
+      gastos:       _d(res['gastos']),
+      devoluciones: _d(res['devoluciones']),
+      porMedio:    _mapa(res['por_medio']),
+      porConcepto: _mapa(res['por_concepto']),
+      abiertas:    (res['abiertas'] as num?)?.toInt() ?? 0,
+      variasTiendas: res['varias_tiendas'] == true,
+      cajasAbiertas: [for (final x in (j['advertencia_cajas_abiertas'] as List? ?? const []))
+          Map<String, dynamic>.from(x as Map)],
     );
   }
 }

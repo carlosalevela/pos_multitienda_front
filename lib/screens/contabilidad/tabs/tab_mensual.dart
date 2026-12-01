@@ -222,7 +222,10 @@ class _TabMensualState extends State<TabMensual> {
       _KpiData(
         label: 'VENTAS TOTALES',
         value: fmt.format(totalV),
-        sub: '$numDias días con ventas',
+        // Solo productos; la compra de bonos va aparte.
+        sub: r.numBonosVendidos > 0
+            ? '$numDias días · + ${fmt.format(r.bonosVendidos)} en bonos vendidos'
+            : '$numDias días con ventas',
         color: AppColors.secondary,
         delta: _pct(totalV, antVentas),
         vsLabel: vsLabel,
@@ -1037,6 +1040,13 @@ class _TabMensualState extends State<TabMensual> {
         const SizedBox(height: 14),
         fila('+', 'Ventas totales', r.totalVentas,
             color: AppColors.secondary, positive: true),
+        if (r.numBonosVendidos > 0)
+          Padding(
+            padding: const EdgeInsets.only(left: 14, top: 2),
+            child: Text('Aparte: ${r.numBonosVendidos} bonos vendidos por \$${fmt.format(r.bonosVendidos)} '
+                '(plata que entró; cuenta como venta cuando se gasten)',
+                style: GoogleFonts.inter(fontSize: 10.5, color: AppColors.onSurfaceVariant)),
+          ),
         const SizedBox(height: 6),
         // Negativo = los cambios sumaron a lo vendido.
         fila(r.totalDevoluciones < 0 ? '+' : '−', 'Cambios y devoluciones',

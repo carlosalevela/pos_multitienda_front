@@ -14,6 +14,8 @@ import '../../clientes/widgets/cliente_contacto.dart' show pesosCO;
 import '../../clientes/widgets/clientes_movil.dart' show CM, cf;
 import 'compras_reglas.dart';
 import 'orden_movil.dart' show botonVerde;
+import '../../../widgets/common/escaneo_productos.dart';
+import '../../../models/producto.dart';
 
 String _miles(num v) => v.round().toString()
     .replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.');
@@ -215,10 +217,22 @@ class _NuevaOrdenMovilState extends State<NuevaOrdenMovil> {
     final codigo = await widget.escanear?.call();
     if (codigo == null || codigo.isEmpty || !mounted) return;
     setState(() => _trabajando = true);
-    final r = await widget.buscar(codigo);
+    // Solo el código exacto (antes, si no había exacto, tomaba el primero de
+    // una búsqueda por nombre). Si varios productos lo comparten, se escoge.
+    List<Map<String, dynamic>> r;
+    try {
+      r = [for (final p in await productosPorCodigo(codigo)) p.toJson()];
+    } catch (_) {
+      r = (await widget.buscar(codigo)).where((p) => '${p['codigo_barras']}' == codigo).toList();
+    }
     if (!mounted) return;
     setState(() => _trabajando = false);
-    final exacto = r.where((p) => '${p['codigo_barras']}' == codigo).firstOrNull ?? r.firstOrNull;
+    Map<String, dynamic>? exacto = r.length == 1 ? r.first : null;
+    if (r.length > 1) {
+      final elegido = await elegirProductoRepetido(context, codigo, [for (final m in r) Producto.fromJson(m)]);
+      if (elegido == null || !mounted) return;
+      exacto = r.firstWhere((m) => m['id'] == elegido.id);
+    }
     if (exacto != null) {
       _agregar(_deProducto(exacto));
     } else {

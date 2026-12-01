@@ -69,23 +69,35 @@ class _FormatosDiariosScreenState extends State<FormatosDiariosScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // En el celular el título ya está en la barra de la app: sin encabezado
+    // propio, y se actualiza deslizando hacia abajo (también si está vacío).
+    final movil = MediaQuery.sizeOf(context).width < 600;
     return Container(
       color: _cSurface,
       child: Column(children: [
-        _Header(onRefresh: _cargar),
+        if (!movil) _Header(onRefresh: _cargar),
         if (_cargando && _sesiones.isEmpty)
           const Expanded(child: Center(
             child: CircularProgressIndicator(color: _cGreen),
           ))
         else if (_sesiones.isEmpty)
-          const Expanded(child: _Empty())
+          Expanded(child: movil
+              ? RefreshIndicator(
+                  color: _cGreen,
+                  onRefresh: () => _cargar(),
+                  child: LayoutBuilder(builder: (_, c) => SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    child: SizedBox(height: c.maxHeight, child: const _Empty()),
+                  )),
+                )
+              : const _Empty())
         else
           Expanded(
             child: RefreshIndicator(
               color: _cGreen,
               onRefresh: () => _cargar(),
               child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+                padding: movil ? const EdgeInsets.fromLTRB(12, 12, 12, 24) : const EdgeInsets.fromLTRB(24, 16, 24, 32),
                 itemCount: _sesiones.length + (_hasMore ? 1 : 0),
                 separatorBuilder: (ctx2, i2) => const SizedBox(height: 10),
                 itemBuilder: (ctx, i) {

@@ -1,4 +1,12 @@
 // lib/services/recibo_pdf_service.dart
+//
+// Recibos de 8 cm en PDF: venta, cambio/devolución, separado, abono y bono de
+// saldo a favor. Un solo estilo para todos (limpio, blanco, el verde solo
+// para lo importante) y el papel del largo justo: antes era una tira fija de
+// 1,5 m casi toda en blanco, que en el celular se veía diminuta.
+//
+// Cada recibo se guarda (en el equipo y en el servidor) y, si se pide, se
+// abre para imprimir o compartir.
 
 import 'dart:async';
 import 'dart:io';
@@ -15,23 +23,265 @@ import '../models/separado.dart';
 import 'documento_service.dart';
 import 'windows_printer_service.dart';
 
+// ── Estilo ──────────────────────────────────────────────────────
+
+const _tinta     = PdfColor.fromInt(0xFF0F172A);
+const _texto     = PdfColor.fromInt(0xFF334155);
+const _gris      = PdfColor.fromInt(0xFF64748B);
+const _gris2     = PdfColor.fromInt(0xFF94A3B8);
+const _borde     = PdfColor.fromInt(0xFFE2E8F0);
+const _verde     = PdfColor.fromInt(0xFF047857);
+const _verdeBg   = PdfColor.fromInt(0xFFECFDF5);
+const _verdeLn   = PdfColor.fromInt(0xFFA7F3D0);
+const _verdeBar  = PdfColor.fromInt(0xFF059669);
+const _ambar     = PdfColor.fromInt(0xFF92400E);
+const _ambarBg   = PdfColor.fromInt(0xFFFFFBEB);
+const _rojo      = PdfColor.fromInt(0xFF9F1239);
+const _rojoBg    = PdfColor.fromInt(0xFFFFF1F2);
+const _fondoBar  = PdfColor.fromInt(0xFFF1F5F9);
+
+final _fmt = NumberFormat('#,##0', 'es_CO');
+String _p(num v) => '\$${_fmt.format(v)}';
+String _cant(num c) => c % 1 == 0 ? c.toStringAsFixed(0) : c.toStringAsFixed(2);
+
+const _dias  = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
+const _meses = ['', 'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+String _fechaHora(DateTime d) {
+  final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+  final dia = _dias[d.weekday - 1];
+  return '${dia[0].toUpperCase()}${dia.substring(1)} ${d.day} ${_meses[d.month]} ${d.year} · '
+      '$h:${d.minute.toString().padLeft(2, '0')} ${d.hour < 12 ? 'a. m.' : 'p. m.'}';
+}
+String _fecha(DateTime d) {
+  final dia = _dias[d.weekday - 1];
+  return '${dia[0].toUpperCase()}${dia.substring(1)} ${d.day} ${_meses[d.month]} ${d.year}';
+}
+
+/// Rollo de 80 mm: el alto se ajusta al contenido.
+final _rollo = PdfPageFormat(
+  80 * PdfPageFormat.mm, double.infinity,
+  marginLeft: 5 * PdfPageFormat.mm, marginRight: 5 * PdfPageFormat.mm,
+  marginTop: 6 * PdfPageFormat.mm, marginBottom: 8 * PdfPageFormat.mm,
+);
+
+/// Las piezas de los recibos (con las letras ya cargadas).
+class _R {
+  final pw.Font reg, bold, xbold;
+  _R(this.reg, this.bold, this.xbold);
+
+  static Future<_R> cargar() async {
+    final f = ReciboPdfService.fuentesDePrueba;
+    if (f != null) return _R(f.$1, f.$2, f.$3);
+    return _R(
+      await PdfGoogleFonts.interRegular(),
+      await PdfGoogleFonts.interSemiBold(),
+      await PdfGoogleFonts.interExtraBold(),
+    );
+  }
+
+  pw.TextStyle s(double t, {pw.Font? f, PdfColor c = _tinta, double ls = 0}) =>
+      pw.TextStyle(font: f ?? reg, fontSize: t, color: c, letterSpacing: ls);
+
+  pw.Widget encabezado(String tienda, {String nit = '', String direccion = '', String telefono = '',
+      bool iva = true}) {
+    final l1 = [if (nit.isNotEmpty) 'NIT $nit', if (direccion.isNotEmpty) direccion].join(' · ');
+    final l2 = [if (telefono.isNotEmpty) 'Tel. $telefono', if (iva) 'No responsables de IVA'].join(' · ');
+    return pw.Column(children: [
+      pw.Text(tienda.toUpperCase(), textAlign: pw.TextAlign.center, style: s(12.5, f: xbold, ls: .2)),
+      if (l1.isNotEmpty) pw.Text(l1, textAlign: pw.TextAlign.center, style: s(7, c: _gris)),
+      if (l2.isNotEmpty) pw.Text(l2, textAlign: pw.TextAlign.center, style: s(7, c: _gris)),
+    ]);
+  }
+
+  pw.Widget etiqueta(String t) => pw.Center(child: pw.Container(
+        margin: const pw.EdgeInsets.only(top: 9, bottom: 8),
+        padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+        decoration: pw.BoxDecoration(color: _verdeBg, border: pw.Border.all(color: _verdeLn, width: .7),
+            borderRadius: pw.BorderRadius.circular(10)),
+        child: pw.Text(t, style: s(7.5, f: xbold, c: _verde, ls: 1.4)),
+      ));
+
+  pw.Widget numero(String n, List<String> derecha) => pw.Container(
+        margin: const pw.EdgeInsets.only(bottom: 6),
+        padding: const pw.EdgeInsets.symmetric(vertical: 6),
+        decoration: const pw.BoxDecoration(border: pw.Border(
+            top: pw.BorderSide(color: _borde, width: .7), bottom: pw.BorderSide(color: _borde, width: .7))),
+        child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
+          pw.Text(n, style: s(11, f: xbold)),
+          pw.SizedBox(width: 6),
+          pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
+            for (final d in derecha) pw.Text(d, textAlign: pw.TextAlign.right, style: s(7, c: _gris)),
+          ])),
+        ]),
+      );
+
+  pw.Widget lbl(String t) => pw.Padding(
+        padding: const pw.EdgeInsets.only(top: 7, bottom: 3),
+        child: pw.Text(t.toUpperCase(), style: s(6.5, f: xbold, c: _gris2, ls: 1.1)),
+      );
+
+  pw.Widget item(String nombre, {String? detalle, String? valor, bool fuerte = false}) => pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(vertical: 2),
+        child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            pw.Text(nombre, style: s(8.5, f: fuerte ? bold : reg)),
+            if (detalle != null && detalle.isNotEmpty) pw.Text(detalle, style: s(7, c: _gris)),
+          ])),
+          if (valor != null) ...[
+            pw.SizedBox(width: 6),
+            pw.Text(valor, style: s(8.5, f: bold)),
+          ],
+        ]),
+      );
+
+  pw.Widget total(String k, num v) => pw.Container(
+        margin: const pw.EdgeInsets.only(top: 6, bottom: 2),
+        padding: const pw.EdgeInsets.only(top: 7, bottom: 4),
+        decoration: const pw.BoxDecoration(border: pw.Border(top: pw.BorderSide(color: _tinta, width: 1.1))),
+        child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
+          pw.Text(k, style: s(8.5, f: xbold, ls: .5)),
+          pw.Spacer(),
+          pw.Text(_p(v), style: s(17, f: xbold)),
+        ]),
+      );
+
+  pw.Widget par(String k, String v, {bool gris = false, bool fuerte = true}) => pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(vertical: 1.6),
+        child: pw.Row(children: [
+          pw.Expanded(child: pw.Text(k, style: s(gris ? 7 : 8, c: gris ? _gris : _texto))),
+          pw.Text(v, style: s(gris ? 7 : 8, f: fuerte && !gris ? bold : reg, c: gris ? _gris : _tinta)),
+        ]),
+      );
+
+  /// Caja de color para lo importante: v = verde, a = ámbar, r = rojo.
+  pw.Widget caja(String k, num v, {String tono = 'v'}) {
+    final (fondo, color) = switch (tono) {
+      'a' => (_ambarBg, _ambar),
+      'r' => (_rojoBg, _rojo),
+      _ => (_verdeBg, _verde),
+    };
+    return pw.Container(
+      margin: const pw.EdgeInsets.only(top: 6),
+      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: pw.BoxDecoration(color: fondo, borderRadius: pw.BorderRadius.circular(5)),
+      child: pw.Row(children: [
+        pw.Expanded(child: pw.Text(k, style: s(8, f: xbold, c: color, ls: .4))),
+        // En cero ("¡Pagado!", "Cambio exacto") el valor sobra.
+        if (v != 0) pw.Text(_p(v), style: s(12.5, f: xbold, c: color)),
+      ]),
+    );
+  }
+
+  pw.Widget avance(double frac) => pw.Container(
+        margin: const pw.EdgeInsets.only(top: 3),
+        height: 4.5,
+        decoration: pw.BoxDecoration(color: _fondoBar, borderRadius: pw.BorderRadius.circular(2.5)),
+        child: pw.Row(children: [
+          if (frac > 0)
+            pw.Expanded(flex: (frac.clamp(0.0, 1.0) * 1000).round().clamp(1, 1000),
+                child: pw.Container(decoration: pw.BoxDecoration(color: _verdeBar, borderRadius: pw.BorderRadius.circular(2.5)))),
+          if (frac < 1) pw.Expanded(flex: ((1 - frac.clamp(0.0, 1.0)) * 1000).round().clamp(1, 1000), child: pw.SizedBox()),
+        ]),
+      );
+
+  pw.Widget codigo(String data) => pw.Padding(
+        padding: const pw.EdgeInsets.only(top: 10),
+        child: pw.Column(children: [
+          pw.BarcodeWidget(barcode: pw.Barcode.code128(), data: data, width: 52 * PdfPageFormat.mm,
+              height: 24, drawText: false, color: _tinta),
+          pw.SizedBox(height: 2),
+          pw.Text(data, style: s(7, c: _gris, ls: 1)),
+        ]),
+      );
+
+  pw.Widget pie(String titulo, String texto, {String extra = ''}) => pw.Padding(
+        padding: const pw.EdgeInsets.only(top: 10),
+        child: pw.Column(children: [
+          pw.Text(titulo, textAlign: pw.TextAlign.center, style: s(9.5, f: xbold, c: _verde)),
+          pw.SizedBox(height: 2),
+          pw.Text(texto, textAlign: pw.TextAlign.center, style: s(7, c: _gris)),
+          if (extra.isNotEmpty) ...[
+            pw.SizedBox(height: 4),
+            pw.Text(extra, textAlign: pw.TextAlign.center, style: s(7.5, f: bold, c: _texto)),
+          ],
+          pw.SizedBox(height: 8),
+          pw.Text('SIS POS', style: s(6.5, c: _gris2, ls: 1)),
+        ]),
+      );
+
+  pw.Widget copia() => pw.Center(child: pw.Container(
+        margin: const pw.EdgeInsets.only(top: 6),
+        padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+        decoration: pw.BoxDecoration(border: pw.Border.all(color: _gris2, width: .6),
+            borderRadius: pw.BorderRadius.circular(8)),
+        child: pw.Text('COPIA', style: s(7, f: xbold, c: _gris, ls: 1.4)),
+      ));
+
+  Future<Uint8List> documento(List<pw.Widget> hijos) async {
+    final doc = pw.Document();
+    doc.addPage(pw.Page(
+      pageFormat: _rollo,
+      build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: hijos),
+    ));
+    return doc.save();
+  }
+}
+
+/// Una parte del pago: "Bono BON-7QZS5G" $25.000.
+class _Pago {
+  final String nombre;
+  final double monto;
+  const _Pago(this.nombre, this.monto);
+}
+
+String _medio(String m) => switch (m) {
+      'efectivo' => 'Efectivo',
+      'tarjeta' => 'Tarjeta',
+      'transferencia' => 'Transferencia',
+      'bono' => 'Bono',
+      'credito' => 'Crédito',
+      'devolucion' || 'nota_credito' => 'Cambio (lo devuelto)',
+      'mixto' => 'Pago mixto',
+      _ => m.isEmpty ? 'Efectivo' : m[0].toUpperCase() + m.substring(1),
+    };
+
+String _corto(String? n) {
+  final ps = (n ?? '').trim().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
+  if (ps.isEmpty) return '';
+  return ps.length == 1 ? ps.first : '${ps.first} ${ps[1][0]}.';
+}
+
+/// Cómo se pagó, a partir de la venta guardada en el servidor (lo más
+/// confiable: tiene cada parte del pago).
+List<_Pago> _pagosDeVenta(Map<String, dynamic> v) {
+  double n(dynamic x) => x is num ? x.toDouble() : double.tryParse('${x ?? 0}') ?? 0;
+  final cuenta = _corto(v['cuenta_destino_nombre'] as String?);
+  final bono = v['bono_info'] as Map?;
+  String nombre(String m) => switch (m) {
+        'bono' => bono?['codigo'] != null ? 'Bono ${bono!['codigo']}' : 'Bono',
+        'transferencia' || 'tarjeta' => cuenta.isEmpty ? _medio(m) : '${_medio(m)} · $cuenta',
+        _ => _medio(m),
+      };
+  final pagos = (v['pagos'] as List? ?? const []).cast<Map>();
+  if (pagos.isNotEmpty) return [for (final p in pagos) _Pago(nombre('${p['metodo']}'), n(p['monto']))];
+  final m = '${v['metodo_pago'] ?? 'efectivo'}';
+  final medio = m == 'mixto' ? 'efectivo' : m.startsWith('bono_') ? m.substring(5) : m;
+  return [_Pago(nombre(medio), n(v['total']))];
+}
+
 class ReciboPdfService {
+  /// Solo para pruebas (sin internet no se descargan las letras).
+  static (pw.Font, pw.Font, pw.Font)? fuentesDePrueba;
+
   // ── Abrir PDF: web → diálogo del navegador / exe → visor predeterminado ──
   static Future<void> _abrirPdf(List<int> bytes, String nombre) async {
     if (kIsWeb) {
-      await Printing.layoutPdf(
-        onLayout: (_) async => Uint8List.fromList(bytes),
-        name: nombre,
-      );
+      await Printing.layoutPdf(onLayout: (_) async => Uint8List.fromList(bytes), name: nombre);
       return;
     }
-    // Celular: diálogo de impresión/compartir del sistema. Antes caía en
-    // xdg-open, que no existe en Android, y el recibo no salía.
+    // Celular: diálogo de impresión/compartir del sistema.
     if (Platform.isAndroid || Platform.isIOS) {
-      await Printing.layoutPdf(
-        onLayout: (_) async => Uint8List.fromList(bytes),
-        name: nombre,
-      );
+      await Printing.layoutPdf(onLayout: (_) async => Uint8List.fromList(bytes), name: nombre);
       return;
     }
     // Exe nativo: intentar imprimir directo a la impresora configurada
@@ -39,7 +289,6 @@ class ReciboPdfService {
     if (printed) return;
 
     // Sin impresora configurada → abrir con el visor PDF del sistema
-    // (evita el diálogo nativo de Windows que congela el rendering de Flutter)
     final dir  = await getTemporaryDirectory();
     final safe = nombre.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
     final file = File('${dir.path}${Platform.pathSeparator}$safe');
@@ -53,32 +302,84 @@ class ReciboPdfService {
     }
   }
 
-  // ── Colores ──────────────────────────────────────────────────
-  static const _green    = PdfColor.fromInt(0xFF006C49);
-  static const _greenBg  = PdfColor.fromInt(0xFFE8FFF4);
-  static const _dark     = PdfColor.fromInt(0xFF1A1A2E);
-  static const _grey700  = PdfColors.grey700;
-  static const _grey500  = PdfColors.grey500;
-  static const _grey300  = PdfColors.grey300;
-  // Colores para separados
-  static const _teal     = PdfColor.fromInt(0xFF01696F);
-  static const _tealBg   = PdfColor.fromInt(0xFFCEDCD8);
-  static const _amber    = PdfColor.fromInt(0xFFF59E0B);
-  static const _amberBg  = PdfColor.fromInt(0xFFFEF3C7);
+  // ══════════════════════════════════════════════════════════════
+  //  RECIBO DE VENTA
+  // ══════════════════════════════════════════════════════════════
 
-  // 80 mm receipt — height finita requerida por MultiPage (pdf ≥3.12)
-  static final _pageFormat = PdfPageFormat(
-    80  * PdfPageFormat.mm,
-    1500 * PdfPageFormat.mm,
-    marginLeft:   4 * PdfPageFormat.mm,
-    marginRight:  4 * PdfPageFormat.mm,
-    marginTop:    5 * PdfPageFormat.mm,
-    marginBottom: 8 * PdfPageFormat.mm,
-  );
+  /// Arma el recibo de venta. Con [venta] (la respuesta del servidor) los
+  /// pagos salen de ahí, parte por parte; si no, de los montos que se pasan.
+  static Future<Uint8List> reciboVentaBytes({
+    required List<ItemCarrito> items,
+    required String            numeroFactura,
+    required String            tiendaNombre,
+    required String            cajeroNombre,
+    required String            metodoPago,
+    required double            descuento,
+    required double            total,
+    required double            montoRecibido,
+    required double            vuelto,
+    Map<String, dynamic>?      venta,
+    String nit = '', String direccion = '', String telefono = '',
+    String clienteNombre = '',
+    double montoEfectivo = 0, double montoTarjeta = 0, double montoBono = 0, double faltanteBono = 0,
+    String mensajePie = '',
+    bool esCopia = false,
+    DateTime? fecha,
+  }) async {
+    final r = await _R.cargar();
+    final cuando = fecha ?? DateTime.tryParse('${venta?['created_at']}')?.toLocal() ?? DateTime.now();
+    final subtotal = items.fold(0.0, (a, i) => a + i.subtotal);
+    final unidades = items.fold(0, (a, i) => a + i.cantidad);
 
-  static final _fmt = NumberFormat('#,##0', 'es_CO');
+    // Pagos
+    List<_Pago> pagos;
+    if (venta != null) {
+      pagos = _pagosDeVenta(venta);
+    } else {
+      final m = metodoPago;
+      if (m == 'mixto') {
+        pagos = [if (montoEfectivo > 0) _Pago('Efectivo', montoEfectivo),
+                 if (montoTarjeta > 0) _Pago('Otro medio', montoTarjeta)];
+      } else if (m == 'bono' || m.startsWith('bono_')) {
+        final bono = montoBono > 0 ? montoBono : total;
+        final resto = (total - bono).clamp(0.0, double.infinity);
+        pagos = [_Pago('Bono', bono), if (resto > 0 && m != 'bono') _Pago(_medio(m.substring(5)), resto)];
+      } else {
+        pagos = [_Pago(_medio(m), total)];
+      }
+    }
+    final bono = venta?['bono_info'] as Map?;
+    final cliente = clienteNombre.isNotEmpty ? clienteNombre : '${venta?['cliente_nombre'] ?? ''}';
 
-  // ── Punto de entrada ─────────────────────────────────────────
+    final bytes = await r.documento([
+      r.encabezado(tiendaNombre, nit: nit, direccion: direccion, telefono: telefono),
+      r.etiqueta('RECIBO DE VENTA'),
+      r.numero(numeroFactura, [_fechaHora(cuando), if (cajeroNombre.isNotEmpty) 'Atendió: ${_corto(cajeroNombre)}']),
+      if (cliente.isNotEmpty && cliente != 'Consumidor Final') r.par('Cliente', cliente),
+      r.lbl('Productos'),
+      for (final i in items)
+        r.item(i.producto.nombre,
+            detalle: '${_cant(i.cantidad)} × ${_p(i.precioUnitario)}', valor: _p(i.subtotal)),
+      if (descuento > 0) ...[
+        pw.SizedBox(height: 4),
+        r.par('Subtotal ($unidades artículos)', _p(subtotal), gris: true),
+        r.par('Descuento', '−${_p(descuento)}', gris: true),
+      ],
+      r.total('TOTAL', total),
+      r.lbl('Cómo pagó'),
+      for (final p in pagos) r.par(p.nombre, _p(p.monto)),
+      if (bono != null && bono['saldo_despues'] != null)
+        r.par('Al bono le quedaron ${_p((bono['saldo_despues'] as num?) ?? 0)}', '', gris: true),
+      if (montoRecibido > 0 && vuelto > 0) ...[
+        r.par('Recibido en efectivo', _p(montoRecibido), gris: true),
+        r.caja('SU VUELTO', vuelto),
+      ],
+      if (esCopia) r.copia(),
+      r.codigo(numeroFactura),
+      r.pie('¡Gracias por tu compra!', 'Para cambios, trae este recibo. Tienes 8 días.', extra: mensajePie),
+    ]);
+    return bytes;
+  }
 
   static Future<void> imprimirRecibo({
     required List<ItemCarrito> items,
@@ -103,450 +404,95 @@ class ReciboPdfService {
     String                     mensajePie    = '',
     bool                       soloGuardar   = false,
     bool                       esCopia       = false,
+    /// La venta como la devolvió el servidor (para los pagos exactos).
+    Map<String, dynamic>?      venta,
   }) async {
-    final fontReg  = await PdfGoogleFonts.interRegular();
-    final fontBold = await PdfGoogleFonts.interBold();
-    final fontMono = await PdfGoogleFonts.sourceCodeProRegular();
-    final now      = DateTime.now();
-
-    final subtotal    = items.fold(0.0, (s, i) => s + i.subtotal);
-    final totalItems  = items.fold(0,   (s, i) => s + i.cantidad);
-
-    final doc = pw.Document();
-
-    doc.addPage(pw.MultiPage(
-      pageFormat: _pageFormat,
-      build: (ctx) => [
-        // ── 1. Encabezado tienda ───────────────────────────────
-        _encabezado(fontBold, fontReg, tiendaNombre,
-            nit, direccion, telefono),
-        _divider(),
-
-        // ── 2. Título ─────────────────────────────────────────
-        pw.Center(
-          child: pw.Text('FACTURA DE VENTA',
-            style: pw.TextStyle(
-                font: fontBold, fontSize: 9, color: _dark,
-                letterSpacing: 1.5)),
-        ),
-        _divider(),
-
-        // ── 3. Info de la transacción ──────────────────────────
-        _infoTransaccion(fontBold, fontReg, numeroFactura, cajeroNombre, now,
-            clienteNombre: clienteNombre, sesionId: sesionId),
-        _divider(),
-
-        // ── 4. Tabla de productos ──────────────────────────────
-        pw.Padding(
-          padding: const pw.EdgeInsets.only(bottom: 4),
-          child: pw.Row(children: [
-            pw.Text('DESCRIPCIÓN',
-                style: pw.TextStyle(font: fontBold, fontSize: 7, color: _grey500)),
-            pw.Spacer(),
-            pw.Text('TOTAL',
-                style: pw.TextStyle(font: fontBold, fontSize: 7, color: _grey500)),
-          ]),
-        ),
-        pw.SizedBox(height: 2),
-        ...items.map((item) => _itemRow(item, fontBold, fontReg)),
-        pw.SizedBox(height: 4),
-        _divider(),
-
-        // ── 5. Totales ─────────────────────────────────────────
-        _totalesSection(fontBold, fontReg, fontMono,
-            subtotal, descuento, total, totalItems),
-        _divider(),
-
-        // ── 6. Pago ────────────────────────────────────────────
-        _pagoSection(fontBold, fontReg, metodoPago, montoRecibido, vuelto,
-            montoEfectivo: montoEfectivo, montoTarjeta: montoTarjeta,
-            montoBono: montoBono, faltanteBono: faltanteBono),
-        _divider(),
-
-        // ── 7. Código de barras ────────────────────────────────
-        pw.SizedBox(height: 6),
-        pw.Center(
-          child: pw.BarcodeWidget(
-            barcode: pw.Barcode.code128(),
-            data:    numeroFactura,
-            width:   65 * PdfPageFormat.mm,
-            height:  28,
-            drawText: false,
-            color:   _dark,
-          ),
-        ),
-        pw.SizedBox(height: 3),
-        pw.Center(
-          child: pw.Text(numeroFactura,
-            style: pw.TextStyle(font: fontMono, fontSize: 8, color: _grey700)),
-        ),
-        pw.SizedBox(height: 6),
-        _divider(),
-
-        // ── 8. Copia ───────────────────────────────────────────
-        if (esCopia) ...[
-          _divider(),
-          pw.Center(
-            child: pw.Container(
-              padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-              decoration: pw.BoxDecoration(
-                border: pw.Border.all(color: _grey300, width: 0.8),
-              ),
-              child: pw.Text('★  COPIA DE RECIBO  ★',
-                textAlign: pw.TextAlign.center,
-                style: pw.TextStyle(
-                    font: fontBold, fontSize: 9, color: _grey700,
-                    letterSpacing: 1.2)),
-            ),
-          ),
-          pw.SizedBox(height: 4),
-        ],
-
-        // ── 9. Footer ─────────────────────────────────────────
-        _footer(fontBold, fontReg, mensajePie),
-      ],
-    ));
-
-    final bytes = await doc.save();
-    unawaited(DocumentoService.instance.guardarVenta(
-      bytes: bytes, numeroFactura: numeroFactura,
-    ));
+    final bytes = await reciboVentaBytes(
+      items: items, numeroFactura: numeroFactura, tiendaNombre: tiendaNombre,
+      cajeroNombre: cajeroNombre, metodoPago: metodoPago, descuento: descuento, total: total,
+      montoRecibido: montoRecibido, vuelto: vuelto, venta: venta,
+      nit: nit, direccion: direccion, telefono: telefono, clienteNombre: clienteNombre,
+      montoEfectivo: montoEfectivo, montoTarjeta: montoTarjeta, montoBono: montoBono,
+      faltanteBono: faltanteBono, mensajePie: mensajePie, esCopia: esCopia,
+    );
+    // La copia (reimpresión) no se vuelve a guardar: ya está.
+    if (!esCopia) {
+      unawaited(DocumentoService.instance.guardarVenta(bytes: bytes, numeroFactura: numeroFactura));
+    }
     if (soloGuardar) return;
     await _abrirPdf(bytes, 'Recibo_$numeroFactura.pdf');
   }
 
+  // ══════════════════════════════════════════════════════════════
+  //  CAMBIO / DEVOLUCIÓN
+  // ══════════════════════════════════════════════════════════════
 
-  // ── Secciones ────────────────────────────────────────────────
+  static Future<Uint8List> comprobanteDevolucionBytes({
+    required DevolucionModel dev,
+    String nit = '', String direccion = '', String telefono = '',
+  }) async {
+    final r = await _R.cargar();
+    final esCambio = dev.tipo == 'cambio';
+    final devId = 'DEV-${dev.id}';
+    final tipoDif = (dev.tipoDiferencia ?? 'exacto').toLowerCase();
+    final dif = dev.diferencia ?? 0;
+    final llevaTotal = dev.totalReemplazo ??
+        (dev.reemplazos.isNotEmpty ? dev.reemplazos.fold<double>(0, (a, x) => a + x.subtotal) : dev.subtotalReemplazo);
+    final reembolso = dev.totalDevuelto - dev.abonadoCredito;
 
-  static pw.Widget _encabezado(
-    pw.Font fontBold, pw.Font fontReg,
-    String tienda,
-    String nit, String dir, String tel,
-  ) =>
-    pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.center,
-      children: [
-        // Bloque verde con nombre de la tienda
-        // FittedBox + scaleDown: usa 14pt si cabe, escala al ancho
-        // disponible si no — funciona en 58mm, 80mm o cualquier papel.
-        pw.Container(
-          width:   double.infinity,
-          padding: const pw.EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-          decoration: const pw.BoxDecoration(color: _green),
-          child: pw.FittedBox(
-            fit: pw.BoxFit.scaleDown,
-            child: pw.Text(tienda.toUpperCase(),
-              textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(
-                  font: fontBold, fontSize: 14,
-                  color: PdfColors.white, letterSpacing: 0.8)),
-          ),
-        ),
-        // Info adicional (NIT / dirección / teléfono)
-        pw.SizedBox(height: 4),
-        if (nit.isNotEmpty)
-          pw.Text('NIT: $nit',
-            textAlign: pw.TextAlign.center,
-            style: pw.TextStyle(font: fontBold, fontSize: 8, color: _grey700)),
-        if (dir.isNotEmpty)
-          pw.Text(dir,
-            textAlign: pw.TextAlign.center,
-            style: pw.TextStyle(font: fontReg, fontSize: 7, color: _grey500)),
-        if (tel.isNotEmpty)
-          pw.Text('Tel: $tel',
-            textAlign: pw.TextAlign.center,
-            style: pw.TextStyle(font: fontReg, fontSize: 7, color: _grey500)),
-        pw.SizedBox(height: 3),
-        pw.Text('Somos NO responsables de IVA',
-          textAlign: pw.TextAlign.center,
-          style: pw.TextStyle(font: fontReg, fontSize: 6.5, color: _grey500)),
-        pw.SizedBox(height: 4),
+    return r.documento([
+      r.encabezado(dev.tiendaNombre, nit: nit, direccion: direccion, telefono: telefono, iva: false),
+      r.etiqueta(esCambio ? 'CAMBIO' : 'DEVOLUCIÓN'),
+      r.numero(devId, [
+        'Venta ${dev.ventaNumero}',
+        _fechaHora(dev.createdAt.toLocal()),
+        if (dev.empleadoNombre.isNotEmpty) 'Atendió: ${_corto(dev.empleadoNombre)}',
+      ]),
+      if (dev.clienteNombre.isNotEmpty && dev.clienteNombre != 'Consumidor Final') r.par('Cliente', dev.clienteNombre),
+      r.lbl('Devolvió'),
+      for (final d in dev.detalles)
+        r.item(d.productoNombre,
+            detalle: '${_cant(d.cantidad)} × ${_p(d.precioUnitario)}'
+                '${d.aAverias ? ' · a averías' : ''}${d.motivo.isNotEmpty ? ' · ${d.motivo}' : ''}',
+            valor: _p(d.subtotal)),
+      if (esCambio) ...[
+        r.lbl('Se lleva'),
+        if (dev.reemplazos.isNotEmpty)
+          for (final x in dev.reemplazos)
+            r.item(x.productoNombre, detalle: '${_cant(x.cantidad)} × ${_p(x.precioUnitario)}', valor: _p(x.subtotal))
+        else if (dev.productoReemplazoNombre != null)
+          r.item(dev.productoReemplazoNombre!,
+              detalle: dev.cantidadReemplazo == null ? null : '${_cant(dev.cantidadReemplazo!)} unidad(es)',
+              valor: dev.subtotalReemplazo == null ? null : _p(dev.subtotalReemplazo!)),
+        if (llevaTotal != null) ...[
+          pw.SizedBox(height: 3),
+          r.par('Lo devuelto vale', _p(dev.totalDevuelto), gris: true),
+          r.par('Lo que se lleva vale', _p(llevaTotal), gris: true),
+        ],
+        if (tipoDif == 'cobrar' && dif > 0)
+          r.caja('PAGÓ DE DIFERENCIA', dif)
+        else if (tipoDif == 'devolver' && dif > 0)
+          r.caja('SE LE DEVOLVIÓ', dif, tono: 'a')
+        else
+          r.caja('CAMBIO EXACTO', 0),
+        if (dif > 0 && (dev.metodoPagoDiferencia ?? '').isNotEmpty)
+          r.par('En ${_medio(dev.metodoPagoDiferencia!).toLowerCase()}', '', gris: true),
+      ] else ...[
+        r.total('DEVUELTO', dev.totalDevuelto),
+        if (dev.abonadoCredito > 0) ...[
+          r.par('Abonado a su deuda', _p(dev.abonadoCredito)),
+          if (reembolso > 0) r.par('Devuelto en ${_medio(dev.metodoDevolucion).toLowerCase()}', _p(reembolso)),
+        ] else
+          r.par('Devuelto en ${_medio(dev.metodoDevolucion).toLowerCase()}', _p(dev.totalDevuelto)),
       ],
-    );
-
-
-  static pw.Widget _infoTransaccion(
-    pw.Font fontBold, pw.Font fontReg,
-    String factura, String cajero, DateTime now, {
-    String clienteNombre = '',
-    String sesionId      = '',
-  }) {
-    final fecha  = DateFormat('dd/MM/yyyy').format(now);
-    final hora   = DateFormat('HH:mm:ss').format(now);
-
-    return pw.Column(children: [
-      _filaInfo(fontBold, fontReg, 'N° Factura:', factura, boldValue: true),
-      if (sesionId.isNotEmpty)
-        _filaInfo(fontBold, fontReg, 'Turno:',    sesionId),
-      _filaInfo(fontBold, fontReg, 'Fecha:',      fecha),
-      _filaInfo(fontBold, fontReg, 'Hora:',       hora),
-      _filaInfo(fontBold, fontReg, 'Cajero:',     cajero),
-      if (clienteNombre.isNotEmpty)
-        _filaInfo(fontBold, fontReg, 'Cliente:',  clienteNombre),
+      if (dev.observaciones.isNotEmpty) ...[
+        pw.SizedBox(height: 4),
+        r.par('Nota: ${dev.observaciones}', '', gris: true),
+      ],
+      r.codigo(devId),
+      r.pie('¡Gracias!', 'Guarda este comprobante como respaldo.'),
     ]);
   }
-
-
-  static pw.Widget _itemRow(
-    ItemCarrito item,
-    pw.Font fontBold,
-    pw.Font fontReg,
-  ) =>
-    pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 6),
-      child: pw.Row(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          // Datos del producto (nombre + detalles)
-          pw.Expanded(
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text(item.producto.nombre,
-                  style: pw.TextStyle(font: fontBold, fontSize: 9)),
-                pw.Text(
-                  '${item.cantidad} x \$${_fmt.format(item.precioUnitario)} c/u',
-                  style: pw.TextStyle(
-                      font: fontReg, fontSize: 7, color: _grey500)),
-                if (item.aplicaMayoreo)
-                  pw.Text('★ Precio mayoreo',
-                    style: pw.TextStyle(
-                        font: fontBold, fontSize: 7, color: _green)),
-              ],
-            ),
-          ),
-          pw.SizedBox(width: 8),
-          // Subtotal
-          pw.Text('\$${_fmt.format(item.subtotal)}',
-            style: pw.TextStyle(font: fontBold, fontSize: 10)),
-        ],
-      ),
-    );
-
-
-  static pw.Widget _totalesSection(
-    pw.Font fontBold, pw.Font fontReg, pw.Font fontMono,
-    double subtotal, double descuento, double total, int totalItems,
-  ) =>
-    pw.Column(children: [
-      _filaTotal(fontReg, fontMono, 'Artículos:', '$totalItems'),
-      if (descuento > 0) ...[
-        _filaTotal(fontReg, fontMono, 'Subtotal:',  '\$${_fmt.format(subtotal)}'),
-        _filaTotal(fontReg, fontMono, 'Descuento:', '-\$${_fmt.format(descuento)}',
-            color: PdfColors.orange700),
-      ],
-      pw.SizedBox(height: 4),
-      // Fila TOTAL resaltada
-      pw.Container(
-        width:   double.infinity,
-        padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: const pw.BoxDecoration(color: _greenBg),
-        child: pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            pw.Text('TOTAL A PAGAR',
-              style: pw.TextStyle(font: fontBold, fontSize: 11, color: _green)),
-            pw.Text('\$${_fmt.format(total)}',
-              style: pw.TextStyle(font: fontBold, fontSize: 13, color: _green)),
-          ],
-        ),
-      ),
-    ]);
-
-
-  static pw.Widget _pagoSection(
-    pw.Font fontBold, pw.Font fontReg,
-    String metodo, double recibido, double vuelto, {
-    double montoEfectivo = 0,
-    double montoTarjeta  = 0,
-    double montoBono     = 0,
-    double faltanteBono  = 0,
-  }) =>
-    pw.Column(children: [
-      _filaInfo(fontBold, fontReg, 'Forma de pago:', _metodoLabel(metodo)),
-      if (metodo == 'efectivo') ...[
-        _filaInfo(fontBold, fontReg, 'Efectivo recibido:', '\$${_fmt.format(recibido)}'),
-        if (vuelto > 0)
-          pw.Container(
-            width:   double.infinity,
-            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            margin:  const pw.EdgeInsets.only(top: 4),
-            decoration: pw.BoxDecoration(
-              color: PdfColors.grey100,
-              borderRadius: pw.BorderRadius.circular(4),
-            ),
-            child: pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text('Su vuelto:',
-                  style: pw.TextStyle(font: fontBold, fontSize: 10, color: _dark)),
-                pw.Text('\$${_fmt.format(vuelto)}',
-                  style: pw.TextStyle(font: fontBold, fontSize: 12, color: _dark)),
-              ],
-            ),
-          ),
-      ] else if (metodo == 'mixto') ...[
-        if (montoEfectivo > 0)
-          _filaInfo(fontBold, fontReg, 'Efectivo:', '\$${_fmt.format(montoEfectivo)}'),
-        if (montoTarjeta > 0)
-          _filaInfo(fontBold, fontReg, 'Tarjeta:', '\$${_fmt.format(montoTarjeta)}'),
-        if (vuelto > 0) ...[
-          pw.Container(
-            width:   double.infinity,
-            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            margin:  const pw.EdgeInsets.only(top: 4),
-            decoration: pw.BoxDecoration(
-              color: PdfColors.grey100,
-              borderRadius: pw.BorderRadius.circular(4),
-            ),
-            child: pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text('Su vuelto:',
-                  style: pw.TextStyle(font: fontBold, fontSize: 10, color: _dark)),
-                pw.Text('\$${_fmt.format(vuelto)}',
-                  style: pw.TextStyle(font: fontBold, fontSize: 12, color: _dark)),
-              ],
-            ),
-          ),
-        ],
-      ] else if (metodo == 'bono' || metodo.startsWith('bono_')) ...[
-        _filaInfo(fontBold, fontReg, 'Bono:', '\$${_fmt.format(montoBono > 0 ? montoBono : recibido)}'),
-        if (metodo == 'bono_efectivo' && faltanteBono > 0) ...[
-          _filaInfo(fontBold, fontReg, 'Efectivo:', '\$${_fmt.format(faltanteBono)}'),
-          if (recibido > faltanteBono)
-            _filaInfo(fontBold, fontReg, 'Efectivo recibido:', '\$${_fmt.format(recibido)}'),
-          if (vuelto > 0)
-            pw.Container(
-              width:   double.infinity,
-              padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              margin:  const pw.EdgeInsets.only(top: 4),
-              decoration: pw.BoxDecoration(
-                color: PdfColors.grey100,
-                borderRadius: pw.BorderRadius.circular(4),
-              ),
-              child: pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: [
-                  pw.Text('Su vuelto:',
-                    style: pw.TextStyle(font: fontBold, fontSize: 10, color: _dark)),
-                  pw.Text('\$${_fmt.format(vuelto)}',
-                    style: pw.TextStyle(font: fontBold, fontSize: 12, color: _dark)),
-                ],
-              ),
-            ),
-        ] else if (metodo == 'bono_tarjeta' && faltanteBono > 0)
-          _filaInfo(fontBold, fontReg, 'Tarjeta:', '\$${_fmt.format(faltanteBono)}')
-        else if (metodo == 'bono_transferencia' && faltanteBono > 0)
-          _filaInfo(fontBold, fontReg, 'Transferencia:', '\$${_fmt.format(faltanteBono)}'),
-      ],
-    ]);
-
-
-  static pw.Widget _footer(
-    pw.Font fontBold, pw.Font fontReg, String eslogan,
-  ) =>
-    pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.center,
-      children: [
-        pw.SizedBox(height: 6),
-        pw.Text('¡Gracias por su compra!',
-          textAlign: pw.TextAlign.center,
-          style: pw.TextStyle(font: fontBold, fontSize: 11, color: _green)),
-        pw.SizedBox(height: 4),
-        pw.Text('Presente su factura para cambios. Tiene 8 dias.',
-          textAlign: pw.TextAlign.center,
-          style: pw.TextStyle(font: fontReg, fontSize: 7, color: _grey500)),
-        pw.SizedBox(height: 2),
-        pw.Text('Somos NO responsables de IVA.',
-          textAlign: pw.TextAlign.center,
-          style: pw.TextStyle(font: fontReg, fontSize: 7, color: _grey500)),
-        if (eslogan.isNotEmpty) ...[
-          pw.SizedBox(height: 6),
-          pw.Text(eslogan,
-            textAlign: pw.TextAlign.center,
-            style: pw.TextStyle(font: fontBold, fontSize: 9, color: _dark)),
-        ],
-        pw.SizedBox(height: 6),
-        pw.Divider(color: _grey300, thickness: 0.3),
-        pw.SizedBox(height: 3),
-        pw.Text('Facturado con SIS · POS Multitienda',
-          textAlign: pw.TextAlign.center,
-          style: pw.TextStyle(font: fontReg, fontSize: 6.5, color: _grey500)),
-        pw.SizedBox(height: 4),
-      ],
-    );
-
-
-  // ── Helpers compartidos ──────────────────────────────────────
-
-  static pw.Widget _divider() =>
-    pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(vertical: 5),
-      child: pw.Divider(color: _grey300, thickness: 0.5),
-    );
-
-  static pw.Widget _filaInfo(
-    pw.Font fontBold, pw.Font fontReg,
-    String label, String value, {
-    bool boldValue = false,
-  }) =>
-    pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 2),
-      child: pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-        children: [
-          pw.Text(label,
-            style: pw.TextStyle(font: fontReg, fontSize: 8, color: _grey700)),
-          pw.Flexible(
-            child: pw.Text(value,
-              textAlign: pw.TextAlign.right,
-              style: pw.TextStyle(
-                  font: boldValue ? fontBold : fontReg,
-                  fontSize: 8,
-                  color: boldValue ? _dark : _grey700)),
-          ),
-        ],
-      ),
-    );
-
-  static pw.Widget _filaTotal(
-    pw.Font fontReg, pw.Font fontMono,
-    String label, String value, {
-    PdfColor? color,
-  }) =>
-    pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 2),
-      child: pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-        children: [
-          pw.Text(label,
-            style: pw.TextStyle(font: fontReg, fontSize: 8, color: _grey500)),
-          pw.Text(value,
-            style: pw.TextStyle(
-                font: fontMono, fontSize: 9,
-                color: color ?? _grey700)),
-        ],
-      ),
-    );
-
-  static String _metodoLabel(String m) {
-    switch (m) {
-      case 'transferencia':      return 'Transferencia bancaria';
-      case 'tarjeta':            return 'Tarjeta débito / crédito';
-      case 'mixto':              return 'Pago mixto';
-      case 'nota_credito':       return 'Nota de crédito';
-      case 'bono':               return 'Bono de regalo';
-      case 'bono_efectivo':      return 'Bono + Efectivo';
-      case 'bono_tarjeta':       return 'Bono + Tarjeta';
-      case 'bono_transferencia': return 'Bono + Transferencia';
-      default:                   return 'Efectivo';
-    }
-  }
-
-  // ─────────────────────────────────────────────────────────────────────
-  //  COMPROBANTE DE DEVOLUCIÓN / CAMBIO
-  // ─────────────────────────────────────────────────────────────────────
 
   static Future<void> imprimirComprobanteDevolucion({
     required DevolucionModel dev,
@@ -555,269 +501,61 @@ class ReciboPdfService {
     String                   direccion = '',
     String                   telefono  = '',
   }) async {
-    final fontReg  = await PdfGoogleFonts.interRegular();
-    final fontBold = await PdfGoogleFonts.interBold();
-    final fontMono = await PdfGoogleFonts.sourceCodeProRegular();
-
-    final esCambio   = dev.tipo == 'cambio';
-    final titulo     = esCambio ? 'COMPROBANTE DE CAMBIO' : 'COMPROBANTE DE DEVOLUCIÓN';
-    final devId      = 'DEV-${dev.id}';
-    final fecha      = DateFormat('dd/MM/yyyy').format(dev.createdAt);
-    final hora       = DateFormat('HH:mm:ss').format(dev.createdAt);
-    final tipoDif    = (dev.tipoDiferencia ?? 'exacto').toLowerCase();
-
-    const orange   = PdfColor.fromInt(0xFFF59E0B);
-    const orangeBg = PdfColor.fromInt(0xFFFEF3C7);
-
-    final doc = pw.Document();
-
-    doc.addPage(pw.MultiPage(
-      pageFormat: _pageFormat,
-      build: (ctx) => [
-        // ── 1. Encabezado ─────────────────────────────────────
-        _encabezado(fontBold, fontReg, dev.tiendaNombre,
-            nit, direccion, telefono),
-        _divider(),
-
-        // ── 2. Título ──────────────────────────────────────────
-        pw.Center(
-          child: pw.Text(titulo,
-            style: pw.TextStyle(
-                font: fontBold, fontSize: 9,
-                color: esCambio ? _green : orange,
-                letterSpacing: 1.2)),
-        ),
-        _divider(),
-
-        // ── 3. Info comprobante ────────────────────────────────
-        _filaInfo(fontBold, fontReg, 'N° Comprobante:', devId, boldValue: true),
-        _filaInfo(fontBold, fontReg, 'Fact. original:', dev.ventaNumero),
-        _filaInfo(fontBold, fontReg, 'Empleado:',       dev.empleadoNombre),
-        _filaInfo(fontBold, fontReg, 'Fecha:',          fecha),
-        _filaInfo(fontBold, fontReg, 'Hora:',           hora),
-        _divider(),
-
-        // ── 4. Productos devueltos ─────────────────────────────
-        pw.Padding(
-          padding: const pw.EdgeInsets.only(bottom: 4),
-          child: pw.Text(
-            esCambio ? 'PRODUCTOS RECIBIDOS' : 'PRODUCTOS DEVUELTOS',
-            style: pw.TextStyle(font: fontBold, fontSize: 7,
-                color: orange, letterSpacing: 0.8),
-          ),
-        ),
-        pw.SizedBox(height: 2),
-        ...dev.detalles.map((d) => _detalleRow(d, fontBold, fontReg)),
-        pw.SizedBox(height: 4),
-        _divider(),
-
-        // ── 5. Producto(s) entregado(s) (cambio) ───────────────
-        if (esCambio && (dev.reemplazos.isNotEmpty || dev.productoReemplazoNombre != null)) ...[
-          pw.Padding(
-            padding: const pw.EdgeInsets.only(bottom: 4),
-            child: pw.Text('PRODUCTOS ENTREGADOS',
-              style: pw.TextStyle(font: fontBold, fontSize: 7,
-                  color: _green, letterSpacing: 0.8)),
-          ),
-          // nuevo modelo: lista de reemplazos
-          if (dev.reemplazos.isNotEmpty)
-            ...dev.reemplazos.map((r) => _reemplazoItemRow(r, fontBold, fontReg))
-          // fallback legacy
-          else
-            _reemplazoRow(dev, fontBold, fontReg),
-          pw.SizedBox(height: 4),
-          _divider(),
-        ],
-
-        // ── 6. Método y diferencia ─────────────────────────────
-        _filaInfo(fontBold, fontReg, 'Método:', _metodoLabel(dev.metodoDevolucion)),
-        if (esCambio && tipoDif != 'exacto' && (dev.diferencia ?? 0) > 0) ...[
-          _filaInfo(fontBold, fontReg,
-            tipoDif == 'cobrar' ? 'Cobrado al cliente:' : 'Devuelto al cliente:',
-            '\$${_fmt.format(dev.diferencia ?? 0)}',
-          ),
-          if (dev.cambioEntregado != null && (dev.cambioEntregado ?? 0) > 0)
-            _filaInfo(fontBold, fontReg, 'Cambio entregado:',
-                '\$${_fmt.format(dev.cambioEntregado!)}'),
-        ],
-        if (dev.observaciones.isNotEmpty)
-          _filaInfo(fontBold, fontReg, 'Obs.:', dev.observaciones),
-        pw.SizedBox(height: 4),
-
-        // ── 7. Total ───────────────────────────────────────────
-        pw.Container(
-          width:   double.infinity,
-          padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          decoration: pw.BoxDecoration(
-            color: esCambio ? _greenBg : orangeBg,
-          ),
-          child: pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Text(esCambio ? 'VALOR RECONOCIDO' : 'TOTAL DEVUELTO',
-                style: pw.TextStyle(font: fontBold, fontSize: 10,
-                    color: esCambio ? _green : orange)),
-              pw.Text('\$${_fmt.format(dev.totalDevuelto)}',
-                style: pw.TextStyle(font: fontBold, fontSize: 13,
-                    color: esCambio ? _green : orange)),
-            ],
-          ),
-        ),
-        _divider(),
-
-        // ── 8. Código de barras (DEV-ID) ───────────────────────
-        pw.SizedBox(height: 4),
-        pw.Center(
-          child: pw.BarcodeWidget(
-            barcode:  pw.Barcode.code128(),
-            data:     devId,
-            width:    60 * PdfPageFormat.mm,
-            height:   24,
-            drawText: false,
-            color:    _dark,
-          ),
-        ),
-        pw.SizedBox(height: 3),
-        pw.Center(
-          child: pw.Text(devId,
-            style: pw.TextStyle(font: fontMono, fontSize: 8, color: _grey700)),
-        ),
-        pw.SizedBox(height: 6),
-        _divider(),
-
-        // ── 9. Footer ──────────────────────────────────────────
-        _footerDevolucion(fontBold, fontReg, esCambio),
-      ],
-    ));
-
-    final bytes = await doc.save();
-    unawaited(DocumentoService.instance.guardarDevolucion(
-      bytes: bytes, referencia: devId,
-    ));
+    final bytes = await comprobanteDevolucionBytes(dev: dev, nit: nit, direccion: direccion, telefono: telefono);
+    final devId = 'DEV-${dev.id}';
+    unawaited(DocumentoService.instance.guardarDevolucion(bytes: bytes, referencia: devId));
     await _abrirPdf(bytes, 'Comprobante_$devId.pdf');
   }
 
-  static pw.Widget _detalleRow(
-    DetalleDevolucionModel d,
-    pw.Font fontBold,
-    pw.Font fontReg,
-  ) {
-    final cantStr = d.cantidad % 1 == 0
-        ? d.cantidad.toStringAsFixed(0)
-        : d.cantidad.toStringAsFixed(2);
-    return pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 5),
-      child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-        pw.Expanded(
-          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Text(d.productoNombre,
-              style: pw.TextStyle(font: fontBold, fontSize: 9)),
-            pw.Text('$cantStr × \$${_fmt.format(d.precioUnitario)} c/u',
-              style: pw.TextStyle(font: fontReg, fontSize: 7, color: _grey500)),
-            if (d.motivo.isNotEmpty)
-              pw.Text('Motivo: ${d.motivo}',
-                style: pw.TextStyle(font: fontReg, fontSize: 7, color: _grey500)),
-          ]),
-        ),
-        pw.SizedBox(width: 6),
-        pw.Text('\$${_fmt.format(d.subtotal)}',
-          style: pw.TextStyle(font: fontBold, fontSize: 10)),
-      ]),
-    );
-  }
+  // ══════════════════════════════════════════════════════════════
+  //  SEPARADO
+  // ══════════════════════════════════════════════════════════════
 
-  static pw.Widget _reemplazoItemRow(
-    DetalleReemplazoModel r,
-    pw.Font fontBold,
-    pw.Font fontReg,
-  ) {
-    final cantStr = r.cantidad % 1 == 0
-        ? r.cantidad.toStringAsFixed(0)
-        : r.cantidad.toStringAsFixed(2);
-    return pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 5),
-      child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-        pw.Expanded(
-          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Text(r.productoNombre,
-              style: pw.TextStyle(font: fontBold, fontSize: 9)),
-            pw.Text('$cantStr × \$${_fmt.format(r.precioUnitario)} c/u',
-              style: pw.TextStyle(font: fontReg, fontSize: 7, color: _grey500)),
-          ]),
-        ),
-        pw.SizedBox(width: 6),
-        pw.Text('\$${_fmt.format(r.subtotal)}',
-          style: pw.TextStyle(font: fontBold, fontSize: 10)),
-      ]),
-    );
-  }
-
-  static pw.Widget _reemplazoRow(
-    DevolucionModel dev,
-    pw.Font fontBold,
-    pw.Font fontReg,
-  ) {
-    final cant = dev.cantidadReemplazo ?? 0;
-    final cantStr = cant % 1 == 0 ? cant.toStringAsFixed(0) : cant.toStringAsFixed(2);
-    return pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 5),
-      child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-        pw.Expanded(
-          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Text(dev.productoReemplazoNombre ?? '',
-              style: pw.TextStyle(font: fontBold, fontSize: 9)),
-            if (dev.precioReemplazo != null)
-              pw.Text('$cantStr × \$${_fmt.format(dev.precioReemplazo!)} c/u',
-                style: pw.TextStyle(font: fontReg, fontSize: 7, color: _grey500)),
-          ]),
-        ),
-        pw.SizedBox(width: 6),
-        if (dev.subtotalReemplazo != null)
-          pw.Text('\$${_fmt.format(dev.subtotalReemplazo!)}',
-            style: pw.TextStyle(font: fontBold, fontSize: 10)),
-      ]),
-    );
-  }
-
-  static pw.Widget _footerDevolucion(
-    pw.Font fontBold, pw.Font fontReg,
-    bool esCambio,
-  ) =>
-    pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.center,
-      children: [
-        pw.SizedBox(height: 6),
-        pw.Text(
-          esCambio
-              ? '¡Gracias por elegir nuestros productos!'
-              : 'Devolución procesada exitosamente',
-          textAlign: pw.TextAlign.center,
-          style: pw.TextStyle(font: fontBold, fontSize: 10, color: _green),
-        ),
-        pw.SizedBox(height: 4),
-        pw.Text(
-          'Conserve este comprobante como\nrespaldo de la transacción.',
-          textAlign: pw.TextAlign.center,
-          style: pw.TextStyle(font: fontReg, fontSize: 7, color: _grey500),
-        ),
-        pw.SizedBox(height: 4),
-        pw.Text('Presente su factura para cambios. Tiene 8 dias.',
-          textAlign: pw.TextAlign.center,
-          style: pw.TextStyle(font: fontReg, fontSize: 7, color: _grey500)),
-        pw.SizedBox(height: 6),
-        pw.Divider(color: _grey300, thickness: 0.3),
-        pw.SizedBox(height: 3),
-        pw.Text('Facturado con SIS · POS Multitienda',
-          textAlign: pw.TextAlign.center,
-          style: pw.TextStyle(font: fontReg, fontSize: 6.5, color: _grey500)),
-        pw.SizedBox(height: 4),
+  static Future<Uint8List> separadoBytes({
+    required Separado separado,
+    String nit = '', String direccion = '', String telefono = '',
+  }) async {
+    final r = await _R.cargar();
+    final s = separado;
+    final sepId = 'SEP-${s.id}';
+    final limite = DateTime.tryParse(s.fechaLimite ?? '');
+    final frac = s.total > 0 ? s.abonoAcumulado / s.total : 0.0;
+    final entregado = s.entregadoAt != null;
+    return r.documento([
+      r.encabezado(s.tiendaNombre, nit: nit, direccion: direccion, telefono: telefono, iva: false),
+      r.etiqueta('SEPARADO'),
+      r.numero(sepId, [_fechaHora(s.createdAt.toLocal()),
+        if ((s.empleadoNombre ?? '').isNotEmpty) 'Atendió: ${_corto(s.empleadoNombre)}']),
+      r.lbl('Cliente'),
+      r.item(s.clienteNombre, fuerte: true, detalle: [
+        if ((s.clienteCedulaNit ?? '').isNotEmpty) 'C.C. ${s.clienteCedulaNit}',
+        if ((s.clienteTelefono ?? '').isNotEmpty) s.clienteTelefono!,
+      ].join(' · ')),
+      r.lbl('Productos'),
+      for (final d in s.detalles)
+        r.item(d.productoNombre, detalle: '${_cant(d.cantidad)} × ${_p(d.precioUnitario)}', valor: _p(d.subtotal)),
+      r.total('TOTAL', s.total),
+      if (s.abonos.isNotEmpty) ...[
+        r.lbl('Abonos'),
+        for (final a in s.abonos)
+          r.par('${a.createdAt.toLocal().day} ${_meses[a.createdAt.toLocal().month]} · ${_medio(a.metodoPago).toLowerCase()}',
+              _p(a.monto), fuerte: false),
       ],
-    );
-
-
-  // ─────────────────────────────────────────────────────────────────────
-  //  FACTURA COMPLETA DE SEPARADO
-  // ─────────────────────────────────────────────────────────────────────
+      pw.SizedBox(height: 3),
+      r.par('Abonado', _p(s.abonoAcumulado)),
+      r.avance(frac.toDouble()),
+      if (s.saldoPendiente > 0)
+        r.caja('FALTA', s.saldoPendiente, tono: 'a')
+      else
+        r.caja(entregado ? 'PAGADO Y ENTREGADO' : 'PAGADO · LISTO PARA RECOGER', 0),
+      if (limite != null && s.saldoPendiente > 0) ...[
+        pw.SizedBox(height: 4),
+        r.par('Paga antes del', _fecha(limite)),
+      ],
+      r.codigo(sepId),
+      r.pie('Guarda este comprobante', 'Lo necesitas para abonar y para recoger tus productos.'),
+    ]);
+  }
 
   static Future<void> imprimirSeparado({
     required Separado separado,
@@ -827,186 +565,50 @@ class ReciboPdfService {
     String            telefono  = '',
     bool              soloGuardar = false,
   }) async {
-    final fontReg  = await PdfGoogleFonts.interRegular();
-    final fontBold = await PdfGoogleFonts.interBold();
-    final fontMono = await PdfGoogleFonts.sourceCodeProRegular();
-    final sepId    = 'SEP-${separado.id}';
-
-    final doc = pw.Document();
-
-    doc.addPage(pw.MultiPage(
-      pageFormat: _pageFormat,
-      build: (ctx) => [
-        // ── 1. Encabezado ─────────────────────────────────────
-        _encabezado(fontBold, fontReg,
-            separado.tiendaNombre, nit, direccion, telefono),
-        _divider(),
-
-        // ── 2. Título ──────────────────────────────────────────
-        pw.Center(
-          child: pw.Text('SEPARADO DE MERCANCÍA',
-            style: pw.TextStyle(font: fontBold, fontSize: 9,
-                color: _teal, letterSpacing: 1.5)),
-        ),
-        _divider(),
-
-        // ── 3. Info del separado ───────────────────────────────
-        _filaInfo(fontBold, fontReg, 'N° Separado:', sepId, boldValue: true),
-        _filaInfo(fontBold, fontReg, 'Fecha:',
-            DateFormat('dd/MM/yyyy HH:mm').format(separado.createdAt)),
-        if (separado.fechaLimite != null)
-          _filaInfo(fontBold, fontReg, 'Límite pago:', _formatFecha(separado.fechaLimite!)),
-        if (separado.empleadoNombre != null)
-          _filaInfo(fontBold, fontReg, 'Atendido por:', separado.empleadoNombre!),
-        _divider(),
-
-        // ── 4. Cliente ─────────────────────────────────────────
-        pw.Padding(
-          padding: const pw.EdgeInsets.only(bottom: 3),
-          child: pw.Text('CLIENTE',
-            style: pw.TextStyle(font: fontBold, fontSize: 7,
-                color: _grey500, letterSpacing: 0.8)),
-        ),
-        pw.Text(separado.clienteNombre,
-          style: pw.TextStyle(font: fontBold, fontSize: 10, color: _dark)),
-        if (separado.clienteCedulaNit != null &&
-            separado.clienteCedulaNit!.isNotEmpty)
-          pw.Text('C.C./NIT: ${separado.clienteCedulaNit}',
-            style: pw.TextStyle(font: fontReg, fontSize: 8, color: _grey700)),
-        if (separado.clienteTelefono != null &&
-            separado.clienteTelefono!.isNotEmpty)
-          pw.Text('Tel: ${separado.clienteTelefono}',
-            style: pw.TextStyle(font: fontReg, fontSize: 8, color: _grey700)),
-        _divider(),
-
-        // ── 5. Productos ───────────────────────────────────────
-        pw.Padding(
-          padding: const pw.EdgeInsets.only(bottom: 4),
-          child: pw.Row(children: [
-            pw.Text('DESCRIPCIÓN',
-                style: pw.TextStyle(font: fontBold, fontSize: 7, color: _grey500)),
-            pw.Spacer(),
-            pw.Text('TOTAL',
-                style: pw.TextStyle(font: fontBold, fontSize: 7, color: _grey500)),
-          ]),
-        ),
-        pw.SizedBox(height: 2),
-        ...separado.detalles.map((d) => _detalleSeparadoRow(d, fontBold, fontReg)),
-        pw.SizedBox(height: 4),
-
-        // Total separado (verde)
-        pw.Container(
-          width:   double.infinity,
-          padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          decoration: const pw.BoxDecoration(color: _tealBg),
-          child: pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Text('TOTAL SEPARADO',
-                style: pw.TextStyle(font: fontBold, fontSize: 11, color: _teal)),
-              pw.Text('\$${_fmt.format(separado.total)}',
-                style: pw.TextStyle(font: fontBold, fontSize: 13, color: _teal)),
-            ],
-          ),
-        ),
-        _divider(),
-
-        // ── 6. Abonos ──────────────────────────────────────────
-        if (separado.abonos.isNotEmpty) ...[
-          pw.Padding(
-            padding: const pw.EdgeInsets.only(bottom: 4),
-            child: pw.Text('ABONOS REGISTRADOS',
-              style: pw.TextStyle(font: fontBold, fontSize: 7,
-                  color: _grey500, letterSpacing: 0.8)),
-          ),
-          ...separado.abonos.map((a) => _abonoRow(a, fontBold, fontReg)),
-          pw.SizedBox(height: 2),
-          _filaTotal(fontReg, fontMono, 'Total abonado:',
-              '\$${_fmt.format(separado.abonoAcumulado)}',
-              color: _teal),
-          pw.SizedBox(height: 4),
-        ],
-
-        // Saldo pendiente
-        pw.Container(
-          width:   double.infinity,
-          padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          decoration: pw.BoxDecoration(
-            color: separado.saldoPendiente > 0 ? _amberBg : _greenBg,
-          ),
-          child: pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Text(
-                separado.saldoPendiente > 0 ? 'SALDO PENDIENTE' : '¡SEPARADO PAGADO!',
-                style: pw.TextStyle(font: fontBold, fontSize: 10,
-                    color: separado.saldoPendiente > 0 ? _amber : _green)),
-              pw.Text('\$${_fmt.format(separado.saldoPendiente)}',
-                style: pw.TextStyle(font: fontBold, fontSize: 13,
-                    color: separado.saldoPendiente > 0 ? _amber : _green)),
-            ],
-          ),
-        ),
-        _divider(),
-
-        // ── 7. Código de barras ────────────────────────────────
-        pw.SizedBox(height: 4),
-        pw.Center(
-          child: pw.BarcodeWidget(
-            barcode: pw.Barcode.code128(),
-            data:    sepId,
-            width:   65 * PdfPageFormat.mm,
-            height:  28,
-            drawText: false,
-            color:   _dark,
-          ),
-        ),
-        pw.SizedBox(height: 3),
-        pw.Center(
-          child: pw.Text(sepId,
-            style: pw.TextStyle(font: fontMono, fontSize: 8, color: _grey700)),
-        ),
-        pw.SizedBox(height: 6),
-        _divider(),
-
-        // ── 8. Footer ──────────────────────────────────────────
-        pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.center,
-          children: [
-            pw.SizedBox(height: 4),
-            pw.Text('Conserve este comprobante',
-              textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(font: fontBold, fontSize: 10, color: _teal)),
-            pw.SizedBox(height: 4),
-            pw.Text(
-              'Presente este documento al momento\n'
-              'de realizar abonos o retirar su mercancía.',
-              textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(font: fontReg, fontSize: 7, color: _grey500)),
-            pw.SizedBox(height: 6),
-            pw.Divider(color: _grey300, thickness: 0.3),
-            pw.SizedBox(height: 3),
-            pw.Text('Facturado con SIS · POS Multitienda',
-              textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(font: fontReg, fontSize: 6.5, color: _grey500)),
-            pw.SizedBox(height: 4),
-          ],
-        ),
-      ],
-    ));
-
-    final bytes = await doc.save();
-    unawaited(DocumentoService.instance.guardarSeparado(
-      bytes: bytes, numeroSeparado: sepId,
-    ));
+    final bytes = await separadoBytes(separado: separado, nit: nit, direccion: direccion, telefono: telefono);
+    final sepId = 'SEP-${separado.id}';
+    unawaited(DocumentoService.instance.guardarSeparado(bytes: bytes, numeroSeparado: sepId));
     if (soloGuardar) return;
     await _abrirPdf(bytes, 'Separado_$sepId.pdf');
   }
 
-
-  // ─────────────────────────────────────────────────────────────────────
+  // ══════════════════════════════════════════════════════════════
   //  BONO DE SALDO A FAVOR (separado cancelado)
-  // ─────────────────────────────────────────────────────────────────────
+  // ══════════════════════════════════════════════════════════════
+
+  static Future<Uint8List?> bonoSaldoFavorBytes({
+    required Separado separado, required String empresaNombre,
+    String nit = '', String direccion = '', String telefono = '',
+  }) async {
+    final codigo = separado.bonoCodigo;
+    if (codigo == null) return null;
+    final r = await _R.cargar();
+    final saldo = separado.bonoSaldo ?? separado.abonoAcumulado;
+    final vence = DateTime.tryParse(separado.bonoVence ?? '');
+    return r.documento([
+      r.encabezado(separado.tiendaNombre.isNotEmpty ? separado.tiendaNombre : empresaNombre,
+          nit: nit, direccion: direccion, telefono: telefono, iva: false),
+      r.etiqueta('BONO · SALDO A FAVOR'),
+      pw.Container(
+        padding: const pw.EdgeInsets.symmetric(vertical: 10),
+        decoration: pw.BoxDecoration(border: pw.Border.all(color: _verdeLn, width: 1),
+            borderRadius: pw.BorderRadius.circular(6), color: _verdeBg),
+        child: pw.Column(children: [
+          pw.Text(codigo, style: r.s(15, f: r.xbold, ls: 2)),
+          pw.SizedBox(height: 3),
+          pw.Text(_p(saldo), style: r.s(20, f: r.xbold, c: _verde)),
+        ]),
+      ),
+      pw.SizedBox(height: 6),
+      r.par('Cliente', separado.clienteNombre),
+      r.par('Origen', 'Separado SEP-${separado.id} cancelado'),
+      if (vence != null) r.par('Válido hasta', _fecha(vence)),
+      r.codigo(codigo),
+      r.pie('Úsalo en tu próxima compra',
+          'Si compras algo de mayor valor pagas la diferencia; si es de menor valor, '
+          'el resto queda en el bono. No se cambia por dinero.'),
+    ]);
+  }
 
   static Future<void> imprimirBonoSaldoFavor({
     required Separado separado,
@@ -1015,73 +617,46 @@ class ReciboPdfService {
     String            direccion = '',
     String            telefono  = '',
   }) async {
-    final codigo = separado.bonoCodigo;
-    if (codigo == null) return;
-    final fontReg  = await PdfGoogleFonts.interRegular();
-    final fontBold = await PdfGoogleFonts.interBold();
-    final fontMono = await PdfGoogleFonts.sourceCodeProBold();
-    final saldo    = separado.bonoSaldo ?? separado.abonoAcumulado;
-    final vence    = DateTime.tryParse(separado.bonoVence ?? '');
-    final doc = pw.Document();
-    doc.addPage(pw.MultiPage(
-      pageFormat: _pageFormat,
-      build: (ctx) => [
-        _encabezado(fontBold, fontReg, separado.tiendaNombre.isNotEmpty
-            ? separado.tiendaNombre : empresaNombre, nit, direccion, telefono),
-        _divider(),
-        pw.Center(child: pw.Text('BONO · SALDO A FAVOR',
-            style: pw.TextStyle(font: fontBold, fontSize: 12, color: _dark, letterSpacing: 0.6))),
-        pw.SizedBox(height: 8),
-        pw.Container(
-          width: double.infinity,
-          padding: const pw.EdgeInsets.symmetric(vertical: 10),
-          decoration: pw.BoxDecoration(
-              border: pw.Border.all(color: _green, width: 1.2),
-              borderRadius: pw.BorderRadius.circular(6)),
-          child: pw.Column(children: [
-            pw.Text(codigo, style: pw.TextStyle(font: fontMono, fontSize: 18, letterSpacing: 2)),
-            pw.SizedBox(height: 4),
-            pw.Text('\$${_fmt.format(saldo)}',
-                style: pw.TextStyle(font: fontBold, fontSize: 20, color: _green)),
-          ]),
-        ),
-        pw.SizedBox(height: 8),
-        _filaPar('Cliente', separado.clienteNombre, fontReg, fontBold),
-        _filaPar('Origen', 'Separado SEP-${separado.id} cancelado', fontReg, fontBold),
-        if (vence != null)
-          _filaPar('Válido hasta', DateFormat('dd/MM/yyyy').format(vence), fontReg, fontBold),
-        pw.SizedBox(height: 6),
-        _divider(),
-        pw.Text(
-          'Presente este código al pagar su próxima compra. Si compra algo de '
-          'mayor valor paga la diferencia; si es de menor valor, el resto '
-          'queda en el bono. No se cambia por dinero.',
-          textAlign: pw.TextAlign.center,
-          style: pw.TextStyle(font: fontReg, fontSize: 7.5, color: _grey700)),
-        pw.SizedBox(height: 8),
-      ],
-    ));
-    await _abrirPdf(await doc.save(), 'Bono_$codigo.pdf');
+    final bytes = await bonoSaldoFavorBytes(separado: separado, empresaNombre: empresaNombre,
+        nit: nit, direccion: direccion, telefono: telefono);
+    if (bytes == null) return;
+    await _abrirPdf(bytes, 'Bono_${separado.bonoCodigo}.pdf');
   }
 
-  static pw.Widget _filaPar(String k, String v, pw.Font reg, pw.Font bold) => pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
-        child: pw.Row(children: [
-          pw.Text(k, style: pw.TextStyle(font: reg, fontSize: 8, color: _grey700)),
-          pw.Spacer(),
-          pw.Text(v, style: pw.TextStyle(font: bold, fontSize: 8)),
-        ]),
-      );
+  // ══════════════════════════════════════════════════════════════
+  //  ABONO A SEPARADO
+  // ══════════════════════════════════════════════════════════════
 
-  // ─────────────────────────────────────────────────────────────────────
-  //  RECIBO DE ABONO (compacto)
-  // ─────────────────────────────────────────────────────────────────────
+  static Future<Uint8List> reciboAbonoBytes({
+    required Separado separado, required double monto, required String metodoPago,
+    String nit = '', String direccion = '', String telefono = '', DateTime? fecha,
+  }) async {
+    final r = await _R.cargar();
+    final s = separado;
+    final sepId = 'SEP-${s.id}';
+    // [separado] es como estaba antes de este abono.
+    final abonado = s.abonoAcumulado + monto;
+    final falta = (s.total - abonado).clamp(0.0, double.infinity);
+    return r.documento([
+      r.encabezado(s.tiendaNombre, nit: nit, direccion: direccion, telefono: telefono, iva: false),
+      r.etiqueta('ABONO'),
+      r.numero(sepId, [_fechaHora(fecha ?? DateTime.now())]),
+      r.lbl('Cliente'),
+      r.item(s.clienteNombre, fuerte: true),
+      r.total('ABONÓ HOY', monto),
+      r.par('Por ${_medio(metodoPago).toLowerCase()}', _p(monto)),
+      r.lbl('El separado'),
+      r.par('Total', _p(s.total)),
+      r.par('Abonado hasta hoy', _p(abonado)),
+      r.avance(s.total > 0 ? (abonado / s.total).toDouble() : 0),
+      if (falta > 0) r.caja('FALTA', falta, tono: 'a') else r.caja('¡PAGADO! LISTO PARA RECOGER', 0),
+      r.codigo(sepId),
+      r.pie('¡Gracias!', 'Guarda este comprobante con el del separado.'),
+    ]);
+  }
 
   /// Genera el recibo del abono en PDF, lo guarda (local + servidor) y,
   /// si [abrir] es true, lo muestra o lo manda a imprimir.
-  ///
-  /// Con [abrir] en false sirve para dejar el respaldo cuando ya se imprimio
-  /// el ticket termico: antes, en ese caso, el PDF no se generaba nunca.
   static Future<void> imprimirReciboAbono({
     required Separado separado,
     required double   monto,
@@ -1092,198 +667,14 @@ class ReciboPdfService {
     String            telefono  = '',
     bool              abrir     = true,
   }) async {
-    final fontReg  = await PdfGoogleFonts.interRegular();
-    final fontBold = await PdfGoogleFonts.interBold();
-    final fontMono = await PdfGoogleFonts.sourceCodeProRegular();
-    final sepId    = 'SEP-${separado.id}';
-    final now      = DateTime.now();
-    final nuevoSaldo = (separado.saldoPendiente - monto).clamp(0.0, double.infinity);
-
-    final doc = pw.Document();
-
-    doc.addPage(pw.MultiPage(
-      pageFormat: _pageFormat,
-      build: (ctx) => [
-        // ── 1. Encabezado ─────────────────────────────────────
-        _encabezado(fontBold, fontReg,
-            separado.tiendaNombre, nit, direccion, telefono),
-        _divider(),
-
-        // ── 2. Título ──────────────────────────────────────────
-        pw.Center(
-          child: pw.Text('RECIBO DE ABONO',
-            style: pw.TextStyle(font: fontBold, fontSize: 9,
-                color: _teal, letterSpacing: 1.5)),
-        ),
-        _divider(),
-
-        // ── 3. Info ────────────────────────────────────────────
-        _filaInfo(fontBold, fontReg, 'N° Separado:', sepId, boldValue: true),
-        _filaInfo(fontBold, fontReg, 'Fecha:', DateFormat('dd/MM/yyyy').format(now)),
-        _filaInfo(fontBold, fontReg, 'Hora:', DateFormat('HH:mm:ss').format(now)),
-        _divider(),
-
-        // ── 4. Cliente ─────────────────────────────────────────
-        pw.Padding(
-          padding: const pw.EdgeInsets.only(bottom: 3),
-          child: pw.Text('CLIENTE',
-            style: pw.TextStyle(font: fontBold, fontSize: 7,
-                color: _grey500, letterSpacing: 0.8)),
-        ),
-        pw.Text(separado.clienteNombre,
-          style: pw.TextStyle(font: fontBold, fontSize: 10, color: _dark)),
-        _divider(),
-
-        // ── 5. Monto abonado ───────────────────────────────────
-        pw.Center(
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.center,
-            children: [
-              pw.Text('ABONO RECIBIDO',
-                style: pw.TextStyle(font: fontBold, fontSize: 8,
-                    color: _grey500, letterSpacing: 0.8)),
-              pw.SizedBox(height: 6),
-              pw.Text('\$${_fmt.format(monto)}',
-                style: pw.TextStyle(font: fontBold, fontSize: 22, color: _teal)),
-              pw.SizedBox(height: 4),
-              pw.Text('Método: ${_metodoLabel(metodoPago)}',
-                style: pw.TextStyle(font: fontReg, fontSize: 9, color: _grey700)),
-            ],
-          ),
-        ),
-        _divider(),
-
-        // ── 6. Resumen saldo ───────────────────────────────────
-        _filaTotal(fontReg, fontMono, 'Total separado:',
-            '\$${_fmt.format(separado.total)}'),
-        _filaTotal(fontReg, fontMono, 'Abono anterior:',
-            '\$${_fmt.format(separado.abonoAcumulado)}'),
-        _filaTotal(fontReg, fontMono, 'Este abono:',
-            '\$${_fmt.format(monto)}', color: _teal),
-        pw.SizedBox(height: 4),
-        pw.Container(
-          width:   double.infinity,
-          padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          decoration: pw.BoxDecoration(
-            color: nuevoSaldo > 0 ? _amberBg : _greenBg,
-          ),
-          child: pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Text(
-                nuevoSaldo > 0 ? 'NUEVO SALDO' : '¡SEPARADO PAGADO!',
-                style: pw.TextStyle(font: fontBold, fontSize: 10,
-                    color: nuevoSaldo > 0 ? _amber : _green)),
-              pw.Text('\$${_fmt.format(nuevoSaldo)}',
-                style: pw.TextStyle(font: fontBold, fontSize: 13,
-                    color: nuevoSaldo > 0 ? _amber : _green)),
-            ],
-          ),
-        ),
-        _divider(),
-
-        // ── 7. Código de barras ────────────────────────────────
-        pw.SizedBox(height: 4),
-        pw.Center(
-          child: pw.BarcodeWidget(
-            barcode: pw.Barcode.code128(),
-            data:    sepId,
-            width:   65 * PdfPageFormat.mm,
-            height:  24,
-            drawText: false,
-            color:   _dark,
-          ),
-        ),
-        pw.SizedBox(height: 3),
-        pw.Center(
-          child: pw.Text(sepId,
-            style: pw.TextStyle(font: fontMono, fontSize: 8, color: _grey700)),
-        ),
-        _divider(),
-
-        // ── 8. Footer ──────────────────────────────────────────
-        pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.center,
-          children: [
-            pw.SizedBox(height: 4),
-            pw.Text('Conserve este recibo de abono',
-              textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(font: fontBold, fontSize: 10, color: _teal)),
-            pw.SizedBox(height: 6),
-            pw.Divider(color: _grey300, thickness: 0.3),
-            pw.SizedBox(height: 3),
-            pw.Text('Facturado con SIS · POS Multitienda',
-              textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(font: fontReg, fontSize: 6.5, color: _grey500)),
-            pw.SizedBox(height: 4),
-          ],
-        ),
-      ],
-    ));
-
-    final bytes = await doc.save();
-    // La referencia usa el id numerico porque asi lo busca el detalle del
-    // abono en Reportes ("abono_<id>_"). Con "SEP-18" nunca coincidia.
+    final bytes = await reciboAbonoBytes(separado: separado, monto: monto, metodoPago: metodoPago,
+        nit: nit, direccion: direccion, telefono: telefono);
+    // La referencia usa el id numérico porque así lo busca el detalle del
+    // abono en Reportes ("abono_<id>_").
     await DocumentoService.instance.guardarAbono(
       bytes: bytes,
       referencia: '${separado.id}_${DateTime.now().millisecondsSinceEpoch}',
     );
-    if (abrir) await _abrirPdf(bytes, 'Abono_$sepId.pdf');
-  }
-
-
-  // ── Helpers para separados ───────────────────────────────────
-
-  static pw.Widget _detalleSeparadoRow(
-    DetalleSeparado d,
-    pw.Font fontBold,
-    pw.Font fontReg,
-  ) {
-    final cantStr = d.cantidad % 1 == 0
-        ? d.cantidad.toStringAsFixed(0)
-        : d.cantidad.toStringAsFixed(2);
-    return pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 6),
-      child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-        pw.Expanded(
-          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Text(d.productoNombre,
-              style: pw.TextStyle(font: fontBold, fontSize: 9)),
-            pw.Text('$cantStr × \$${_fmt.format(d.precioUnitario)} c/u',
-              style: pw.TextStyle(font: fontReg, fontSize: 7, color: _grey500)),
-          ]),
-        ),
-        pw.SizedBox(width: 8),
-        pw.Text('\$${_fmt.format(d.subtotal)}',
-          style: pw.TextStyle(font: fontBold, fontSize: 10)),
-      ]),
-    );
-  }
-
-  static pw.Widget _abonoRow(
-    AbonoSeparado a,
-    pw.Font fontBold,
-    pw.Font fontReg,
-  ) {
-    final fechaStr = DateFormat('dd/MM/yy').format(a.createdAt);
-    return pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 3),
-      child: pw.Row(children: [
-        pw.Expanded(
-          child: pw.Text('$fechaStr · ${_metodoLabel(a.metodoPago)}',
-            style: pw.TextStyle(font: fontReg, fontSize: 8, color: _grey700)),
-        ),
-        pw.Text('\$${_fmt.format(a.monto)}',
-          style: pw.TextStyle(font: fontBold, fontSize: 9)),
-      ]),
-    );
-  }
-
-  static String _formatFecha(String isoDate) {
-    try {
-      return DateFormat('dd/MM/yyyy').format(DateTime.parse(isoDate));
-    } catch (_) {
-      return isoDate;
-    }
+    if (abrir) await _abrirPdf(bytes, 'Abono_SEP-${separado.id}.pdf');
   }
 }

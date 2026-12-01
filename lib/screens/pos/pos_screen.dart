@@ -27,6 +27,8 @@ import '../../services/bono_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import '../devoluciones/widgets/devolucion_form_sheet.dart';
+import '../../widgets/common/escaneo_productos.dart';
+import '../clientes/widgets/cliente_contacto.dart' show pesosCO;
 
 // ── Design system (Material You / Enterprise POS) ─────────
 const _kGreen          = Color(0xFF10B981);   // emerald
@@ -235,48 +237,39 @@ class _PosScreenState extends State<PosScreen> {
     if (ModalRoute.of(context)?.isCurrent == false) return;
     _pulsarEscaner();
 
-    final auth    = context.read<AuthProvider>();
-    final tiendaId = auth.tiendaId > 0 ? auth.tiendaId : null;
-
-    final result   = await InventarioService().buscarProductoPos(
-      q: codigo, tiendaId: tiendaId,
-    );
-    if (!mounted) return;
-
-    final productos = result['data'] as List<Producto>;
-
-    if (productos.isEmpty) {
+    // La pistola también "escribe" el código en la búsqueda: se limpia.
+    _limpiarBusqueda();
+    // Solo el código exacto; si lo tienen varios productos, se escoge.
+    final p = await resolverEscaneo(context, codigo, tiendaId: _tiendaEscaneo);
+    if (p == null || !mounted) return;
+    final r = _agregarEscaneado(p);
+    if (!r.ok) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Código no encontrado: $codigo'),
-        backgroundColor: _kError,
+        content: Text(r.texto),
+        backgroundColor: _kAmber,
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 2),
       ));
-      return;
     }
-
-    if (productos.length == 1) {
-      final p = productos.first;
-      if (p.stockActual <= 0) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('${p.nombre}: sin stock disponible'),
-          backgroundColor: _kAmber,
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 2),
-        ));
-        return;
-      }
-      context.read<PosProvider>().agregarAlCarrito(p);
-      _aplicarDescuentoTierSiNecesario();
-      _limpiarBusqueda();
-      HapticFeedback.lightImpact();
-      return;
-    }
-
-    // Múltiples resultados → mostrar en el catálogo via búsqueda
-    _searchCtrl.text = codigo;
-    context.read<PosProvider>().buscarProductos(codigo, tiendaId ?? 0);
   }
+
+  int? get _tiendaEscaneo {
+    final t = context.read<AuthProvider>().tiendaId;
+    return t > 0 ? t : null;
+  }
+
+  /// Agrega lo escaneado al carrito (si hay stock).
+  LecturaCamara _agregarEscaneado(Producto p) {
+    if (p.stockActual <= 0) return LecturaCamara('${p.nombre}: sin stock disponible', ok: false);
+    context.read<PosProvider>().agregarAlCarrito(p);
+    _aplicarDescuentoTierSiNecesario();
+    HapticFeedback.lightImpact();
+    return LecturaCamara('${p.nombre} · ${pesosCO(p.precio)}');
+  }
+
+  /// Cámara del celular: se queda abierta para escanear varios seguidos.
+  Future<void> _escanearConCamara() => escanearVarios(context,
+      alLeer: (ctx, codigo) => leerConCamara(ctx, codigo, tiendaId: _tiendaEscaneo, agregar: _agregarEscaneado));
 
   // ══════════════════════════════════════════════════════════
   // BUILD
@@ -667,6 +660,24 @@ class _PosScreenState extends State<PosScreen> {
       ),
 
       const SizedBox(width: 8),
+
+      // Cámara para escanear (celular): se queda abierta para varios.
+      if (isMobile && !kIsWeb) ...[
+        Semantics(
+          button: true, label: 'Escanear con la cámara',
+          child: Material(
+            color: _kGreenDark,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: _escanearConCamara,
+              child: const SizedBox(width: 46, height: 46,
+                  child: Icon(Icons.qr_code_scanner_rounded, color: Colors.white, size: 22)),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+      ],
 
       // Nuevo ticket
       _headerBtn(
@@ -1782,6 +1793,12 @@ class _PosScreenState extends State<PosScreen> {
               final clienteAntes     = _clienteSeleccionado;
               final tierNombreAntes  = clienteAntes?.tierInfo?.nombre;
               final metodoPago       = pos.metodoPago;
+              // Para el recibo que se guarda (aunque no se imprima).
+              final itemsRecibo      = List<ItemCarrito>.from(pos.carrito);
+              final descuentoRecibo  = pos.descuento;
+              final totalRecibo      = pos.totalConDescuento;
+              final recibidoRecibo   = metodoPago == 'bono_efectivo' ? pos.bonoEfectivoRecibido : pos.montoRecibido;
+              final vueltoRecibo     = metodoPago == 'bono_efectivo' ? pos.bonoVuelto : pos.vuelto;
               _montoCtrl.clear();
               _descuentoCtrl.clear();
               _bonoEfectivoCtrl.clear();
@@ -1791,6 +1808,20 @@ class _PosScreenState extends State<PosScreen> {
               if (ok) {
                 final esCash = metodoPago == 'efectivo' || metodoPago == 'mixto' || metodoPago == 'bono_efectivo';
                 if (esCash) unawaited(_kickCajon());
+                // El recibo queda guardado (equipo + servidor) aunque no se
+                // imprima: antes solo se guardaba al cobrar e imprimir.
+                final config = context.read<ConfigProvider>();
+                unawaited(ReciboPdfService.imprimirRecibo(
+                  items: itemsRecibo,
+                  numeroFactura: pos.ultimaVenta?['numero_factura']?.toString() ?? '-',
+                  tiendaNombre: auth.tiendaNombre, cajeroNombre: auth.nombre,
+                  metodoPago: metodoPago, descuento: descuentoRecibo, total: totalRecibo,
+                  montoRecibido: recibidoRecibo, vuelto: vueltoRecibo,
+                  mensajePie: config.mensajePie,
+                  nit: config.nit, direccion: config.direccion, telefono: config.telefono,
+                  clienteNombre: clienteAntes?.nombre ?? '',
+                  soloGuardar: true, venta: pos.ultimaVenta,
+                ));
                 if (clienteAntes != null) {
                   final feedback = pos.ultimaVenta?['tier_feedback'] as Map<String, dynamic>?;
                   if (feedback != null) {
@@ -3279,6 +3310,7 @@ class _PosScreenState extends State<PosScreen> {
             mensajePie: config.mensajePie,
             nit: config.nit, direccion: config.direccion, telefono: config.telefono,
             clienteNombre: clienteNombre, soloGuardar: true,
+            venta: pos.ultimaVenta,
           ));
           return;
         }
@@ -3313,6 +3345,7 @@ class _PosScreenState extends State<PosScreen> {
           mensajePie: config.mensajePie,
           nit: config.nit, direccion: config.direccion, telefono: config.telefono,
           clienteNombre: clienteNombre, soloGuardar: true,
+          venta: pos.ultimaVenta,
         ));
         return;
       }
@@ -3336,6 +3369,7 @@ class _PosScreenState extends State<PosScreen> {
         direccion:      config.direccion,
         telefono:       config.telefono,
         clienteNombre:  clienteNombre,
+        venta:          pos.ultimaVenta,
       );
     } catch (e) {
       if (!mounted) return;

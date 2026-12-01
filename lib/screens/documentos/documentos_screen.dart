@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../core/api_client.dart';
 import '../../services/documento_service.dart';
+import 'documentos_movil.dart';
 
 // ── palette ───────────────────────────────────────────────────────────────────
 const _teal      = Color(0xFF006C49);
@@ -33,6 +34,7 @@ class _Tipo {
     'compra':     Color(0xFF0369A1),
     'recepcion':  Color(0xFF047857),
     'formato':    Color(0xFF006C49),
+    'cotizacion': Color(0xFF0D9488),
   };
   static const _bgs = <String, Color>{
     'venta':      Color(0xFFE8FFF4),
@@ -45,6 +47,7 @@ class _Tipo {
     'compra':     Color(0xFFE0F2FE),
     'recepcion':  Color(0xFFECFDF5),
     'formato':    Color(0xFFE6F4EE),
+    'cotizacion': Color(0xFFCCFBF1),
   };
   static const _icons = <String, IconData>{
     'venta':      Icons.receipt_rounded,
@@ -57,6 +60,7 @@ class _Tipo {
     'compra':     Icons.shopping_cart_rounded,
     'recepcion':  Icons.local_shipping_rounded,
     'formato':    Icons.table_chart_rounded,
+    'cotizacion': Icons.request_quote_rounded,
   };
   static const _labels = <String, String>{
     'venta':      'VENTA',
@@ -69,6 +73,7 @@ class _Tipo {
     'compra':     'COMPRA',
     'recepcion':  'RECEPCIÓN',
     'formato':    'FORMATO',
+    'cotizacion': 'COTIZACIÓN',
   };
   static Color    color(String t) => _colors[t] ?? const Color(0xFF374151);
   static Color    bg(String t)    => _bgs[t]    ?? const Color(0xFFF3F4F6);
@@ -100,8 +105,8 @@ class _DocRemoto {
     tiendaNombre:   (j['tienda_nombre']   as String?) ?? '',
     empresaNombre:  (j['empresa_nombre']  as String?) ?? '',
   );
-  String get displayNombre => nombre.endsWith('.pdf')
-      ? nombre.substring(0, nombre.length - 4) : nombre;
+  // Nombre claro: "Cierre de caja · turno #78" (no "cierre_cierre_78_…").
+  String get displayNombre => nombreDocumento(tipo, nombre);
 }
 
 class _DocLocal {
@@ -284,6 +289,8 @@ class _DocumentosScreenState extends State<DocumentosScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Celular: lista por día, filtros por tipo y el PDF se abre aquí mismo.
+    if (MediaQuery.sizeOf(context).width < 600) return const DocumentosMovil();
     final isWide  = MediaQuery.of(context).size.width >= 900;
     final isNube  = _tab == _Tab.nube;
 
@@ -458,6 +465,7 @@ class _DocumentosScreenState extends State<DocumentosScreen> {
       ('devolucion', 'Devoluciones', Icons.assignment_return_rounded),
       ('abono',      'Abonos',       Icons.payments_rounded),
       ('reporte',    'Reportes',     Icons.bar_chart_rounded),
+      ('cotizacion', 'Cotizaciones', Icons.request_quote_rounded),
     ];
     return tipos.expand((t) => [
       _chip(

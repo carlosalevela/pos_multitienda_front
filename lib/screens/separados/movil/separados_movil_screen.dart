@@ -33,6 +33,8 @@ import 'recordatorios_movil.dart';
 import 'separado_detalle_movil.dart';
 import 'separados_movil.dart';
 import 'separados_reglas.dart';
+import '../../../widgets/encabezado_movil.dart';
+import '../../../widgets/common/escaneo_productos.dart';
 
 class SeparadosMovilScreen extends StatefulWidget {
   const SeparadosMovilScreen({super.key});
@@ -71,6 +73,7 @@ class _SeparadosMovilScreenState extends State<SeparadosMovilScreen> {
 
   @override
   void dispose() {
+    EncabezadoMovil.quitar(this);
     _buscador.dispose();
     super.dispose();
   }
@@ -212,6 +215,7 @@ class _SeparadosMovilScreenState extends State<SeparadosMovilScreen> {
             return nuevo;
           },
           buscarProductos: _buscarProductos,
+          porCodigo: (c) => productosPorCodigo(c, tiendaId: _tienda),
           escanear: escanearConCamara,
           crear: (p) async {
             final r = await _svc.crearSeparado(p.datos(t));
@@ -267,7 +271,15 @@ class _SeparadosMovilScreenState extends State<SeparadosMovilScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => SeparadosMovil(
+  Widget build(BuildContext context) {
+    // Un solo encabezado: la tienda va en la barra de la app.
+    final tienda = _auth.tiendaNombre;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (tienda.isEmpty) return EncabezadoMovil.quitar(this);
+      EncabezadoMovil.poner(SelectorEncabezado(etiqueta: tienda, duenio: this));
+    });
+    return SeparadosMovil(
         buscador: _buscador,
         datos: DatosSepsMovil(
           separados: _seps,
@@ -294,6 +306,7 @@ class _SeparadosMovilScreenState extends State<SeparadosMovilScreen> {
           onRefrescar: _cargar,
         ),
       );
+  }
 }
 
 // ── Página del detalle (con sus acciones) ─────────────────────

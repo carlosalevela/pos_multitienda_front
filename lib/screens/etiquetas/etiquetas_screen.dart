@@ -20,6 +20,9 @@ import '../../services/raw_label_printer.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import 'lote_dialog.dart';
+import '../../widgets/common/escaneo_productos.dart';
+import '../compras/movil/nueva_orden_movil.dart' show escanearConCamara;
+import 'package:flutter/foundation.dart';
 
 const _kBg          = Color(0xFFF0F2F5);
 const _kSurface     = Color(0xFFFFFFFF);
@@ -406,16 +409,24 @@ class _EtiquetasScreenState extends State<EtiquetasScreen> {
 
   Future<void> _onBarcode(String codigo) async {
     if (!mounted) return;
+    // Con el lote u otra ventana encima, el escaneo es de esa ventana.
+    if (ModalRoute.of(context)?.isCurrent == false) return;
     setState(() => _scanActivo = true);
     _scanTimer?.cancel();
     _scanTimer = Timer(const Duration(milliseconds: 1500),
         () { if (mounted) setState(() => _scanActivo = false); });
     setState(() => _buscando = true);
-    final res = await context.read<ProveedoresProvider>().buscarProductos(q: codigo);
+    final r = await buscarEscaneo(codigo);
     if (!mounted) return;
     setState(() => _buscando = false);
-    if (res.isNotEmpty) {
-      _seleccionarProducto(res.first);
+    final prod = switch (r) {
+      EscaneoUno(:final producto) => producto,
+      EscaneoVarios(:final productos) => await elegirProductoRepetido(context, codigo, productos),
+      _ => null,
+    };
+    if (!mounted || (r is EscaneoVarios && prod == null)) return;
+    if (prod != null) {
+      _seleccionarProducto(prod.toJson());
     } else {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text('Código "$codigo" no encontrado'),
@@ -1255,7 +1266,10 @@ class _EtiquetasScreenState extends State<EtiquetasScreen> {
         border: Border(bottom: BorderSide(color: _kBorder)),
       ),
       child: LayoutBuilder(builder: (_, c) {
-        final scanWidget = AnimatedContainer(
+        // En el teléfono el indicador es un botón: abre la cámara.
+        final telefono = !kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+        final scanIndicador = AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
@@ -1275,9 +1289,27 @@ class _EtiquetasScreenState extends State<EtiquetasScreen> {
               Text('Escaneado',
                   style: AppTextStyles.labelSm.copyWith(
                       color: _kGreen, fontWeight: FontWeight.w700)),
+            ] else if (telefono && !_buscando) ...[
+              const SizedBox(width: 5),
+              Text('Cámara',
+                  style: AppTextStyles.labelSm.copyWith(
+                      color: _kMuted, fontWeight: FontWeight.w700)),
             ],
           ]),
         );
+        final scanWidget = !telefono
+            ? scanIndicador
+            : Semantics(
+                button: true, label: 'Escanear con la cámara',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: _buscando ? null : () async {
+                    final c = await escanearConCamara(context);
+                    if (c != null && c.trim().isNotEmpty && mounted) _onBarcode(c.trim());
+                  },
+                  child: scanIndicador,
+                ),
+              );
 
         if (c.maxWidth < 520) {
           return Row(children: [

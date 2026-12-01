@@ -82,7 +82,10 @@ class _SeparadosScreenState extends State<SeparadosEscritorio> {
   }
 
   Future<void> _onBarcode(String code) async {
-    final id = int.tryParse(code.trim());
+    if (!mounted) return;
+    // Con un separado u otra ventana abierta, el escaneo es de esa ventana.
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    final id = int.tryParse(code.trim().toUpperCase().replaceFirst('SEP-', ''));
     if (id == null) return;
 
     // Buscar primero en la lista ya cargada
