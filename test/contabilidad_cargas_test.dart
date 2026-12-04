@@ -84,7 +84,7 @@ class _PantallaState extends State<_Pantalla> with SingleTickerProviderStateMixi
               for (final v in [
                 DashboardMovil(cont: widget.cont, fmt: NumberFormat('#,##0', 'es_CO'), tiendaId: t, hoy: _hoy),
                 VentasContaMovil(tiendaId: t, puedeAnular: true, hoy: _hoy),
-                FinanzasMovil(tiendaId: t, tiendas: const [{'id': 1, 'nombre': 'Consentida 27'}, {'id': 3, 'nombre': 'Morenita'}], hoy: _hoy),
+                FinanzasMovil(tiendaId: t, hoy: _hoy),
                 ClientesContaMovil(tiendaId: t, hoy: _hoy),
                 ProductosContaMovil(tiendaId: t, hoy: _hoy),
                 TiendasMovil(hoy: _hoy),
@@ -155,7 +155,6 @@ void main() {
       expect(falso.ultimo(r).$2, allOf(containsPair('tienda_id', '1'),
           containsPair('fecha_ini', '2026-11-01'), containsPair('fecha_fin', '2026-11-30')), reason: r);
     }
-    expect(falso.ultimo('/cuentas/').$1, contains('/cuentas/1/'));
 
     await irA(t, 'Clientes');
     expect(falso.cuantos('top-clientes'), 1);

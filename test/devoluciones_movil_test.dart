@@ -18,6 +18,7 @@ import 'package:pos_multitienda_app/screens/devoluciones/movil/devoluciones_movi
 import 'package:pos_multitienda_app/screens/devoluciones/movil/devoluciones_reglas.dart';
 import 'package:pos_multitienda_app/screens/devoluciones/movil/nueva_devolucion_movil.dart';
 import 'package:pos_multitienda_app/screens/inventario/widgets/inventario_movil.dart';
+import 'package:pos_multitienda_app/services/devoluciones_service.dart';
 
 const _shotDir = String.fromEnvironment('SHOT_DIR');
 const _iconos =
@@ -333,12 +334,13 @@ void main() {
       await t.pump();
       await t.tap(find.text('Siguiente'));
       await t.pumpAndSettle();
-      expect(find.text('Primero abona a lo que debe'), findsOneWidget);
-      await t.tap(find.text('Que le devuelvan la plata'));
+      expect(find.text('Primero abona \$40.000 a lo que debe.'), findsOneWidget);
+      await t.tap(find.text('Devolver la plata'));
       await t.pump();
       await t.tap(find.text('Siguiente: la plata'));
       await t.pumpAndSettle();
-      expect(find.text('\$40.000 a su deuda'), findsOneWidget);
+      expect(find.text('Abona a su deuda'), findsOneWidget);
+      expect(find.text('− \$40.000'), findsOneWidget);
       expect(find.text('sin caja'), findsOneWidget);
       // Dos cuentas de transferencia: hay que elegir.
       await t.tap(find.text('Registrar devolución e imprimir'));
@@ -368,7 +370,7 @@ void main() {
       await t.pump();
       await t.tap(find.text('Siguiente'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Que le devuelvan la plata'));
+      await t.tap(find.text('Devolver la plata'));
       await t.pump();
       await t.tap(find.text('Siguiente: la plata'));
       await t.pumpAndSettle();
@@ -429,6 +431,150 @@ void main() {
         dev: _lista()[2], hoy: _hoy, puedeCancelar: true, onImprimir: () {}, onCancelar: () {},
       ));
       expect(find.text('Abonó a su deuda'), findsOneWidget);
+    });
+  });
+
+  group('reglas de la tienda', () {
+    Future<void> hastaTipo(WidgetTester t, ReglasDevolucion reglas, void Function(PedidoDev) alRegistrar,
+        {String producto = 'Bolso Lía café'}) async {
+      await _montar(t, NuevaDevolucionMovil(
+        hoy: _hoy, cuentas: _cuentas, cajaAbierta: true, reglas: reglas,
+        servicios: _servicios(alRegistrar: alRegistrar, codigo: '770999'),
+      ));
+      await t.pumpAndSettle();
+      await t.tap(find.text('FV-1203'));
+      await t.pumpAndSettle();
+      await t.tap(_enFila(producto, '+'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Siguiente'));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('no se devuelve plata: queda como saldo a favor', (t) async {
+      PedidoDev? pedido;
+      await hastaTipo(t, const ReglasDevolucion(politicaPlata: 'no', diasSaldoFavor: 180), (p) => pedido = p);
+      expect(find.text('Devolver la plata'), findsNothing);
+      await t.tap(find.text('Dejarlo como saldo a favor'));
+      await t.pump();
+      await t.tap(find.text('Siguiente: la plata'));
+      await t.pumpAndSettle();
+      expect(find.text('Queda como saldo a favor'), findsOneWidget);
+      expect(find.text('Bono por \$30.000'), findsOneWidget);
+      expect(find.textContaining('vence en 180 días'), findsOneWidget);
+      expect(find.text('Efectivo'), findsNothing);
+      await _foto(t, 'dev_9_saldo_favor.png');
+      await t.tap(find.text('Registrar y crear bono e imprimir'));
+      await t.pumpAndSettle();
+      expect(pedido!.metodo, 'saldo_favor');
+      expect(pedido!.autorizacion, isNull);
+    });
+
+    testWidgets('con autorización: motivo, quién autoriza y contraseña', (t) async {
+      PedidoDev? pedido;
+      const reglas = ReglasDevolucion(politicaPlata: 'autorizacion',
+          autorizadores: [Autorizador(7, 'Marta Díaz', 'supervisor')]);
+      await hastaTipo(t, reglas, (p) => pedido = p);
+      expect(find.text('AUTORIZACIÓN'), findsOneWidget);
+      await t.tap(find.text('Devolver la plata'));
+      await t.pump();
+      await t.tap(find.text('Siguiente: la plata'));
+      await t.pumpAndSettle();
+      final registrar = find.text('Registrar devolución e imprimir');
+      await t.tap(registrar);
+      await t.pump();
+      expect(find.text('Escribe por qué se devuelve la plata.'), findsOneWidget);
+      await t.ensureVisible(find.text('Cliente muy molesto'));
+      await t.tap(find.text('Cliente muy molesto'));
+      await t.pumpAndSettle();
+      await t.tap(registrar);
+      await t.pumpAndSettle(); // el aviso anterior se va y entra el nuevo
+      expect(find.text('Elige quién autoriza.'), findsOneWidget);
+      await t.ensureVisible(find.text('Marta Díaz · supervisor'));
+      await t.tap(find.text('Marta Díaz · supervisor'));
+      await t.pumpAndSettle();
+      await t.enterText(find.widgetWithText(TextField, 'Contraseña de quien autoriza'), 'clave123');
+      await t.pumpAndSettle();
+      await _foto(t, 'dev_10_autorizacion.png');
+      await t.tap(registrar);
+      await t.pumpAndSettle();
+      expect(pedido!.metodo, 'efectivo');
+      expect(pedido!.autorizacion!.json,
+          {'motivo_plata': 'Cliente muy molesto', 'autoriza_id': 7, 'autoriza_password': 'clave123'});
+    });
+
+    testWidgets('quien puede autorizar solo escribe el motivo', (t) async {
+      PedidoDev? pedido;
+      await hastaTipo(t, const ReglasDevolucion(politicaPlata: 'autorizacion', yoAutorizo: true),
+          (p) => pedido = p);
+      await t.tap(find.text('Devolver la plata'));
+      await t.pump();
+      await t.tap(find.text('Siguiente: la plata'));
+      await t.pumpAndSettle();
+      expect(find.text('¿QUIÉN AUTORIZA?'), findsNothing);
+      await t.ensureVisible(find.text('Producto defectuoso'));
+      await t.tap(find.text('Producto defectuoso'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Registrar devolución e imprimir'));
+      await t.pumpAndSettle();
+      expect(pedido!.autorizacion!.json, {'motivo_plata': 'Producto defectuoso'});
+    });
+
+    testWidgets('cambio por algo más barato: elige saldo a favor', (t) async {
+      PedidoDev? pedido;
+      await hastaTipo(t, const ReglasDevolucion(), (p) => pedido = p, producto: 'Correa negra');
+      await t.tap(find.text('Llevarse otro producto'));
+      await t.pump();
+      await t.tap(find.text('Escanear'));
+      await t.pumpAndSettle();
+      expect(find.text('¿QUÉ HACEMOS CON LOS \$22.000?'), findsOneWidget);
+      await t.tap(find.text('Siguiente: la plata'));
+      await t.pump();
+      expect(find.text('Elige qué hacer con los \$22.000.'), findsOneWidget);
+      await t.ensureVisible(find.text('Saldo a favor'));
+      await t.tap(find.text('Saldo a favor'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Siguiente: la plata'));
+      await t.pumpAndSettle();
+      expect(find.text('Bono por \$22.000'), findsOneWidget);
+      await t.tap(find.text('Hacer el cambio y crear bono e imprimir'));
+      await t.pumpAndSettle();
+      expect(pedido!.destinoDiferencia, 'bono');
+      expect(pedido!.metodo, isNull);
+    });
+
+    testWidgets('opción B: el cambio tiene que ser por lo mismo o más', (t) async {
+      await hastaTipo(t, const ReglasDevolucion(politicaPlata: 'no', favorEnBono: false), (_) {},
+          producto: 'Correa negra');
+      expect(find.text('Dejarlo como saldo a favor'), findsNothing);
+      await t.tap(find.text('Llevarse otro producto'));
+      await t.pump();
+      await t.tap(find.text('Escanear'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('faltan \$22.000'), findsOneWidget);
+      expect(find.text('Faltan \$22.000 para el cambio'), findsOneWidget);
+      final boton = t.widget<FilledButton>(find.ancestor(
+          of: find.text('Faltan \$22.000 para el cambio'), matching: find.byWidgetPredicate((w) => w is FilledButton)));
+      expect(boton.onPressed, isNull);
+      await _foto(t, 'dev_11_opcion_b.png');
+    });
+      testWidgets('detalle con saldo a favor y autorización', (t) async {
+      final d = DevolucionModel(
+        id: 220, ventaId: 1, ventaNumero: 'FV-1203', tiendaId: 1, tiendaNombre: 'Consentida Accesorios',
+        empleadoNombre: 'Leidy Estrada', clienteNombre: 'Emma Castillo', totalDevuelto: 45000,
+        metodoDevolucion: 'efectivo', tipo: 'devolucion', estado: 'procesada', observaciones: '',
+        createdAt: _hoy, detalles: [_det('Bolso Lía café', 1, 30000), _det('Aretes perla', 1, 15000)],
+        aBono: 15000, bonoCodigo: 'BON-0042', bonoVence: DateTime(2027, 11, 27),
+        autorizadoPorNombre: 'Marta Díaz', motivoPlata: 'Cliente muy molesto',
+      );
+      await _montar(t, DevolucionDetalleMovil(
+        dev: d, hoy: _hoy, puedeCancelar: true, onImprimir: () {}, onCancelar: () {},
+      ));
+      expect(find.text('Saldo a favor (bono)'), findsOneWidget);
+      expect(find.text('\$30.000'), findsOneWidget); // le devolvió
+      expect(find.text('BON-0042 · vence 27/11/2027'), findsOneWidget);
+      expect(find.text('Marta Díaz'), findsOneWidget);
+      expect(find.text('Cliente muy molesto'), findsOneWidget);
+      await _foto(t, 'dev_12_detalle_bono.png');
     });
   });
 }

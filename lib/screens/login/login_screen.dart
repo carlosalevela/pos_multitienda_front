@@ -766,7 +766,13 @@ class _MobileWelcomeView extends StatelessWidget {
                             valueListenable: UpdateService.updateDisponible,
                             builder: (ctx, info, _) {
                               final hayUpdate = info != null;
-                              return Row(
+                              // Tocar la versión busca si hay una nueva.
+                              return GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: hayUpdate
+                                    ? () => UpdateService.mostrarDialogo(ctx)
+                                    : UpdateService.verificarAhora,
+                                child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
@@ -792,7 +798,7 @@ class _MobileWelcomeView extends StatelessWidget {
                                     ),
                                   ),
                                 ],
-                              );
+                              ));
                             },
                           ),
                         ),
@@ -1031,7 +1037,7 @@ class _MobileFormView extends StatelessWidget {
                                 return GestureDetector(
                                   onTap: hayUpdate
                                       ? () => UpdateService.mostrarDialogo(ctx)
-                                      : null,
+                                      : UpdateService.verificarAhora,
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
@@ -1247,31 +1253,8 @@ class _LeftPanel extends StatelessWidget {
                     iconColor  = const Color(0xFFB45309);
                     textColor  = const Color(0xFFB45309);
                     chipIcon   = Icons.warning_amber_rounded;
-                    chipLabel  = 'Error al cargar versión';
-                    onTap = () => showDialog(
-                      context: ctx2,
-                      builder: (_) => AlertDialog(
-                        title: const Text('Error al verificar versión'),
-                        content: SingleChildScrollView(
-                          child: Text(error,
-                              style: const TextStyle(fontSize: 12,
-                                  fontFamily: 'monospace')),
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () {
-                              Navigator.pop(ctx2);
-                              UpdateService.chequear(ctx2);
-                            },
-                            child: const Text('Reintentar'),
-                          ),
-                          TextButton(
-                            onPressed: () => Navigator.pop(ctx2),
-                            child: const Text('Cerrar'),
-                          ),
-                        ],
-                      ),
-                    );
+                    chipLabel  = 'No se pudo revisar · reintentar';
+                    onTap = UpdateService.verificarAhora;
                   } else if (hayUpdate) {
                     chipBg     = const Color(0xFFFEF2F2);
                     chipBorder = const Color(0xFFFCA5A5);
@@ -1287,7 +1270,7 @@ class _LeftPanel extends StatelessWidget {
                     textColor  = _C.greenDark;
                     chipIcon   = Icons.check_circle_rounded;
                     chipLabel  = 'v$currentVersion — al día';
-                    onTap = null;
+                    onTap = UpdateService.verificarAhora;
                   }
 
                   return GestureDetector(

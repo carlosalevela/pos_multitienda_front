@@ -1,5 +1,6 @@
 // Contabilidad › Finanzas en el celular: estado de resultados paso a paso,
-// punto de equilibrio explicado, flujo de caja por turno y cuentas.
+// punto de equilibrio explicado y flujo de caja por turno. Las cuentas
+// están en su propia pestaña (Contabilidad › Cuentas).
 // Las reglas son las del Dashboard: bonos aparte, cambios que no restan como
 // venta perdida y ganancia real.
 
@@ -11,17 +12,13 @@ import 'comun_movil.dart';
 
 class DatosFinanzas {
   final Map<String, dynamic> estado, pe, flujo;
-  /// Cuentas por tienda: [(nombre de la tienda, cuentas)].
-  final List<(String, List<Map<String, dynamic>>)> cuentas;
-  const DatosFinanzas(this.estado, this.pe, this.flujo, this.cuentas);
+  const DatosFinanzas(this.estado, this.pe, this.flujo);
 }
 
 class FinanzasMovil extends StatefulWidget {
   final int? tiendaId;
-  /// Para las cuentas con "Todas las tiendas".
-  final List<Map<String, dynamic>> tiendas;
   final DateTime? hoy;
-  const FinanzasMovil({super.key, required this.tiendaId, this.tiendas = const [], this.hoy});
+  const FinanzasMovil({super.key, required this.tiendaId, this.hoy});
 
   @override
   State<FinanzasMovil> createState() => _FinanzasMovilState();
@@ -43,7 +40,7 @@ class _FinanzasMovilState extends State<FinanzasMovil> {
   @override
   void didUpdateWidget(FinanzasMovil old) {
     super.didUpdateWidget(old);
-    if (old.tiendaId != widget.tiendaId || old.tiendas.length != widget.tiendas.length) {
+    if (old.tiendaId != widget.tiendaId) {
       alAparecer(this, _cargar);
     }
   }
@@ -57,23 +54,12 @@ class _FinanzasMovilState extends State<FinanzasMovil> {
   Future<void> _cargar() => _c.cargar(this, () async {
         final q = {..._p.params, if (widget.tiendaId != null) 'tienda_id': '${widget.tiendaId}'};
         const r = '/contabilidad/reportes/';
-        // Las cuentas son por tienda: con "Todas" se piden las de cada una.
-        final tiendasCuentas = widget.tiendaId != null
-            ? [<String, dynamic>{'id': widget.tiendaId, 'nombre': ''}]
-            : widget.tiendas;
         final res = await Future.wait([
           getMapa('${r}estado-resultados/', q),
           getMapa('${r}punto-equilibrio/', q),
           getMapa('${r}flujo-caja/', q),
-          Future.wait([
-            for (final t in tiendasCuentas)
-              getLista('/config/cuentas/${t['id']}/resumen/')
-                  .then((l) => ('${t['nombre'] ?? ''}', l.map((e) => Map<String, dynamic>.from(e as Map)).toList()))
-                  .catchError((_) => ('${t['nombre'] ?? ''}', <Map<String, dynamic>>[])),
-          ]),
         ]);
-        return DatosFinanzas(res[0] as Map<String, dynamic>, res[1] as Map<String, dynamic>,
-            res[2] as Map<String, dynamic>, res[3] as List<(String, List<Map<String, dynamic>>)>);
+        return DatosFinanzas(res[0], res[1], res[2]);
       });
 
   @override
@@ -98,7 +84,6 @@ class _FinanzasMovilState extends State<FinanzasMovil> {
         _estado(d.estado),
         _puntoEquilibrio(d.pe),
         _flujo(d.flujo),
-        _cuentas(d.cuentas),
       ];
 
   // ── Estado de resultados ──
@@ -323,38 +308,4 @@ class _FinanzasMovilState extends State<FinanzasMovil> {
     );
   }
 
-  // ── Cuentas ──
-
-  Widget _cuentas(List<(String, List<Map<String, dynamic>>)> grupos) {
-    final conCuentas = grupos.where((g) => g.$2.isNotEmpty).toList();
-    final varias = widget.tiendaId == null;
-    (Color, Color, IconData) estilo(String tipo) => switch (tipo) {
-          'nequi' || 'daviplata' => (const Color(0xFFF3E8FF), const Color(0xFF7C3AED), Icons.phone_android_rounded),
-          'tarjeta' => (const Color(0xFFE0E7FF), const Color(0xFF4F46E5), Icons.credit_card_rounded),
-          _ => (const Color(0xFFE0F2FE), const Color(0xFF0369A1), Icons.account_balance_rounded),
-        };
-    return cajaMovil(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      tituloCaja('Cuentas', sub: 'lo que ha entrado a cada una'),
-      if (conCuentas.isEmpty)
-        Text(grupos.isEmpty ? 'Escoge una tienda para ver sus cuentas.' : 'No hay cuentas registradas.',
-            style: cf(size: 12, color: CM.gris2))
-      else
-        for (final g in conCuentas) ...[
-          if (varias)
-            Padding(
-              padding: const EdgeInsets.only(top: 6, bottom: 2),
-              child: Text(g.$1.toUpperCase(), style: cf(size: 10.5, w: FontWeight.w800, color: CM.verdeOs, ls: .6)),
-            ),
-          for (final (i, c) in g.$2.indexed)
-            filaMovil(
-              icono: estilo('${c['tipo']}').$3, fondoIcono: estilo('${c['tipo']}').$1, colorIcono: estilo('${c['tipo']}').$2,
-              titulo: '${c['tipo_display'] ?? c['tipo']} · ${c['nombre']}',
-              detalle: '${c['numero'] ?? ''}'.length > 4 ? '…${'${c['numero']}'.substring('${c['numero']}'.length - 4)}' : null,
-              valor: pesosCO(numD(c['total_acumulado'])),
-              sub: numD(c['sesion_total']) > 0 ? 'hoy ${pesosCO(numD(c['sesion_total']))}' : null,
-              ultimo: i == g.$2.length - 1,
-            ),
-        ],
-    ]));
-  }
 }

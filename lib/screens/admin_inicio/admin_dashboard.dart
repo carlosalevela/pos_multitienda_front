@@ -31,7 +31,7 @@ import '../configuracion/configuracion_screen.dart';
 import '../../widgets/encabezado_movil.dart';
 import '../etiquetas/etiquetas_screen.dart';
 import '../documentos/documentos_screen.dart';
-import '../bonos/bonos_screen.dart';
+import '../bonos/bonos_admin_movil.dart' show PantallaBonos;
 import '../formatos/formatos_diarios_screen.dart';
 import '../../services/update_service.dart';
 import '../../core/dashboard_cache.dart';
@@ -243,7 +243,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
       case 'stores': return const TiendasScreen();
       case 'empresas': return const EmpresasScreen();
       case 'configuracion': return const ConfiguracionScreen();
-      case 'bonos':         return const BonosScreen();
+      case 'bonos':         return const PantallaBonos();
       case 'documentos':    return const DocumentosScreen();
       default: return _PlaceholderScreen(screen: screen, onBack: () => _navigate('dashboard'));
     }
@@ -623,7 +623,7 @@ class _TopBar extends StatelessWidget {
                     ? 'Error al verificar: $error'
                     : hayUpdate
                         ? 'Nueva versión ${info!['version']} disponible'
-                        : 'v$currentVersion — al día';
+                        : 'v$currentVersion · toca para buscar actualizaciones';
 
                 return Tooltip(
                   message: tooltip,
@@ -632,42 +632,14 @@ class _TopBar extends StatelessWidget {
                     children: [
                       IconButton(
                         icon: Icon(icono, size: 20, color: color),
+                        // Tocar la versión busca de una vez: "Buscando…" y luego
+                        // "Ya tienes la última versión" o el mensaje de la nueva.
                         onPressed: () {
-                          if (hayError) {
-                            showDialog(
-                              context: ctx2,
-                              builder: (_) => AlertDialog(
-                                title: const Text('Error al verificar versión'),
-                                content: SingleChildScrollView(
-                                  child: Text(error!,
-                                      style: const TextStyle(
-                                          fontSize: 12,
-                                          fontFamily: 'monospace')),
-                                ),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () {
-                                      Navigator.pop(ctx2);
-                                      UpdateService.chequear(ctx2);
-                                    },
-                                    child: const Text('Reintentar'),
-                                  ),
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(ctx2),
-                                    child: const Text('Cerrar'),
-                                  ),
-                                ],
-                              ),
-                            );
-                          } else if (hayUpdate) {
+                          if (hayUpdate) {
+                            UpdateService.contraido.value = false;
                             UpdateService.mostrarDialogo(ctx2);
                           } else {
-                            ScaffoldMessenger.of(ctx2).showSnackBar(
-                              SnackBar(
-                                content: Text('v$currentVersion — estás al día'),
-                                duration: const Duration(seconds: 2),
-                              ),
-                            );
+                            UpdateService.verificarAhora();
                           }
                         },
                         padding: EdgeInsets.zero,
@@ -1599,18 +1571,8 @@ class _MobileTopBar extends StatelessWidget {
             ),
           ]),
         ),
-        ValueListenableBuilder<Map<String, dynamic>?>(
-          valueListenable: UpdateService.updateDisponible,
-          builder: (ctx, info, _) {
-            if (info == null) return const SizedBox.shrink();
-            return IconButton(
-              icon: const Icon(Icons.system_update_rounded, size: 20, color: _MC.green),
-              onPressed: () => UpdateService.mostrarDialogo(ctx),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            );
-          },
-        ),
+        // Aviso de versión nueva contraído: el chip con el logo.
+        const ChipActualizacionBarra(),
         const SizedBox(width: 6),
         GestureDetector(
           onTap: onAvatarTap,
@@ -1793,7 +1755,11 @@ class _CuentaSheet extends StatelessWidget {
               child: Column(children: [
                 dato(Icons.storefront_rounded, 'Tienda', branch.isEmpty ? '—' : branch),
                 const Divider(height: 1, color: _MC.border),
-                dato(Icons.info_outline_rounded, 'Versión de la app', currentVersion),
+                // Tocar la versión busca si hay una nueva.
+                InkWell(
+                  onTap: UpdateService.verificarAhora,
+                  child: dato(Icons.info_outline_rounded, 'Versión de la app', '$currentVersion · Buscar actualización'),
+                ),
               ]),
             ),
             const SizedBox(height: 14),

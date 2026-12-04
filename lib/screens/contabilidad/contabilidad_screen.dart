@@ -20,6 +20,7 @@ import 'tabs/tab_comparativo.dart';
 import 'tabs/tab_ventas_y_vendedores.dart';
 import 'tabs/tab_finanzas.dart';
 import 'tabs/tab_clientes_y_cartera.dart';
+import 'cuentas/tab_cuentas.dart';
 
 class ContabilidadScreen extends StatefulWidget {
   const ContabilidadScreen({super.key});
@@ -46,7 +47,7 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
     final auth  = context.read<AuthProvider>();
     final esCaj = auth.rol == 'cajero';
 
-    _tabCtrl = TabController(length: esCaj ? 3 : 6, vsync: this);
+    _tabCtrl = TabController(length: _buildTabs(esCaj, auth).length, vsync: this);
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
@@ -255,7 +256,7 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
                 indicatorSize: TabBarIndicatorSize.tab,
                 dividerColor: AppColors.outlineVariant,
                 padding: EdgeInsets.symmetric(horizontal: movil ? 4 : 16),
-                tabs: _buildTabs(esCaj),
+                tabs: _buildTabs(esCaj, auth),
               ),
 
             ],
@@ -373,18 +374,24 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
 
   // ── TABS — etiquetas ───────────────────────────────
   // cajero : [0]Dashboard  [1]Ventas  [2]Productos
-  // admin  : [0]Dashboard  [1]Ventas  [2]Finanzas  [3]Clientes  [4]Productos  [5]Tiendas
+  // supervisor: [0]Dashboard  [1]Ventas  [2]Finanzas  [3]Clientes  [4]Productos  [5]Tiendas
+  // admin      : igual, con [3]Cuentas después de Finanzas (solo admin y superadmin)
 
-  List<Tab> _buildTabs(bool esCaj) {
+  /// Cuentas (entradas, salidas y cuánto debería haber) solo para el admin y
+  /// el superadmin.
+  static bool _veCuentas(AuthProvider a) => a.esAdmin || a.esSuperadmin;
+
+  List<Tab> _buildTabs(bool esCaj, AuthProvider auth) {
     const dashboard = Tab(text: 'Dashboard');
     const ventas    = Tab(text: 'Ventas');
     const finanzas  = Tab(text: 'Finanzas');
     const clientes  = Tab(text: 'Clientes');
     const productos = Tab(text: 'Productos');
     const tiendas   = Tab(text: 'Tiendas');
+    const cuentas   = Tab(text: 'Cuentas');
     return esCaj
         ? [dashboard, ventas, productos]
-        : [dashboard, ventas, finanzas, clientes, productos, tiendas];
+        : [dashboard, ventas, finanzas, if (_veCuentas(auth)) cuentas, clientes, productos, tiendas];
   }
 
   // ── TABS — contenido ───────────────────────────────
@@ -402,11 +409,17 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
 
     if (esCaj) return [tabDashboard, tabVentas, tabProductos];
 
+    final tabCuentas = TabCuentas(
+      tiendaId: _tiendaId,
+      empresaId: auth.esSuperadmin && auth.empresaId.isNotEmpty ? auth.empresaId : null,
+    );
+
     if (movil) {
       return [
         tabDashboard,
         tabVentas,
-        FinanzasMovil(tiendaId: _tiendaId, tiendas: _tiendas),
+        FinanzasMovil(tiendaId: _tiendaId),
+        if (_veCuentas(auth)) tabCuentas,
         ClientesContaMovil(tiendaId: _tiendaId, tiendaNombre: _labelTienda(auth)),
         ProductosContaMovil(tiendaId: _tiendaId),
         const TiendasMovil(),
@@ -417,6 +430,7 @@ class _ContabilidadScreenState extends State<ContabilidadScreen>
       tabDashboard,
       tabVentas,
       TabFinanzas(cont: cont, fmt: _fmt, tiendaId: _tiendaId),
+      if (_veCuentas(auth)) tabCuentas,
       TabClientesYCartera(fmt: _fmt, tiendaId: _tiendaId),
       tabProductos,
       TabComparativo(fmt: _fmt),

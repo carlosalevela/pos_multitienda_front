@@ -490,6 +490,61 @@ class InventarioService {
     }
   }
 
+  // ── Cuadre de inventario contra ventas ─────────────────
+
+  /// Cuadre de una tienda desde [desde] (AAAA-MM-DD; null = esta semana).
+  /// Solo admin y superadmin.
+  Future<Map<String, dynamic>> getCuadre({
+    required int tiendaId,
+    String? desde,
+  }) async {
+    try {
+      final r = await ApiClient.instance.get(
+        '/productos/inventario/cuadre/',
+        queryParameters: {
+          'tienda_id': tiendaId.toString(),
+          if (desde != null) 'desde': desde,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 60)),
+      );
+      return {'success': true, 'data': Map<String, dynamic>.from(r.data as Map)};
+    } on DioException catch (e) {
+      return {'success': false, 'error': _extractError(e, 'No se pudo hacer el cuadre')};
+    } catch (e) {
+      return {'success': false, 'error': 'No se pudo hacer el cuadre'};
+    }
+  }
+
+  /// Excel del cuadre. [hojas]: 'stock', 'ventas', 'revisar' (el resumen
+  /// va siempre).
+  Future<Map<String, dynamic>> exportarCuadre({
+    required int tiendaId,
+    String? desde,
+    Set<String>? hojas,
+    bool soloDiferencias = false,
+  }) async {
+    try {
+      final r = await ApiClient.instance.get(
+        '/productos/inventario/cuadre/exportar/',
+        queryParameters: {
+          'tienda_id': tiendaId.toString(),
+          if (desde != null) 'desde': desde,
+          if (hojas != null) 'hojas': hojas.join(','),
+          if (soloDiferencias) 'solo_diferencias': '1',
+        },
+        options: Options(
+          responseType: ResponseType.bytes,
+          receiveTimeout: const Duration(seconds: 60),
+        ),
+      );
+      return {'success': true, 'bytes': r.data as List<int>};
+    } on DioException catch (e) {
+      return {'success': false, 'error': _extractError(e, 'No se pudo exportar el cuadre')};
+    } catch (e) {
+      return {'success': false, 'error': 'No se pudo exportar el cuadre'};
+    }
+  }
+
   // ── Averías ────────────────────────────────────────────
 
   Future<Map<String, dynamic>> getAverias({int? tiendaId}) async {

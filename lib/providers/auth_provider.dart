@@ -117,6 +117,17 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Solo para pruebas: entrar con un rol sin servidor.
+  @visibleForTesting
+  void entrarDePrueba({required String rol, int tiendaId = 0, String tiendaNombre = '', String empresaId = ''}) {
+    _rol = rol;
+    _tiendaId = tiendaId;
+    _tiendaNombre = tiendaNombre;
+    _empresaId = empresaId;
+    _isLoggedIn = true;
+    notifyListeners();
+  }
+
   // ── Actualiza la tienda activa desde cualquier pantalla ─────────────────
   /// Llamar cuando el usuario (admin/supervisor) cambia de tienda activa,
   /// por ejemplo al abrir el POS en una tienda específica.

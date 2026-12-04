@@ -1,5 +1,87 @@
 # Cambios
 
+## 1.6.4
+
+### Aviso de versión nueva
+- **Revisa cada minuto** si hay versión nueva, y también al volver a la app. Antes se veía solo al abrirla.
+- **El mensaje sale solo** cuando llega una versión, con el logo de SIS POS y la lista de lo que trae. Sale una vez por versión; si llega una más nueva, vuelve a salir.
+- **No interrumpe:** si hay una venta o un cierre de caja en curso, el mensaje espera a que termine y no deja instalar mientras tanto.
+- **«Más tarde»** deja un aviso arriba con el logo, lo nuevo en una línea y el botón Actualizar.
+- **El aviso se puede contraer:** en el computador queda un botoncito abajo a la derecha («Versión X · Actualizar»); en el celular, un chip con el logo en la barra de arriba. Tocarlo abre el mensaje.
+- **Al descargar** se ve cuántos MB van y una barra de progreso.
+- **Tocar la versión busca de una vez** (en el inicio de sesión, el perfil y el botón de la barra): sale «Buscando actualizaciones…» y luego «Ya tienes la última versión», el mensaje de la nueva o «No se pudo revisar» con Reintentar.
+- Solo cambia la app; el servidor queda igual.
+
+### Bonos para el admin y el superadmin (celular)
+- **Pantalla nueva para revisar los bonos** (el cajero sigue igual, con Vender y Validar):
+  - **Saldo por usar:** lo que los clientes aún pueden gastar; es plata que ya entró y se debe en mercancía.
+  - Vendidos y usados en el período, los que vencen en 30 días y el saldo a favor de separados cancelados.
+  - Cómo pagaron los bonos.
+  - Lista con buscador (código, cliente o factura) y estados: con saldo, por vencer, usados, vencidos y cancelados.
+- **Detalle de cada bono:** dónde y cuándo se vendió, con qué se pagó y su factura, el cliente y cada compra en que se usó con el saldo que quedó.
+- **El superadmin ve todas las empresas** y elige empresa o tienda, cada una con su saldo. Antes le salía la lista vacía. El admin ve toda su empresa (antes solo su tienda).
+- **Cancelar un bono pide el motivo** y guarda quién y cuándo, también en el computador.
+
+### Bonos: errores corregidos
+- **Se podía vender un bono recibiendo menos plata en efectivo** (un bono de $50.000 recibiendo $20.000). Ahora no deja.
+- **Se podía gastar un bono con una venta de otra empresa** desde el servicio de redimir. Ahora la venta tiene que ser de la misma empresa y tienda, y no estar anulada.
+- **Un bono vencido seguía diciendo "activo"** y se sumaba a lo que hay por usar. Ahora sale como vencido.
+- Si falla la conexión, la lista de bonos lo dice (antes salía vacía, como si no hubiera bonos).
+
+### Devoluciones: cada tienda pone sus reglas
+- **Pestaña nueva "Devoluciones" en Configuración** (solo el admin la cambia):
+  - **¿Se le puede devolver la plata al cliente?** Sí / Solo con autorización / No. Las tiendas que ya existen quedan en "Sí", como antes.
+  - **Saldo a favor (bono):** en vez de plata, queda un bono a nombre del cliente que vence en los días que se pongan (365 por defecto). No sale plata de la caja.
+  - **Cuando el cambio vale menos:** la diferencia puede quedar como saldo a favor y/o devolverse en plata. Si no se marca ninguna, el cliente tiene que llevarse algo que valga lo mismo o más.
+- **Con autorización:** al devolver plata se escribe el motivo (hay motivos rápidos) y, si quien la hace no es supervisor ni admin, se elige quién autoriza y se pone su contraseña. Después de 5 contraseñas malas se bloquea 10 minutos.
+- **En el celular y en el computador** el flujo muestra solo lo que la tienda permite: "Devolver la plata", "Dejarlo como saldo a favor" o "Llevarse otro producto", y en un cambio más barato pregunta qué hacer con lo que sobra.
+- **El comprobante, el detalle y el cierre de caja** muestran el código del bono, hasta cuándo vale, quién autorizó y por qué.
+- **En Bonos** el saldo a favor de una devolución sale como saldo a favor (no como bono vendido).
+- **Cancelar una devolución o un cambio** cancela también el bono de saldo a favor que creó. Si el cliente ya usó ese bono, no deja cancelar.
+- Si la tienda pide autorización y alguien usa una versión vieja de la app, le sale "Actualiza la app".
+
+### Devoluciones: errores corregidos
+- **El precio que se devolvía lo mandaba la app.** Ahora lo calcula el servidor con lo que de verdad se pagó, repartiendo el descuento y el impuesto de la factura (antes se podía devolver más de lo pagado).
+- **En una venta a crédito, el cambio por algo más barato devolvía plata** aunque el cliente debía. Ahora primero abona a la deuda, igual que la devolución.
+- **Lo que se pagó con un bono se podía devolver en efectivo.** Ahora siempre vuelve como saldo a favor.
+- **El cambio desde el POS** (el viejo) saltaba estas reglas; ahora dice que los cambios se hacen en Devoluciones.
+- Al guardar en Configuración, la app no volvía a leer lo guardado (seguía mostrando lo de antes hasta reabrir).
+
+### Inventario: entradas que no quedaban registradas
+- **Al crear un producto con stock, ese stock no salía como entrada** ni en el kardex: subía el número pero no había registro. Ahora queda como "Stock inicial · producto nuevo".
+- Lo mismo al **importar productos desde Excel** ("Stock inicial · importado de Excel").
+- **Cambiar el stock desde Editar producto** tampoco dejaba rastro. Ahora queda como ajuste, con lo que había antes.
+- Los productos creados antes de este arreglo siguen sin esa entrada (no se corrige lo viejo).
+- **Nuevo orden "Más recientes"** en Inventario (en el computador, botón "Orden" junto a Filtros; en el celular, en Filtros → Ordenar): arriba sale lo último que se creó o importó.
+
+### Inventario: cuadre contra ventas (nuevo, admin y superadmin)
+- **Botón "Cuadre" en Inventario** (en el celular, "Cuadre contra ventas" en el menú). Se elige la tienda y el período: hoy, esta semana, este mes o desde una fecha.
+- **Stock que debería haber:** por cada producto, lo que había al empezar + lo que entró − lo vendido − otras salidas ± averías y ajustes, contra lo que dice el sistema. Si no coincide, algo cambió el stock sin dejar movimiento. Primero salen los que faltan, con la diferencia a precio de costo.
+- **Ventas contra salidas:** las facturas en que lo facturado no coincide con lo que salió del inventario (una venta que no descontó o una anulación que no devolvió).
+- **Movimientos para revisar:** salidas manuales sin motivo, averías sin motivo, ajustes a mano, cambios de stock al editar y averías repetidas, con quién y cuándo.
+- **Detalle de cada producto:** la cuenta paso a paso, por qué no cuadra y sus movimientos del período, con "Contar y ajustar" y el kardex completo.
+- **Exportar:** Excel con las hojas que se elijan (y si se quiere, solo los productos que no cuadran) o un PDF de una hoja para enviar.
+- Los productos sin un stock inicial registrado (los creados antes del arreglo de entradas) no se cuentan como faltante: salen aparte, para contarlos y ajustarlos una vez.
+
+### Contabilidad: pestaña Cuentas (nueva, admin y superadmin)
+- **Lo que entró y salió de cada cuenta** (Nequi, DaviPlata, datáfono, banco) en el período: hoy, esta semana, este mes o las fechas que se elijan. Reemplaza a Finanzas › Cuentas (y a la sección Cuentas de Finanzas en el celular), que solo mostraba lo que entraba.
+- **Entra:** la parte por transferencia o tarjeta de las ventas (en una venta mixta, solo esa parte), abonos de separado, abonos a crédito y lo que se cobró en un cambio. **Sale:** gastos pagados desde la cuenta, pagos a proveedores, nómina, lo que se devolvió en un cambio y lo que se devolvió en una devolución.
+- **Saldo inicial y "debería haber":** se pone lo que tenía la cuenta un día (según el banco) y desde ahí se suma y se resta. El extracto lleva el saldo después de cada movimiento. Se puede cambiar después; queda quién lo puso y el anterior no se borra.
+- **¿Cuánto dice la app del banco?** Se escribe y dice "Cuadra" o "Faltan / Sobran $X".
+- **Exportar** a Excel: una hoja de resumen y una por cuenta.
+- **Compras › Marcar pagada (computador)** ahora pregunta cómo se pagó (efectivo o transferencia), de qué cuenta y qué día, como en el celular. Antes se marcaba sin preguntar y el pago no quedaba en ninguna cuenta.
+- **Abonos a crédito** por transferencia o tarjeta (ficha del cliente y Contabilidad › Cartera) preguntan a qué cuenta entraron.
+- El supervisor no ve la pestaña Cuentas.
+
+### Para actualizar el servidor
+Archivos: `bonos/models.py`, `bonos/migrations/0003_bono_cancelacion.py` (nueva), `bonos/serializers.py`, `bonos/views.py`, `bonos/urls.py`. **Lleva una migración:** tres campos nuevos y vacíos en los bonos (quién canceló, cuándo y por qué). Railway la aplica solo al desplegar (`migrate` en el Procfile).
+
+Devoluciones: `configuracion/models.py`, `configuracion/serializers.py`, `configuracion/views.py`, `configuracion/migrations/0005_reglas_devoluciones.py` (nueva), `devoluciones/models.py`, `devoluciones/reglas.py` (nuevo), `devoluciones/views.py`, `devoluciones/serializers.py`, `devoluciones/urls.py`, `devoluciones/migrations/0011_saldo_favor_y_autorizacion.py` (nueva), `ventas/views.py`, `caja/serializers.py`, `caja/views.py`, `productos/views.py` (y los de bonos de arriba). **Lleva dos migraciones:** las reglas de cada tienda (quedan en "todo permitido") y en las devoluciones lo que fue a bono, el bono creado, quién autorizó y el motivo. **Subir el servidor antes que la app:** la app nueva pide `/devoluciones/autorizadores/`; con el servidor viejo asume todo permitido.
+
+Cuadre de inventario: `productos/cuadre.py` (nuevo), `productos/cuadre_views.py` (nuevo), `productos/urls.py`. Sin migración. Con el servidor viejo, la pantalla del cuadre dice que no se pudo hacer.
+
+Cuentas: `configuracion/models.py`, `configuracion/migrations/0006_saldo_cuenta.py` (nueva), `configuracion/cuentas_extracto.py` (nuevo), `configuracion/cuentas_views.py` (nuevo), `configuracion/urls.py`, `ventas/models.py`, `ventas/migrations/0012_abono_credito_cuenta.py` (nueva), `ventas/views.py`, `clientes/views.py`. **Lleva dos migraciones:** la tabla de saldos iniciales y, en los pagos de las ventas, la cuenta, quién y cuándo (vacíos en los pagos viejos). Los abonos a crédito anteriores no tienen cuenta, así que no salen en ningún extracto. **Subir el servidor antes que la app:** con el servidor viejo la pestaña Cuentas dice que no pudo cargar.
+
 ## 1.6.3
 
 ### Lector de código de barras

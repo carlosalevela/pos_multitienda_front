@@ -5,7 +5,6 @@ import '../../../theme/app_colors.dart';
 import '../../../providers/contabilidad_provider.dart';
 import 'tab_pl.dart';
 import 'tab_rentabilidad.dart';
-import 'tab_cuentas_bancarias.dart';
 
 class TabFinanzas extends StatefulWidget {
   final ContabilidadProvider cont;
@@ -40,7 +39,7 @@ class _TabFinanzasState extends State<TabFinanzas> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _SubSelector(
-          labels: const ['P&L', 'Rentabilidad', 'Cuentas'],
+          labels: const ['P&L', 'Rentabilidad'],
           selected: _sel,
           onChanged: (i) => setState(() => _sel = i),
         ),
@@ -56,10 +55,6 @@ class _TabFinanzasState extends State<TabFinanzas> {
                 tiendaId: widget.tiendaId,
               ),
               TabRentabilidad(tiendaId: widget.tiendaId),
-              TabCuentasBancarias(
-                key: ValueKey('cuentas_${widget.tiendaId}'),
-                tiendaId: widget.tiendaId,
-              ),
             ],
           ),
         ),

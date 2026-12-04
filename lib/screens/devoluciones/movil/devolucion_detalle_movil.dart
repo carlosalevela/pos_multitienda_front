@@ -27,11 +27,14 @@ Widget filaKV(String k, String v, {Color? color, bool fuerte = false, bool raya 
           ? const BoxDecoration(border: Border(top: BorderSide(color: CM.borde)))
           : null,
       child: Row(children: [
-        Expanded(child: Text(k, style: cf(size: 13, w: fuerte ? FontWeight.w700 : FontWeight.w500,
-            color: fuerte ? CM.tinta : CM.gris))),
+        Text(k, style: cf(size: 13, w: fuerte ? FontWeight.w700 : FontWeight.w500,
+            color: fuerte ? CM.tinta : CM.gris)),
         const SizedBox(width: 10),
-        Text(v, textAlign: TextAlign.right,
-            style: cf(size: fuerte ? 15 : 13, w: FontWeight.w800, color: color ?? CM.tinta)),
+        // El valor ocupa el resto y se parte en líneas si es largo (motivo).
+        Expanded(
+          child: Text(v, textAlign: TextAlign.right,
+              style: cf(size: fuerte ? 15 : 13, w: FontWeight.w800, color: color ?? CM.tinta)),
+        ),
       ]),
     );
 
@@ -188,30 +191,39 @@ class DevolucionDetalleMovil extends StatelessWidget {
       );
 
   List<Widget> _plataDevolucion(DevolucionModel d) => [
-        if (d.abonadoCredito > 0) ...[
+        if (d.abonadoCredito > 0 || d.aBono > 0) ...[
           filaKV('Devolvió', pesosCO(d.totalDevuelto)),
-          filaKV('Abonó a su deuda', '− ${pesosCO(d.abonadoCredito)}', color: CM.morado),
-          filaKV('Le devolviste', pesosCO(d.reembolsado), color: CM.rojo, fuerte: true, raya: true),
+          if (d.abonadoCredito > 0) filaKV('Abonó a su deuda', '− ${pesosCO(d.abonadoCredito)}', color: CM.morado),
+          if (d.aBono > 0) filaKV('Saldo a favor (bono)', '− ${pesosCO(d.aBono)}', color: CM.verdeOs),
+          filaKV('Le devolviste', pesosCO(d.reembolsado), color: d.reembolsado > 0 ? CM.rojo : null,
+              fuerte: true, raya: true),
         ] else
           filaKV('Le devolviste', pesosCO(d.totalDevuelto), color: CM.rojo, fuerte: true),
-        if (d.reembolsado > 0 || d.abonadoCredito <= 0)
+        if (d.reembolsado > 0)
           filaKV('Cómo', d.metodoDevolucion == 'efectivo'
               ? 'Efectivo · caja'
               : nombreMetodo(d.metodoDevolucion)),
+        ..._bonoYAutorizacion(d),
       ];
 
   List<Widget> _plataCambio(DevolucionModel d) {
     final trae = d.totalDevuelto;
     final lleva = d.totalReemplazo ?? (trae + (d.diferencia ?? 0));
     final t = (d.tipoDiferencia ?? '').toLowerCase();
+    final aBono = d.aBono > 0 ? d.aBono : (t == 'saldo_favor' ? (d.diferencia ?? 0) : 0.0);
+    final aFavor = t == 'devolver' || t == 'saldo_favor' || d.abonadoCredito > 0 || aBono > 0;
     return [
       filaKV('Trajo', pesosCO(trae)),
       filaKV('Se llevó', pesosCO(lleva)),
       if (t == 'cobrar')
         filaKV('Te pagó la diferencia', pesosCO(d.diferencia ?? 0), color: CM.verdeOs, fuerte: true, raya: true)
-      else if (t == 'devolver')
-        filaKV('Le devolviste', pesosCO(d.diferencia ?? 0), color: CM.rojo, fuerte: true, raya: true)
-      else
+      else if (aFavor) ...[
+        filaKV('A su favor', pesosCO(trae - lleva), raya: true),
+        if (d.abonadoCredito > 0) filaKV('Abonó a su deuda', pesosCO(d.abonadoCredito), color: CM.morado),
+        if (aBono > 0) filaKV('Saldo a favor (bono)', pesosCO(aBono), color: CM.verdeOs),
+        if (t == 'devolver')
+          filaKV('Le devolviste', pesosCO(d.diferencia ?? 0), color: CM.rojo, fuerte: true),
+      ] else
         filaKV('Diferencia', 'Sin diferencia', fuerte: true, raya: true),
       if (t == 'cobrar' || t == 'devolver')
         filaKV('Cómo', nombreMetodo(d.metodoPagoDiferencia ?? '')),
@@ -219,6 +231,20 @@ class DevolucionDetalleMovil extends StatelessWidget {
         filaKV('Recibido', pesosCO(d.montoRecibido!)),
         filaKV('Vueltas', pesosCO(d.cambioEntregado ?? 0)),
       ],
+      ..._bonoYAutorizacion(d),
+    ];
+  }
+
+  /// Bono de saldo a favor que se creó y quién autorizó que saliera plata.
+  List<Widget> _bonoYAutorizacion(DevolucionModel d) {
+    final v = d.bonoVence;
+    return [
+      if (d.bonoCodigo != null)
+        filaKV('Bono', [d.bonoCodigo!, if (v != null) 'vence ${v.day}/${v.month}/${v.year}'].join(' · '),
+            color: CM.verdeOs, raya: true),
+      if (d.autorizadoPorNombre != null)
+        filaKV('Autorizó', d.autorizadoPorNombre!, raya: d.bonoCodigo == null),
+      if (d.motivoPlata.trim().isNotEmpty) filaKV('Motivo', d.motivoPlata.trim()),
     ];
   }
 }

@@ -56,6 +56,12 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen>
   // ── Umbral propio de esta tienda ──────────────────────────
   final _umbralTiendaCtrl = TextEditingController();
 
+  // ── Devoluciones ──────────────────────────────────────────
+  String _politicaPlata      = 'si';
+  bool   _favorEnBono        = true;
+  bool   _favorEnPlata       = true;
+  final  _diasSaldoFavorCtrl = TextEditingController();
+
   bool   _guardando           = false;
   bool   _inicializado        = false;
 
@@ -70,7 +76,7 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 5, vsync: this);
+    _tabs = TabController(length: 6, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _cargar());
   }
 
@@ -88,6 +94,7 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen>
     _dispositivoCtrl.dispose();
     _cantidadMayoreoCtrl.dispose();
     _umbralTiendaCtrl.dispose();
+    _diasSaldoFavorCtrl.dispose();
     super.dispose();
   }
 
@@ -134,6 +141,7 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen>
     _dispositivoCtrl.text   = cfg.nombreDispositivo;
     _cantidadMayoreoCtrl.text = cfg.cantidadMayoreo.toString();
     _umbralTiendaCtrl.text    = cfg.umbralMayoreoTienda?.toString() ?? '';
+    _diasSaldoFavorCtrl.text  = cfg.diasSaldoFavor.toString();
     setState(() {
       _empresaManejaM     = cfg.empresaManejaM;
       _mayoreoHabilitado  = cfg.habilitaMayoreo;
@@ -143,6 +151,9 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen>
       _mostrarLogo        = cfg.mostrarLogo;
       _mostrarNit         = cfg.mostrarNit;
       _metodosPago        = List<String>.from(cfg.metodosPago);
+      _politicaPlata      = cfg.politicaPlata;
+      _favorEnBono        = cfg.favorEnBono;
+      _favorEnPlata       = cfg.favorEnPlata;
       _inicializado       = true;
     });
   }
@@ -203,6 +214,25 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen>
     if (!mounted) return;
     setState(() => _guardando = false);
     _showSnack(ok ? 'Configuración separados guardada' : config.errorMsg, ok);
+  }
+
+  Future<void> _guardarDevoluciones() async {
+    final dias = int.tryParse(_diasSaldoFavorCtrl.text.trim());
+    if (_favorEnBono && (dias == null || dias < 1 || dias > 3650)) {
+      _showSnack('Los días del saldo a favor van de 1 a 3650.', false);
+      return;
+    }
+    final config = context.read<ConfigProvider>();
+    setState(() => _guardando = true);
+    final ok = await config.guardarConfigTienda(_tiendaId, {
+      'politica_plata':   _politicaPlata,
+      'favor_en_bono':    _favorEnBono,
+      'favor_en_plata':   _favorEnPlata,
+      if (dias != null) 'dias_saldo_favor': dias,
+    });
+    if (!mounted) return;
+    setState(() => _guardando = false);
+    _showSnack(ok ? 'Reglas de devoluciones guardadas' : config.errorMsg, ok);
   }
 
   Future<void> _guardarImpresion() async {
@@ -340,6 +370,18 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen>
                             onGuardar:     _guardarImpresion,
                           ),
                           _TabFidelizacion(puedeEditar: puedeEditarEmpresa), // solo admin
+                          _TabDevoluciones(
+                            politicaPlata: _politicaPlata,
+                            favorEnBono:   _favorEnBono,
+                            favorEnPlata:  _favorEnPlata,
+                            diasSaldoFavor: _diasSaldoFavorCtrl,
+                            onPolitica:    (v) => setState(() => _politicaPlata = v),
+                            onFavorBono:   (v) => setState(() => _favorEnBono = v),
+                            onFavorPlata:  (v) => setState(() => _favorEnPlata = v),
+                            puedeEditar:   esAdmin,   // solo admin: es plata de la tienda
+                            guardando:     _guardando,
+                            onGuardar:     _guardarDevoluciones,
+                          ),
                         ],
                       ),
           ),
@@ -488,6 +530,7 @@ class _TabBar extends StatelessWidget {
           Tab(icon: Icon(Icons.bookmark_border_rounded, size: 18), text: 'Separados'),
           Tab(icon: Icon(Icons.print_outlined,          size: 18), text: 'Impresión'),
           Tab(icon: Icon(Icons.star_outline_rounded,    size: 18), text: 'Fidelización'),
+          Tab(icon: Icon(Icons.assignment_return_outlined, size: 18), text: 'Devoluciones'),
         ],
       ),
     );
@@ -1040,6 +1083,145 @@ class _TabSeparados extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               activeColor: const Color(0xFF006C49),
             )),
+          ],
+        )),
+        if (puedeEditar)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _guardarBtn(onTap: onGuardar, guardando: guardando),
+          ),
+      ],
+    );
+  }
+}
+
+// ── Tab Devoluciones ──────────────────────────────────────────
+
+class _TabDevoluciones extends StatelessWidget {
+  final String politicaPlata;
+  final bool favorEnBono, favorEnPlata;
+  final TextEditingController diasSaldoFavor;
+  final ValueChanged<String> onPolitica;
+  final ValueChanged<bool> onFavorBono, onFavorPlata;
+  final bool puedeEditar, guardando;
+  final VoidCallback onGuardar;
+
+  const _TabDevoluciones({
+    required this.politicaPlata,
+    required this.favorEnBono,
+    required this.favorEnPlata,
+    required this.diasSaldoFavor,
+    required this.onPolitica,
+    required this.onFavorBono,
+    required this.onFavorPlata,
+    required this.puedeEditar,
+    required this.guardando,
+    required this.onGuardar,
+  });
+
+  static const _sub = TextStyle(fontSize: 12, color: Color(0xFF6B7280));
+  static const _tit = TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF374151));
+
+  @override
+  Widget build(BuildContext context) {
+    final sinPlata = politicaPlata == 'no';
+    final exigeIgualOMas = !favorEnBono && (sinPlata || !favorEnPlata);
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        if (!puedeEditar)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Text('Solo el admin puede cambiar las reglas de devoluciones.', style: _sub),
+          ),
+        _card(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _sectionTitle('Devolver plata'),
+            _label('¿Se le puede devolver la plata al cliente?'),
+            const SizedBox(height: 4),
+            RadioGroup<String>(
+              groupValue: politicaPlata,
+              onChanged: (v) {
+                if (puedeEditar && v != null) onPolitica(v);
+              },
+              child: Column(children: [
+                for (final e in const [
+                  ('si', 'Sí', 'Cualquier empleado puede devolver la plata.'),
+                  ('autorizacion', 'Solo con autorización',
+                      'Hay que escribir el motivo y la contraseña de un supervisor o admin. '
+                      'Si quien la hace es supervisor o admin, solo escribe el motivo.'),
+                  ('no', 'No', 'Solo cambios o saldo a favor.'),
+                ])
+                  RadioListTile<String>(
+                    value: e.$1,
+                    enabled: puedeEditar,
+                    title: Text(e.$2, style: _tit),
+                    subtitle: Text(e.$3, style: _sub),
+                    contentPadding: EdgeInsets.zero,
+                    activeColor: const Color(0xFF006C49),
+                  ),
+              ]),
+            ),
+          ],
+        )),
+        _card(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _sectionTitle('Saldo a favor'),
+            CheckboxListTile(
+              value: favorEnBono,
+              onChanged: puedeEditar ? (v) => onFavorBono(v ?? false) : null,
+              title: const Text('Dejarlo como saldo a favor (bono)', style: _tit),
+              subtitle: const Text(
+                  'En devoluciones y cuando el cambio vale menos. Se crea un bono a nombre '
+                  'del cliente y no sale plata de la caja.', style: _sub),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              activeColor: const Color(0xFF006C49),
+            ),
+            const SizedBox(height: 8),
+            _label('Días para usar el saldo a favor'),
+            SizedBox(
+              width: 160,
+              child: _field(diasSaldoFavor, hint: '365', keyboardType: TextInputType.number,
+                  enabled: puedeEditar && favorEnBono),
+            ),
+          ],
+        )),
+        _card(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _sectionTitle('Cuando el cambio vale menos'),
+            CheckboxListTile(
+              value: favorEnPlata && !sinPlata,
+              onChanged: puedeEditar && !sinPlata ? (v) => onFavorPlata(v ?? false) : null,
+              title: const Text('Devolver la diferencia en plata', style: _tit),
+              subtitle: Text(sinPlata
+                  ? 'No disponible: esta tienda no devuelve plata.'
+                  : politicaPlata == 'autorizacion'
+                      ? 'Con la misma autorización de arriba.'
+                      : 'Sale de la caja o de una cuenta.', style: _sub),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              activeColor: const Color(0xFF006C49),
+            ),
+            if (exigeIgualOMas) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                child: const Text(
+                    'Sin saldo a favor ni plata: el cliente tiene que llevarse algo que valga '
+                    'lo mismo o más.',
+                    style: TextStyle(fontSize: 12.5, color: Color(0xFF92400E))),
+              ),
+            ],
           ],
         )),
         if (puedeEditar)

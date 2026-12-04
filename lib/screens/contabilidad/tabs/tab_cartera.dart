@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../../../services/venta_service.dart';
 import '../../../theme/app_colors.dart';
+import '../../../widgets/selector_cuenta_abono.dart';
 
 class TabCartera extends StatefulWidget {
   final int? tiendaId;
@@ -61,9 +62,11 @@ class _TabCarteraState extends State<TabCartera>
     }
   }
 
-  Future<void> _abonar(int ventaId, double saldoMax, String numero) async {
+  Future<void> _abonar(int ventaId, double saldoMax, String numero, int? tiendaId) async {
     final ctrl = TextEditingController();
     String metodo = 'efectivo';
+    int?   cuenta;
+    bool   hayCuentas = false;
 
     final monto = await showDialog<double>(
       context: context,
@@ -142,6 +145,17 @@ class _TabCarteraState extends State<TabCartera>
                     ),
                   ),
               ]),
+              if (metodo != 'efectivo') ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: 320,
+                  child: SelectorCuentaAbono(
+                    tiendaId: tiendaId,
+                    onCambio: (c) => setS(() => cuenta = c),
+                    onHayCuentas: (h) => setS(() => hayCuentas = h),
+                  ),
+                ),
+              ],
             ],
           ),
           actions: [
@@ -155,7 +169,7 @@ class _TabCarteraState extends State<TabCartera>
                 backgroundColor: AppColors.secondary,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
-              onPressed: () {
+              onPressed: metodo != 'efectivo' && hayCuentas && cuenta == null ? null : () {
                 final v = double.tryParse(ctrl.text.replaceAll(',', '.'));
                 if (v == null || v <= 0) return;
                 if (v > saldoMax) return;
@@ -172,7 +186,8 @@ class _TabCarteraState extends State<TabCartera>
     if (monto == null || !mounted) return;
 
     setState(() => _procesandoAbono = true);
-    final res = await _svc.abonarCredito(ventaId: ventaId, monto: monto, metodo: metodo);
+    final res = await _svc.abonarCredito(ventaId: ventaId, monto: monto, metodo: metodo,
+        cuentaDestino: metodo == 'efectivo' ? null : cuenta);
     if (!mounted) return;
     setState(() => _procesandoAbono = false);
 
@@ -504,7 +519,7 @@ class _TabCarteraState extends State<TabCartera>
                                               color: AppColors.secondary),
                                         )
                                       : GestureDetector(
-                                          onTap: () => _abonar(vId, saldo, numero),
+                                          onTap: () => _abonar(vId, saldo, numero, (vMap['tienda_id'] as num?)?.toInt()),
                                           child: Container(
                                             padding: const EdgeInsets.symmetric(
                                                 horizontal: 10, vertical: 6),

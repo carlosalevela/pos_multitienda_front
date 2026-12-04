@@ -72,25 +72,31 @@ class _BonosScreenState extends State<BonosScreen>
     super.dispose();
   }
 
-  Future<void> _cargar() async {
+  /// El admin y el superadmin ven los bonos de todas sus tiendas; el cajero,
+  /// los de la suya.
+  int? get _tiendaFiltro {
     final auth = context.read<AuthProvider>();
+    return (auth.esAdmin || auth.esSuperadmin) ? null : auth.tiendaId;
+  }
+
+  Future<void> _cargar() async {
     setState(() => _cargando = true);
 
     final r = await _svc.listarBonos(
-      empresaId: int.tryParse(auth.empresaId) ?? 0,
-      tiendaId:  auth.tiendaId,
+      tiendaId:  _tiendaFiltro,
       estado:    _filtroEstado.isEmpty ? null : _filtroEstado,
     );
 
     final rActivos = _filtroEstado == 'activo'
         ? r
         : await _svc.listarBonos(
-            empresaId: int.tryParse(auth.empresaId) ?? 0,
-            tiendaId:  auth.tiendaId,
+            tiendaId:  _tiendaFiltro,
             estado:    'activo',
           );
 
     if (!mounted) return;
+    // Antes un error de conexión dejaba la lista vacía, como si no hubiera bonos.
+    if (r['success'] != true) _snack('${r['error'] ?? 'No se pudieron cargar los bonos'}', isError: true);
 
     final listaFiltrada = r['success'] == true
         ? (r['data'] as List<Bono>) : <Bono>[];
@@ -1638,24 +1644,35 @@ class _BonoDetalleDialogState extends State<_BonoDetalleDialog> {
   bool _cancelando = false;
 
   Future<void> _confirmarCancelar() async {
+    final motivoCtrl = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text('Cancelar bono',
             style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
-        content: Text(
-          '¿Seguro que deseas cancelar el bono ${widget.bono.codigo}?\n\n'
-          'Esta acción pondrá el saldo a \$0 y no podrá usarse más.',
-          style: GoogleFonts.inter(fontSize: 13),
-        ),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+            'El saldo de ${widget.bono.codigo} queda en \$0 y no se podrá usar más. '
+            'No devuelve plata.',
+            style: GoogleFonts.inter(fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: motivoCtrl,
+            maxLength: 200,
+            decoration: const InputDecoration(labelText: 'Por qué se cancela', border: OutlineInputBorder()),
+          ),
+        ]),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: Text('No', style: GoogleFonts.inter(color: _kMuted)),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () {
+              if (motivoCtrl.text.trim().length >= 3) Navigator.pop(context, true);
+            },
             style: ElevatedButton.styleFrom(
               backgroundColor: _kRed,
               foregroundColor: Colors.white,
@@ -1671,7 +1688,7 @@ class _BonoDetalleDialogState extends State<_BonoDetalleDialog> {
     if (ok != true || !mounted) return;
 
     setState(() => _cancelando = true);
-    final r = await BonoService().cancelarBono(widget.bono.codigo);
+    final r = await BonoService().cancelarBono(widget.bono.codigo, motivo: motivoCtrl.text.trim());
     if (!mounted) return;
     setState(() => _cancelando = false);
 

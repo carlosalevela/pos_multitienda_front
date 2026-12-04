@@ -98,6 +98,7 @@ String nombreMetodo(String m) => switch (m) {
       'transferencia' => 'Transferencia',
       'tarjeta'       => 'Tarjeta',
       'nota_credito'  => 'Nota crédito',
+      'saldo_favor'   => 'Saldo a favor',
       _               => m.isEmpty ? '—' : m,
     };
 
@@ -122,7 +123,7 @@ String? destinoDev(DevolucionModel d) {
   return 'Mixto';
 }
 
-enum Sentido { sale, entra, deuda, nada }
+enum Sentido { sale, entra, deuda, bono, nada }
 
 /// Monto que se muestra en la tarjeta, si salió o entró plata y el método.
 class MontoDev {
@@ -135,6 +136,7 @@ class MontoDev {
         Sentido.sale  => CM.rojo,
         Sentido.entra => CM.verdeOs,
         Sentido.deuda => CM.morado,
+        Sentido.bono  => CM.verdeOs,
         Sentido.nada  => CM.gris,
       };
 }
@@ -147,8 +149,14 @@ MontoDev montoDev(DevolucionModel d) {
     return switch ((d.tipoDiferencia ?? '').toLowerCase()) {
       'cobrar'   => MontoDev('+ ${pesosCO(dif)}', 'Te pagó · $met', Sentido.entra),
       'devolver' => MontoDev('− ${pesosCO(dif)}', 'Le devolviste · $met', Sentido.sale),
-      _          => const MontoDev('Sin diferencia', 'Cambio exacto', Sentido.nada),
+      'saldo_favor' => MontoDev(pesosCO(dif), 'Saldo a favor · ${d.bonoCodigo ?? 'bono'}', Sentido.bono),
+      _          => d.abonadoCredito > 0
+          ? MontoDev('${pesosCO(d.abonadoCredito)} a su deuda', 'Cambio · venta a crédito', Sentido.deuda)
+          : const MontoDev('Sin diferencia', 'Cambio exacto', Sentido.nada),
     };
+  }
+  if (d.aBono > 0 && d.reembolsado <= 0) {
+    return MontoDev(pesosCO(d.aBono), 'Saldo a favor · ${d.bonoCodigo ?? 'bono'}', Sentido.bono);
   }
   if (d.abonadoCredito > 0 && d.reembolsado <= 0) {
     return MontoDev('${pesosCO(d.abonadoCredito)} a su deuda', 'Venta a crédito', Sentido.deuda);
@@ -253,6 +261,57 @@ CuentasOp cuentasOp(TipoOp tipo, VentaDisponibleModel venta, List<LineaTrae> tra
 /// Plata que se mueve en el paso ④ (0 si no hay que pedir método).
 double plataQueSeMueve(TipoOp tipo, CuentasOp c) =>
     tipo == TipoOp.cambio ? c.diferencia.abs() : c.reembolso;
+
+/// Qué se hace con lo que se le debe al cliente.
+enum Destino { plata, bono }
+
+/// Cómo se reparte lo que se le debe al cliente (devolución, o cambio en el
+/// que lo nuevo vale menos). Mismo orden que el servidor:
+///   1) venta a crédito con saldo: abona a la deuda;
+///   2) lo que pagó con bono vuelve como saldo a favor (siempre);
+///   3) el resto: en plata o en el bono, según el destino.
+class Reparto {
+  final double aDeuda, aBono, plata;
+  /// Lo que queda para decidir (después de la deuda y del bono obligado).
+  final double libre;
+  /// Parte del bono que es obligada (se pagó con bono).
+  final double bonoObligado;
+  const Reparto({this.aDeuda = 0, this.aBono = 0, this.plata = 0, this.libre = 0, this.bonoObligado = 0});
+}
+
+Reparto repartir(TipoOp tipo, VentaDisponibleModel venta, CuentasOp c, Destino? destino) {
+  final debe = tipo == TipoOp.cambio ? math.max(0.0, -c.diferencia) : c.trae;
+  if (debe <= 0) return const Reparto();
+  final deuda = venta.aCredito ? math.min(debe, math.max(0.0, venta.saldoPendiente)) : 0.0;
+  final resto = debe - deuda;
+  final obligado = math.min(resto, math.max(0.0, venta.pagadoConBono));
+  final libre = resto - obligado;
+  return Reparto(
+    aDeuda: deuda,
+    aBono: obligado + (destino == Destino.bono ? libre : 0),
+    plata: destino == Destino.plata ? libre : 0,
+    libre: libre,
+    bonoObligado: obligado,
+  );
+}
+
+/// Lo que falta decidir según la regla de la tienda (null si está listo).
+String? problemaDestino(TipoOp tipo, Reparto r, Destino? destino,
+    {required bool plataPermitida, required bool bonoPermitido, required double trae}) {
+  if (r.libre <= 0) return null;
+  if (!plataPermitida && !bonoPermitido) {
+    return tipo == TipoOp.cambio
+        ? 'En esta tienda el cambio tiene que ser por ${pesosCO(trae)} o más: faltan ${pesosCO(r.libre)}.'
+        : 'En esta tienda no se devuelve plata. Haz un cambio.';
+  }
+  if (destino == null) return 'Elige qué hacer con los ${pesosCO(r.libre)}.';
+  if (destino == Destino.plata && !plataPermitida) return 'En esta tienda no se devuelve plata.';
+  if (destino == Destino.bono && !bonoPermitido) return 'En esta tienda no se deja saldo a favor.';
+  return null;
+}
+
+/// Motivos rápidos para devolver plata.
+const motivosPlata = ['No le sirvió nada', 'Producto defectuoso', 'Cobro por error', 'Cliente muy molesto'];
 
 /// Qué falta para pasar de cada paso (null si está listo).
 String? problemaPasoDev(int paso, {VentaDisponibleModel? venta, List<LineaTrae> trae = const [],

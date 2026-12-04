@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import '../../../models/cuenta_bancaria.dart';
 import '../../../models/producto.dart';
 import '../../../models/venta_model.dart';
+import '../../../services/devoluciones_service.dart' show Autorizacion, ReglasDevolucion;
 import '../../clientes/widgets/cliente_contacto.dart' show pesosCO;
 import '../../clientes/widgets/clientes_movil.dart' show CM, cf;
 import '../../compras/movil/orden_movil.dart' show botonVerde;
@@ -34,6 +35,10 @@ class PedidoDev {
   final String motivoCambio;
   final String observaciones;
   final bool imprimir;
+  /// Cambio en el que lo nuevo vale menos: 'bono' o 'plata'.
+  final String? destinoDiferencia;
+  /// Motivo y quién autoriza (tiendas que piden autorización para devolver plata).
+  final Autorizacion? autorizacion;
 
   const PedidoDev({
     required this.tipo,
@@ -46,6 +51,8 @@ class PedidoDev {
     this.motivoCambio = 'gusto',
     this.observaciones = '',
     this.imprimir = true,
+    this.destinoDiferencia,
+    this.autorizacion,
   });
 }
 
@@ -80,6 +87,8 @@ class NuevaDevolucionMovil extends StatefulWidget {
   /// Número de factura leído antes de abrir (lector de barras).
   final String? facturaInicial;
   final DateTime? hoy;
+  /// Lo que permite la tienda (devolver plata, saldo a favor, autorización).
+  final ReglasDevolucion reglas;
 
   const NuevaDevolucionMovil({
     super.key,
@@ -88,6 +97,7 @@ class NuevaDevolucionMovil extends StatefulWidget {
     this.cajaAbierta,
     this.facturaInicial,
     this.hoy,
+    this.reglas = const ReglasDevolucion(),
   });
 
   @override
@@ -112,7 +122,14 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
 
   // ③ tipo
   TipoOp? _tipo;
+  /// Qué se hace con lo que se le debe al cliente (plata o bono).
+  Destino? _destino;
   final List<LineaLleva> _lleva = [];
+
+  // Autorización para devolver plata
+  final _motivo = TextEditingController();
+  final _clave = TextEditingController();
+  int? _autorizaId;
 
   // ④ plata
   late String _metodo = widget.cajaAbierta == false ? 'transferencia' : 'efectivo';
@@ -139,6 +156,8 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
     _buscaVenta.dispose();
     _recibido.dispose();
     _obs.dispose();
+    _motivo.dispose();
+    _clave.dispose();
     for (final c in _notas.values) {
       c.dispose();
     }
@@ -212,6 +231,7 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
         ..addAll(disp.productos.map((p) => LineaTrae(p,
             cantidad: disp.productos.length == 1 && p.disponible <= 1 ? p.disponible : 0)));
       _tipo = null;
+      _destino = null;
       _lleva.clear();
       _recibido.clear();
       _paso = 2;
@@ -290,8 +310,22 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
 
   double get _recibidoValor => double.tryParse(_recibido.text.replaceAll(RegExp(r'[^\d]'), '')) ?? 0;
 
+  ReglasDevolucion get _reglas => widget.reglas;
+
+  /// Cómo se reparte lo que se le debe al cliente (deuda, bono, plata).
+  Reparto get _reparto => repartir(_tipo ?? TipoOp.devolucion, _disp!, _cuentas, _destino);
+
+  /// El cliente paga (cambio por algo más caro).
+  bool get _cobra => _tipo == TipoOp.cambio && _cuentas.diferencia > 0;
+
+  /// Plata que entra o sale en el paso ④.
+  double get _montoPlata => _cobra ? _cuentas.diferencia : _reparto.plata;
+
+  /// Sale plata para el cliente: pide motivo si la tienda pide autorización.
+  bool get _sacaPlata => !_cobra && _reparto.plata > 0;
+
   String? _problemaPlata() {
-    final monto = plataQueSeMueve(_tipo!, _cuentas);
+    final monto = _montoPlata;
     if (monto <= 0) return null;
     if (_metodo == 'efectivo' && widget.cajaAbierta == false) {
       return 'No hay caja abierta: elige transferencia o tarjeta.';
@@ -299,8 +333,15 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
     if (_metodo != 'efectivo' && _cuentaId == null && _cuentasDe(_metodo).isNotEmpty) {
       return '¿A qué cuenta? Elige una.';
     }
-    if (_tipo == TipoOp.cambio && _cuentas.diferencia > 0 && _metodo == 'efectivo' && _recibidoValor < monto) {
+    if (_cobra && _metodo == 'efectivo' && _recibidoValor < monto) {
       return _recibidoValor <= 0 ? 'Escribe cuánto te entregó.' : 'Falta ${pesosCO(monto - _recibidoValor)}.';
+    }
+    if (_sacaPlata && _reglas.pideAutorizacion) {
+      if (_motivo.text.trim().length < 3) return 'Escribe por qué se devuelve la plata.';
+      if (_reglas.pideClave) {
+        if (_autorizaId == null) return 'Elige quién autoriza.';
+        if (_clave.text.isEmpty) return 'Falta la contraseña de quien autoriza.';
+      }
     }
     return null;
   }
@@ -312,10 +353,18 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
       return;
     }
     final c = _cuentas;
-    final monto = plataQueSeMueve(_tipo!, c);
-    final mueve = monto > 0;
+    final r = _reparto;
     final cambio = _tipo == TipoOp.cambio;
+    final mueve = _montoPlata > 0;
     final detalles = detallesPedido(_trae);
+    final String? metodo;
+    if (mueve) {
+      metodo = _metodo;
+    } else if (cambio) {
+      metodo = null;
+    } else {
+      metodo = r.aBono > 0 ? 'saldo_favor' : 'nota_credito';
+    }
     final pedido = PedidoDev(
       tipo: _tipo!,
       ventaId: _disp!.ventaId,
@@ -323,14 +372,20 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
       reemplazos: [
         for (final x in _lleva.where((x) => x.cantidad > 0)) {'producto': x.producto.id, 'cantidad': x.cantidad},
       ],
-      metodo: mueve ? _metodo : (cambio ? null : 'nota_credito'),
+      metodo: metodo,
       cuentaId: mueve && _metodo != 'efectivo' ? _cuentaId : null,
-      montoRecibido: cambio && c.diferencia > 0
-          ? (_metodo == 'efectivo' ? _recibidoValor : c.diferencia)
-          : null,
+      montoRecibido: _cobra ? (_metodo == 'efectivo' ? _recibidoValor : c.diferencia) : null,
       motivoCambio: _trae.any((x) => x.cantidad > 0 && x.danado) ? 'averia' : 'gusto',
       observaciones: _obs.text.trim(),
       imprimir: _imprimir,
+      destinoDiferencia: cambio && r.libre > 0 ? (_destino == Destino.bono ? 'bono' : 'plata') : null,
+      autorizacion: _sacaPlata && _reglas.pideAutorizacion
+          ? Autorizacion(
+              motivo: _motivo.text.trim(),
+              autorizaId: _reglas.pideClave ? _autorizaId : null,
+              password: _reglas.pideClave ? _clave.text : '',
+            )
+          : null,
     );
     setState(() => _ocupado = true);
     final error = await widget.servicios.registrar(pedido);
@@ -341,8 +396,17 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
 
   // ── Navegación ─────────────────────────────────────────────
 
+  String? _problemaTipo() {
+    if (_tipo == null) return null;
+    return problemaDestino(_tipo!, _reparto, _destino,
+        plataPermitida: _tipo == TipoOp.cambio ? _reglas.diferenciaEnPlata : _reglas.plataPermitida,
+        bonoPermitido: _reglas.favorEnBono,
+        trae: _cuentas.trae);
+  }
+
   void _siguiente() {
-    final p = problemaPasoDev(_paso, venta: _disp, trae: _trae, tipo: _tipo, lleva: _lleva);
+    final p = problemaPasoDev(_paso, venta: _disp, trae: _trae, tipo: _tipo, lleva: _lleva) ??
+        (_paso == 3 ? _problemaTipo() : null);
     if (p != null) {
       _aviso(p);
       return;
@@ -352,7 +416,7 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
       _paso++;
       if (_paso == 4) {
         _recibido.clear();
-        if (_tipo == TipoOp.cambio && _cuentas.diferencia > 0) {
+        if (_cobra) {
           _recibido.text = _miles(_cuentas.diferencia);
         }
       }
@@ -473,11 +537,24 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
       hijos.add(const SizedBox(height: 8));
       hijos.add(FilledButton(onPressed: _siguiente, style: botonVerde(), child: Text('Siguiente', style: _txtBoton)));
     } else if (_paso == 3) {
+      final falta = _tipo == null ? null : _problemaTipo();
+      final bloqueado = falta != null && _reparto.libre > 0 &&
+          !(_tipo == TipoOp.cambio ? _reglas.diferenciaEnPlata : _reglas.plataPermitida) &&
+          !_reglas.favorEnBono;
       hijos.add(FilledButton(
-          onPressed: _siguiente, style: botonVerde(), child: Text('Siguiente: la plata', style: _txtBoton)));
+          onPressed: bloqueado ? null : _siguiente,
+          style: botonVerde(),
+          child: Text(bloqueado && _tipo == TipoOp.cambio
+              ? 'Faltan ${pesosCO(_reparto.libre)} para el cambio'
+              : 'Siguiente: la plata', style: bloqueado ? _txtBoton.copyWith(color: CM.verdeOs) : _txtBoton)));
     } else {
       final cambio = _tipo == TipoOp.cambio;
-      final t = '${cambio ? 'Registrar cambio' : 'Registrar devolución'}${_imprimir ? ' e imprimir' : ''}';
+      final r = _reparto;
+      final soloBono = !_cobra && r.aBono > 0 && r.plata <= 0;
+      final base = soloBono
+          ? (cambio ? 'Hacer el cambio y crear bono' : 'Registrar y crear bono')
+          : (cambio ? 'Registrar cambio' : 'Registrar devolución');
+      final t = '$base${_imprimir ? ' e imprimir' : ''}';
       hijos.add(FilledButton.icon(
         onPressed: _ocupado ? null : _registrar,
         style: botonVerde(),
@@ -723,20 +800,59 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
 
   Widget _pasoTipo() {
     final c = _cuentas;
+    final reglas = _reglas;
     final credito = _disp!.aCredito && _disp!.saldoPendiente > 0;
+    final devolucion = _tipo == TipoOp.devolucion;
+    // Cómo quedaría una devolución, para las notas de cada opción.
+    final rDev = repartir(TipoOp.devolucion, _disp!, cuentasOp(TipoOp.devolucion, _disp!, _trae, _lleva), null);
+    final r = _reparto;
+    final notas = <String>[
+      if (credito && rDev.aDeuda > 0) 'Primero abona ${pesosCO(rDev.aDeuda)} a lo que debe.',
+      if (rDev.bonoObligado > 0) '${pesosCO(rDev.bonoObligado)} se pagaron con bono: vuelven como saldo a favor.',
+    ];
+    final soloCambios = !reglas.plataPermitida && !reglas.favorEnBono && rDev.libre > 0;
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
       children: [
         Text('¿QUÉ QUIERE EL CLIENTE?', style: cf(size: 11, w: FontWeight.w800, color: CM.verdeOs, ls: .5)),
         const SizedBox(height: 8),
-        IntrinsicHeight(
-          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Expanded(child: _opcion(TipoOp.devolucion, 'Que le devuelvan la plata',
-                credito ? 'Primero abona a lo que debe' : 'Devolución de ${pesosCO(c.trae)}')),
-            const SizedBox(width: 8),
-            Expanded(child: _opcion(TipoOp.cambio, 'Llevarse otro producto', 'Cambio por algo de la tienda')),
-          ]),
-        ),
+        _opcion(_tipo == TipoOp.cambio, 'Llevarse otro producto', 'Cambio por algo de la tienda',
+            () => setState(() {
+                  _tipo = TipoOp.cambio;
+                  _destino = null;
+                })),
+        if (reglas.plataPermitida) ...[
+          const SizedBox(height: 8),
+          _opcion(devolucion && _destino == Destino.plata, 'Devolver la plata',
+              'Devolución de ${pesosCO(c.trae)}',
+              () => setState(() {
+                    _tipo = TipoOp.devolucion;
+                    _destino = Destino.plata;
+                  }),
+              sello: reglas.pideAutorizacion ? 'AUTORIZACIÓN' : null),
+        ],
+        if (reglas.favorEnBono) ...[
+          const SizedBox(height: 8),
+          _opcion(devolucion && _destino == Destino.bono, 'Dejarlo como saldo a favor',
+              'Bono a su nombre · vence en ${reglas.diasSaldoFavor} días',
+              () => setState(() {
+                    _tipo = TipoOp.devolucion;
+                    _destino = Destino.bono;
+                  })),
+        ],
+        if (soloCambios && _tipo == null) ...[
+          const SizedBox(height: 8),
+          Text('En esta tienda no se devuelve plata ni se deja saldo a favor: solo cambios.',
+              style: cf(size: 12, color: CM.ambar)),
+        ],
+        if (notas.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          for (final n in notas)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(n, style: cf(size: 12, color: CM.gris2)),
+            ),
+        ],
         if (_tipo == TipoOp.cambio) ...[
           const SizedBox(height: 14),
           Text('LO QUE SE LLEVA', style: cf(size: 11, w: FontWeight.w800, color: CM.verdeOs, ls: .5)),
@@ -781,42 +897,93 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
             filaKV('Se lleva', pesosCO(c.lleva)),
             if (c.diferencia > 0)
               filaKV('Te paga la diferencia', pesosCO(c.diferencia), color: CM.verdeOs, fuerte: true, raya: true)
-            else if (c.diferencia < 0)
-              filaKV('Le devuelves', pesosCO(-c.diferencia), color: CM.rojo, fuerte: true, raya: true)
-            else
+            else if (c.diferencia < 0) ...[
+              filaKV('A su favor', pesosCO(-c.diferencia), fuerte: true, raya: true),
+              if (r.aDeuda > 0) filaKV('Abona a su deuda', pesosCO(r.aDeuda), color: CM.morado),
+              if (r.bonoObligado > 0)
+                filaKV('Pagó con bono: vuelve en bono', pesosCO(r.bonoObligado), color: CM.verdeOs),
+            ] else
               filaKV('Diferencia', 'Sin diferencia', fuerte: true, raya: true),
           ]), padding: const EdgeInsets.fromLTRB(12, 8, 12, 9)),
+          if (r.libre > 0) ..._destinoCambio(r),
         ],
       ],
     );
   }
 
-  Widget _opcion(TipoOp t, String titulo, String sub) {
-    final on = _tipo == t;
+  /// Cambio por algo más barato: qué se hace con lo que sobra.
+  List<Widget> _destinoCambio(Reparto r) {
+    final reglas = _reglas;
+    if (reglas.exigeIgualOMas) {
+      return [
+        const SizedBox(height: 10),
+        tarjetaDev(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.info_outline_rounded, size: 18, color: CM.ambar),
+          const SizedBox(width: 8),
+          Expanded(child: Text(
+              'En esta tienda el cambio tiene que ser por ${pesosCO(_cuentas.trae)} o más. '
+              'Agrega otro producto: faltan ${pesosCO(r.libre)}.',
+              style: cf(size: 12.5, color: const Color(0xFF78350F)))),
+        ]), fondo: const Color(0xFFFFFBEB), borde: const Color(0xFFFDE68A)),
+      ];
+    }
+    return [
+      const SizedBox(height: 14),
+      Text('¿QUÉ HACEMOS CON LOS ${pesosCO(r.libre)}?',
+          style: cf(size: 11, w: FontWeight.w800, color: CM.verdeOs, ls: .5)),
+      const SizedBox(height: 8),
+      if (reglas.favorEnBono)
+        _opcion(_destino == Destino.bono, 'Saldo a favor',
+            'Bono a su nombre · vence en ${reglas.diasSaldoFavor} días',
+            () => setState(() => _destino = Destino.bono)),
+      if (reglas.favorEnBono && reglas.diferenciaEnPlata) const SizedBox(height: 8),
+      if (reglas.diferenciaEnPlata)
+        _opcion(_destino == Destino.plata, 'Devolverlos en plata', 'Sale de la caja o de una cuenta',
+            () => setState(() => _destino = Destino.plata),
+            sello: reglas.pideAutorizacion ? 'AUTORIZACIÓN' : null),
+      const SizedBox(height: 6),
+      Text('O agrega otro producto para completar.', style: cf(size: 12, color: CM.gris2)),
+    ];
+  }
+
+  Widget _opcion(bool on, String titulo, String sub, VoidCallback f, {String? sello}) {
     return Material(
       color: on ? const Color(0xFFECFDF5) : Colors.white,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () => setState(() => _tipo = t),
+        onTap: f,
         child: Container(
           padding: const EdgeInsets.fromLTRB(11, 11, 11, 11),
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(14),
               border: Border.all(color: on ? CM.verde : CM.borde, width: on ? 1.8 : 1.5)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(on ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-                  size: 18, color: on ? CM.verde : CM.gris2),
-              const SizedBox(width: 6),
-              Expanded(child: Text(titulo, style: cf(size: 13, w: FontWeight.w800))),
-            ]),
-            const SizedBox(height: 4),
-            Text(sub, style: cf(size: 11.5, color: CM.gris2)),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(on ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                size: 18, color: on ? CM.verde : CM.gris2),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Flexible(child: Text(titulo, style: cf(size: 13, w: FontWeight.w800))),
+                  if (sello != null) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(6)),
+                      child: Text(sello, style: cf(size: 9.5, w: FontWeight.w800, color: CM.ambar, ls: .4)),
+                    ),
+                  ],
+                ]),
+                const SizedBox(height: 3),
+                Text(sub, style: cf(size: 11.5, color: CM.gris2)),
+              ]),
+            ),
           ]),
         ),
       ),
     );
   }
+
 
   Widget _botonContorno(IconData i, String t, VoidCallback f) => OutlinedButton.icon(
         onPressed: _ocupado ? null : f,
@@ -832,16 +999,14 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
   // ── ④ ──
 
   Widget _pasoPlata() {
-    final c = _cuentas;
-    final cambio = _tipo == TipoOp.cambio;
-    final monto = plataQueSeMueve(_tipo!, c);
-    final cobra = cambio && c.diferencia > 0;
+    final monto = _montoPlata;
+    final cobra = _cobra;
     final efectivo = _metodo == 'efectivo';
     final vueltas = _recibidoValor - monto;
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
       children: [
-        ..._resumenPlata(c, cambio),
+        ..._resumenPlata(),
         if (monto > 0) ...[
           const SizedBox(height: 14),
           Text(cobra ? '¿CÓMO PAGA?' : '¿CÓMO SE LOS DEVUELVES?',
@@ -894,6 +1059,7 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
           ],
           const SizedBox(height: 10),
           Text(_notaPlata(cobra), style: cf(size: 12, color: CM.gris2)),
+          if (_sacaPlata && _reglas.pideAutorizacion) ..._autorizacion(),
         ],
         const SizedBox(height: 14),
         TextField(
@@ -921,6 +1087,60 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
     );
   }
 
+  /// La tienda pide motivo (y la clave de un supervisor o admin) para que salga plata.
+  List<Widget> _autorizacion() {
+    final reglas = _reglas;
+    final motivo = _motivo.text.trim();
+    return [
+      const SizedBox(height: 16),
+      Text('AUTORIZACIÓN', style: cf(size: 11, w: FontWeight.w800, color: CM.ambar, ls: .5)),
+      const SizedBox(height: 4),
+      Text('Esta tienda pide autorización para devolver plata.', style: cf(size: 12, color: CM.gris2)),
+      const SizedBox(height: 8),
+      Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final m in motivosPlata)
+          _chipChico(null, m, () => setState(() => _motivo.text = m), on: motivo == m),
+      ]),
+      const SizedBox(height: 8),
+      TextField(
+        controller: _motivo,
+        maxLength: 200,
+        onChanged: (_) => setState(() {}),
+        style: cf(size: 13),
+        decoration: _deco('¿Por qué se devuelve la plata?').copyWith(counterText: ''),
+      ),
+      if (!reglas.pideClave)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text('Tú puedes autorizarla: queda a tu nombre.', style: cf(size: 12, color: CM.gris2)),
+        )
+      else ...[
+        const SizedBox(height: 12),
+        Text('¿QUIÉN AUTORIZA?', style: cf(size: 11, w: FontWeight.w800, color: CM.verdeOs, ls: .5)),
+        const SizedBox(height: 8),
+        if (reglas.autorizadores.isEmpty)
+          Text('No hay supervisor ni admin para esta tienda. Pídele al admin que asigne uno.',
+              style: cf(size: 12, color: CM.rojo))
+        else
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final a in reglas.autorizadores)
+              _chipChico(Icons.person_outline_rounded, '${a.nombre} · ${a.rolTexto}',
+                  () => setState(() => _autorizaId = a.id), on: _autorizaId == a.id),
+          ]),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _clave,
+          obscureText: true,
+          enableSuggestions: false,
+          autocorrect: false,
+          onChanged: (_) => setState(() {}),
+          style: cf(size: 13),
+          decoration: _deco('Contraseña de quien autoriza', icono: Icons.lock_outline_rounded),
+        ),
+      ],
+    ];
+  }
+
   String _notaPlata(bool cobra) {
     if (widget.cajaAbierta == false) return 'No hay caja abierta: solo transferencia o tarjeta.';
     if (_metodo == 'efectivo') {
@@ -929,54 +1149,72 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
     return cobra ? 'Queda registrado en la cuenta que elijas.' : 'Sale de la cuenta que elijas.';
   }
 
-  List<Widget> _resumenPlata(CuentasOp c, bool cambio) {
-    if (!cambio && c.aDeuda > 0) {
-      return [
-        tarjetaDev(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Era a crédito', style: cf(size: 12, w: FontWeight.w600, color: const Color(0xFF5B21B6))),
-          const SizedBox(height: 2),
-          Text('${pesosCO(c.aDeuda)} a su deuda', style: cf(size: 24, w: FontWeight.w800, color: const Color(0xFF5B21B6))),
-          const SizedBox(height: 4),
-          Text(c.reembolso > 0
-              ? 'Devuelve ${pesosCO(c.trae)}: ${pesosCO(c.aDeuda)} pagan lo que debía y se le entregan ${pesosCO(c.reembolso)}.'
-              : 'Devuelve ${pesosCO(c.trae)} y todo abona a lo que debe. No se le entrega plata.',
-              style: cf(size: 12.5, color: const Color(0xFF334155))),
-        ]), fondo: const Color(0xFFF5F3FF), borde: const Color(0xFFDDD6FE), padding: const EdgeInsets.all(14)),
-        const SizedBox(height: 10),
-        tarjetaDev(Column(children: [
-          filaKV('Devuelve', pesosCO(c.trae)),
-          filaKV('Abona a su deuda', '− ${pesosCO(c.aDeuda)}', color: CM.morado),
-          filaKV('Le devuelves', pesosCO(c.reembolso), color: CM.rojo, fuerte: true, raya: true),
-        ]), padding: const EdgeInsets.fromLTRB(12, 8, 12, 9)),
-        if (c.reembolso <= 0) ...[
-          const SizedBox(height: 10),
-          Text('Si cancelas la devolución, la deuda vuelve.', style: cf(size: 12, color: CM.gris2)),
-        ],
-      ];
-    }
-    final (titulo, monto, color, fondo, borde) = !cambio
-        ? ('Le devuelves', c.reembolso, CM.rojo, const Color(0xFFFFF1F2), const Color(0xFFFECDD3))
-        : c.diferencia > 0
-            ? ('El cliente te paga', c.diferencia, CM.verdeOs, const Color(0xFFECFDF5), CM.borde2)
-            : c.diferencia < 0
-                ? ('Le devuelves', -c.diferencia, CM.rojo, const Color(0xFFFFF1F2), const Color(0xFFFECDD3))
-                : ('Cambio exacto', 0.0, CM.oscuro, Colors.white, CM.borde);
+  List<Widget> _resumenPlata() {
+    final c = _cuentas;
+    final cambio = _tipo == TipoOp.cambio;
+    final r = _reparto;
+    const rojoF = Color(0xFFFFF1F2), rojoB = Color(0xFFFECDD3);
+    const moradoF = Color(0xFFF5F3FF), moradoB = Color(0xFFDDD6FE), moradoT = Color(0xFF5B21B6);
+    final (titulo, monto, color, fondo, borde) = _cobra
+        ? ('El cliente te paga', c.diferencia, CM.verdeOs, const Color(0xFFECFDF5), CM.borde2)
+        : r.plata > 0
+            ? ('Le devuelves', r.plata, CM.rojo, rojoF, rojoB)
+            : r.aBono > 0
+                ? ('Queda como saldo a favor', r.aBono, CM.verdeOs, const Color(0xFFECFDF5), CM.borde2)
+                : r.aDeuda > 0
+                    ? ('Abona a su deuda', r.aDeuda, moradoT, moradoF, moradoB)
+                    : ('Cambio exacto', 0.0, CM.oscuro, Colors.white, CM.borde);
     final sub = cambio
         ? (c.diferencia == 0
             ? 'Trae ${pesosCO(c.trae)} y se lleva lo mismo: no hay plata que mover.'
             : 'Cambio: trae ${pesosCO(c.trae)} · se lleva ${pesosCO(c.lleva)}')
-        : 'Devolución de ${cantidadTexto(_trae.fold<double>(0, (s, x) => s + x.cantidad))} producto(s)';
+        : r.aDeuda > 0 && r.plata <= 0 && r.aBono <= 0
+            ? 'Todo abona a lo que debe. No se le entrega plata.'
+            : 'Devolución de ${cantidadTexto(_trae.fold<double>(0, (s, x) => s + x.cantidad))} producto(s)';
+    final partes = [r.aDeuda > 0, r.aBono > 0, r.plata > 0].where((x) => x).length;
     return [
       tarjetaDev(Column(children: [
         Text(titulo, style: cf(size: 12, w: FontWeight.w600, color: color)),
         const SizedBox(height: 2),
-        Text(monto == 0 && cambio ? pesosCO(0) : pesosCO(monto),
-            style: cf(size: 26, w: FontWeight.w800, color: color)),
+        Text(pesosCO(monto), style: cf(size: 26, w: FontWeight.w800, color: color)),
         const SizedBox(height: 2),
         Text(sub, textAlign: TextAlign.center, style: cf(size: 12, color: CM.gris2)),
       ]), fondo: fondo, borde: borde, padding: const EdgeInsets.all(14)),
+      if (!_cobra && (partes > 1 || (cambio && partes > 0))) ...[
+        const SizedBox(height: 10),
+        tarjetaDev(Column(children: [
+          filaKV(cambio ? 'A su favor' : 'Devuelve', pesosCO(cambio ? -c.diferencia : c.trae)),
+          if (r.aDeuda > 0) filaKV('Abona a su deuda', '− ${pesosCO(r.aDeuda)}', color: CM.morado),
+          if (r.aBono > 0) filaKV('Saldo a favor (bono)', '− ${pesosCO(r.aBono)}', color: CM.verdeOs),
+          filaKV('Le devuelves', pesosCO(r.plata), color: r.plata > 0 ? CM.rojo : null, fuerte: true, raya: true),
+        ]), padding: const EdgeInsets.fromLTRB(12, 8, 12, 9)),
+      ],
+      if (r.aBono > 0) ...[
+        const SizedBox(height: 10),
+        tarjetaDev(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.card_giftcard_rounded, size: 20, color: CM.verdeOs),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Bono por ${pesosCO(r.aBono)}', style: cf(size: 13.5, w: FontWeight.w800, color: CM.oscuro)),
+            const SizedBox(height: 2),
+            Text('A nombre de ${_disp!.clienteNombre} · vence en ${_reglas.diasSaldoFavor} días. '
+                'El código sale en el comprobante.',
+                style: cf(size: 12, color: CM.gris)),
+            if (r.bonoObligado > 0) ...[
+              const SizedBox(height: 4),
+              Text('${pesosCO(r.bonoObligado)} se pagaron con bono: vuelven como bono.',
+                  style: cf(size: 12, color: CM.gris2)),
+            ],
+          ])),
+        ]), fondo: const Color(0xFFECFDF5), borde: CM.borde2),
+      ],
+      if (r.aDeuda > 0 && r.plata <= 0) ...[
+        const SizedBox(height: 10),
+        Text('Si cancelas, la deuda vuelve.', style: cf(size: 12, color: CM.gris2)),
+      ],
     ];
   }
+
 
   Widget _metodoBtn(String m, String t, IconData i, {bool deshabilitado = false}) {
     final on = _metodo == m && !deshabilitado;

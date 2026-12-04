@@ -133,7 +133,7 @@ void main() {
     });
   });
 
-  testWidgets('Finanzas: estado de resultados, punto de equilibrio, flujo y cuentas', (t) async {
+  testWidgets('Finanzas: estado de resultados, punto de equilibrio y flujo', (t) async {
     await _montar(t, FinanzasMovil(tiendaId: 1, hoy: _hoy), alto: 2400);
     expect(falso.pedidos.where((p) => p.contains('fecha_ini: 2026-11-01')).length, 3);
     expect(find.text('\$693.620'), findsOneWidget);
@@ -148,7 +148,6 @@ void main() {
     expect(find.text('−\$50.000'), findsOneWidget);
     expect(find.text('+\$33.800'), findsWidgets);
     expect(find.text('Ginna M. · turno #73'), findsOneWidget);   // el faltante sale primero
-    expect(find.text('\$82.620'), findsOneWidget);   // datáfono
     // Punto de equilibrio con un valor de prueba.
     await t.enterText(find.byType(TextField), '1500000');
     await t.pump();

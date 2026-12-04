@@ -32,8 +32,18 @@ class DevolucionModel {
   /// Parte de lo devuelto que abonó a la deuda (venta a crédito).
   final double abonadoCredito;
 
+  /// Parte que quedó como saldo a favor en un bono (no salió plata).
+  final double aBono;
+  final String? bonoCodigo;
+  final DateTime? bonoVence;
+
+  /// Quién autorizó que saliera plata y por qué (tiendas que lo piden).
+  final String? autorizadoPorNombre;
+  final String motivoPlata;
+
   /// Plata que de verdad se le entregó al cliente.
-  double get reembolsado => (totalDevuelto - abonadoCredito).clamp(0, double.infinity).toDouble();
+  double get reembolsado =>
+      (totalDevuelto - abonadoCredito - aBono).clamp(0, double.infinity).toDouble();
 
   final List<DetalleDevolucionModel> detalles;
   final List<DetalleReemplazoModel> reemplazos;
@@ -75,6 +85,11 @@ class DevolucionModel {
     this.cambioEntregado,
     this.motivoCambio = '',
     this.abonadoCredito = 0,
+    this.aBono = 0,
+    this.bonoCodigo,
+    this.bonoVence,
+    this.autorizadoPorNombre,
+    this.motivoPlata = '',
     required this.detalles,
     this.reemplazos = const [],
   });
@@ -125,6 +140,11 @@ class DevolucionModel {
 
       motivoCambio: j['motivo_cambio'] as String? ?? '',
       abonadoCredito: double.tryParse(j['abonado_credito']?.toString() ?? '') ?? 0,
+      aBono: double.tryParse(j['a_bono']?.toString() ?? '') ?? 0,
+      bonoCodigo: j['bono_favor_codigo'] as String?,
+      bonoVence: DateTime.tryParse(j['bono_favor_vence']?.toString() ?? ''),
+      autorizadoPorNombre: j['autorizado_por_nombre'] as String?,
+      motivoPlata: j['motivo_plata'] as String? ?? '',
 
       detalles: (j['detalles'] as List? ?? [])
           .map((d) => DetalleDevolucionModel.fromJson(
@@ -199,6 +219,11 @@ class DevolucionModel {
       cambioEntregado: cambioEntregado ?? this.cambioEntregado,
       motivoCambio: motivoCambio ?? this.motivoCambio,
       abonadoCredito: abonadoCredito,
+      aBono: aBono,
+      bonoCodigo: bonoCodigo,
+      bonoVence: bonoVence,
+      autorizadoPorNombre: autorizadoPorNombre,
+      motivoPlata: motivoPlata,
       detalles: detalles ?? this.detalles,
       reemplazos: reemplazos ?? this.reemplazos,
     );

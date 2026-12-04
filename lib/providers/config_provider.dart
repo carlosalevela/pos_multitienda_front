@@ -16,6 +16,11 @@ class ConfigProvider extends ChangeNotifier {
   int    _diasMaxLiquidar      = 30;
   int    _diasAlertaSeparados  = 3;
   String _politicaCancelacion  = 'retener';
+  // Devoluciones: 'si' | 'autorizacion' | 'no', y qué hacer con el saldo a favor.
+  String _politicaPlata        = 'si';
+  bool   _favorEnBono          = true;
+  bool   _favorEnPlata         = true;
+  int    _diasSaldoFavor       = 365;
   List<String> _metodosPago    = ['efectivo', 'tarjeta', 'transferencia', 'mixto'];
   String _monedaSimbolo        = '\$';
   String _monedaCodigo         = 'USD';
@@ -70,6 +75,10 @@ class ConfigProvider extends ChangeNotifier {
   int          get diasMaxLiquidar     => _diasMaxLiquidar;
   int          get diasAlertaSeparados => _diasAlertaSeparados;
   String       get politicaCancelacion => _politicaCancelacion;
+  String       get politicaPlata       => _politicaPlata;
+  bool         get favorEnBono         => _favorEnBono;
+  bool         get favorEnPlata        => _favorEnPlata;
+  int          get diasSaldoFavor      => _diasSaldoFavor;
   List<String> get metodosPago         => List.unmodifiable(_metodosPago);
   String       get monedaSimbolo       => _monedaSimbolo;
   String       get monedaCodigo        => _monedaCodigo;
@@ -154,6 +163,10 @@ class ConfigProvider extends ChangeNotifier {
         _diasMaxLiquidar     = d['dias_max_liquidar']    as int?    ?? 30;
         _diasAlertaSeparados = d['dias_alerta_separados'] as int?   ?? 3;
         _politicaCancelacion = d['politica_cancelacion'] as String? ?? 'retener';
+        _politicaPlata       = d['politica_plata']       as String? ?? 'si';
+        _favorEnBono         = d['favor_en_bono']        as bool?   ?? true;
+        _favorEnPlata        = d['favor_en_plata']       as bool?   ?? true;
+        _diasSaldoFavor      = d['dias_saldo_favor']     as int?    ?? 365;
         _metodosPago         = List<String>.from(d['metodos_pago'] ?? ['efectivo']);
         _monedaSimbolo       = d['moneda_simbolo']       as String? ?? '\$';
         _monedaCodigo        = d['moneda_codigo']        as String? ?? 'USD';
@@ -249,6 +262,8 @@ class ConfigProvider extends ChangeNotifier {
       final res = await _service.patchConfigTienda(tiendaId, datos);
 
       if (res['success'] == true) {
+        // cargar() no corre si _cargando sigue en true: se baja antes.
+        _cargando = false;
         await cargar(tiendaId);
         return true;
       }
@@ -277,6 +292,8 @@ class ConfigProvider extends ChangeNotifier {
       final res = await _service.patchConfigImpresion(tiendaId, datos);
 
       if (res['success'] == true) {
+        // cargar() no corre si _cargando sigue en true: se baja antes.
+        _cargando = false;
         await cargar(tiendaId);
         return true;
       }

@@ -19,6 +19,11 @@ import 'widgets/modal_precios_recibir.dart';
 import 'widgets/recepcion_resultado_dialog.dart';
 import '../proveedores/widgets/proveedor_form_dialog.dart';
 import 'movil/compras_movil_screen.dart';
+import 'movil/orden_movil.dart' show HojaPagoProveedor;
+import '../../models/cuenta_bancaria.dart';
+import '../../services/compra_service.dart';
+import '../../services/cuenta_bancaria_service.dart';
+import '../../services/gastos_service.dart';
 
 class ComprasModuloScreen extends StatefulWidget {
   const ComprasModuloScreen({super.key});
@@ -105,26 +110,76 @@ class _ComprasModuloScreenState extends State<ComprasModuloScreen>
     }
   }
 
+  /// La tienda de la compra (o la primera de su reparto si es multi-tienda),
+  /// para saber qué cuentas puede usar y si tiene la caja abierta.
+  Future<int?> _tiendaDePago(Map<String, dynamic> compra) async {
+    if (compra['tienda_id'] is int) return compra['tienda_id'] as int;
+    final auth = context.read<AuthProvider>();
+    final propia = auth.tiendaId == 0 ? null : auth.tiendaId;
+    try {
+      final r = await ApiClient.instance.get('/proveedores/compras/${compra['id']}/');
+      final d = Map<String, dynamic>.from(r.data as Map);
+      if (d['tienda'] is int) return d['tienda'] as int;
+      for (final det in (d['detalles'] as List? ?? const [])) {
+        for (final rep in ((det as Map)['distribuciones'] as List? ?? const [])) {
+          if ((rep as Map)['tienda'] is int) return rep['tienda'] as int;
+        }
+      }
+    } catch (_) {}
+    return propia;
+  }
+
+  /// Pregunta cómo se pagó (efectivo o transferencia, de qué cuenta y qué
+  /// día) y registra el pago. Antes se marcaba sin preguntar y quedaba como
+  /// transferencia sin cuenta: no salía en el extracto de ninguna cuenta.
   Future<void> _marcarPagada(Map<String, dynamic> compra) async {
     final id = compra['id'] as int;
     setState(() => _marcandoPagada = id);
-    try {
-      await ApiClient.instance.patch('/proveedores/compras/$id/marcar-pagada/');
-      setState(() {
-        _cuentasPagar.removeWhere((c) => c['id'] == id);
-        _totalDeuda = _cuentasPagar.fold(0, (s, c) => s + (c['total'] as num));
-        _marcandoPagada = null;
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Compra marcada como pagada'),
-          backgroundColor: Color(0xFF16A34A),
-          behavior: SnackBarBehavior.floating,
-        ));
-      }
-    } catch (_) {
-      setState(() => _marcandoPagada = null);
+    final tienda = await _tiendaDePago(compra);
+    var cuentas = const <CuentaBancaria>[];
+    var caja = false;
+    if (tienda != null) {
+      final r = await Future.wait([
+        CuentaBancariaService().listar(tienda),
+        GastosService().cajaAbierta(tienda),
+      ]);
+      cuentas = (r[0] as List<CuentaBancaria>).where((c) => c.activo).toList();
+      caja = r[1] as bool;
     }
+    if (!mounted) return;
+    setState(() => _marcandoPagada = null);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Dialog(
+        insetPadding: const EdgeInsets.all(24),
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: SingleChildScrollView(
+            child: HojaPagoProveedor(
+              compra: compra, cuentas: cuentas, cajaAbierta: caja, hoy: DateTime.now(),
+              dialogo: true,
+              onPagar: (pago) async {
+                final e = await CompraService().pagar(id, pago);
+                if (e == null && ctx.mounted) Navigator.pop(ctx, true);
+                return e;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      _cuentasPagar.removeWhere((c) => c['id'] == id);
+      _totalDeuda = _cuentasPagar.fold(0, (s, c) => s + (c['total'] as num));
+    });
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('Pago registrado; quedó en Gastos como Proveedor.'),
+      backgroundColor: Color(0xFF16A34A),
+      behavior: SnackBarBehavior.floating,
+    ));
   }
 
   // ── Búsqueda proveedores ──────────────────────────────────

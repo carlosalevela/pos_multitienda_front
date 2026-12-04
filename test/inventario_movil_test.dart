@@ -1819,6 +1819,7 @@ void main() {
     expect(nombres('stock'), '3,6,2,5,1,4'); // 0, 3, 8, 15, 48, 1240
     expect(nombres('precio_desc'), '4,6,5,3,2,1');
     expect(nombres('precio_asc'), '1,2,3,5,6,4');
+    expect(nombres('recientes'), '6,5,4,3,2,1'); // el último creado primero
     expect(ordenarProductos(ps, 'nombre').first.nombre, 'Aretes Corazón Plata');
     expect(ps.first.id, 1, reason: 'no cambia la lista original');
   });

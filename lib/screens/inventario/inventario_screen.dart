@@ -28,6 +28,7 @@ import 'widgets/producto_detalle_sheet.dart';
 import 'widgets/camera_scanner_sheet.dart';
 import 'widgets/inventario_movil.dart';
 import 'widgets/codigos_repetidos.dart';
+import 'cuadre/cuadre_inventario.dart';
 
 class InventarioScreen extends StatefulWidget {
   const InventarioScreen({super.key});
@@ -54,7 +55,7 @@ class _InventarioScreenState extends State<InventarioScreen>
   double? _filtPrecioMin;
   double? _filtPrecioMax;
   String? _filtAlerta; // null | 'bajo' | 'agotado' | 'con_averias'
-  String  _filtOrden = 'nombre'; // celular: ordenesInventario
+  String  _filtOrden = 'nombre'; // ordenesInventario (celular y computador)
   bool get _hayFiltrosActivos =>
       _filtCategoriaId != null ||
       _filtPrecioMin   != null ||
@@ -746,8 +747,8 @@ class _InventarioScreenState extends State<InventarioScreen>
                             : inv.productos.isEmpty
                                 ? _emptyState(esCajero)
                                 : constraints.maxWidth < 580
-                                    ? _buildListaMobile(inv.productos, esCajero, esAdmin, inv)
-                                    : _buildTabla(inv.productos, esCajero, esAdmin, inv),
+                                    ? _buildListaMobile(ordenarProductos(inv.productos, _filtOrden), esCajero, esAdmin, inv)
+                                    : _buildTabla(ordenarProductos(inv.productos, _filtOrden), esCajero, esAdmin, inv),
                       ),
                       // ── Panel insights (admin/supervisor) ─
                       if (puedeGestionar && mostrarPanel) ...[
@@ -775,6 +776,42 @@ class _InventarioScreenState extends State<InventarioScreen>
         ),
       ),
     );
+  }
+
+  /// Cuadre de inventario contra ventas (admin y superadmin). Es por
+  /// tienda: si está en "Todas", arranca con la primera.
+  Future<void> _abrirCuadre() async {
+    final auth = context.read<AuthProvider>();
+    final tiendas = [
+      for (final t in _tiendas)
+        if (t['id'] is int)
+          TiendaMovil(t['id'] as int, (t['nombre'] ?? 'Tienda').toString()),
+    ];
+    if (tiendas.isEmpty && auth.tiendaId > 0) {
+      tiendas.add(TiendaMovil(auth.tiendaId, auth.tiendaNombre));
+    }
+    if (tiendas.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('No hay tiendas para cuadrar.'),
+        backgroundColor: _danger,
+      ));
+      return;
+    }
+    final inicial = tiendas.any((t) => t.id == _tiendaFiltro)
+        ? _tiendaFiltro
+        : tiendas.first.id;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => CuadreInventarioScreen(
+        tiendas: tiendas,
+        tiendaInicial: inicial,
+        quien: auth.nombre,
+        service: _service,
+      ),
+    ));
+    // Desde el cuadre se puede ajustar stock.
+    if (!mounted) return;
+    _aplicarFiltros();
+    _cargarInsights();
   }
 
   void _seleccionarTienda(int? id) {
@@ -832,6 +869,12 @@ class _InventarioScreenState extends State<InventarioScreen>
           tono: TonoMovil.lima,
           onTap: () => _abrirExportarMovil(
               tienda: esAdmin ? _nombreTiendaActual() : auth.tiendaNombre)),
+      if (esAdmin)
+        AccionMovil(
+            etiqueta: 'Cuadre contra ventas',
+            icono: Icons.fact_check_rounded,
+            tono: TonoMovil.verde,
+            onTap: _abrirCuadre),
     ];
 
     return InventarioMovil(
@@ -1200,6 +1243,14 @@ class _InventarioScreenState extends State<InventarioScreen>
           iconBox,
           const SizedBox(width: 14),
           titleCol,
+          if (esAdmin) ...[
+            _btnSecundario(
+              icon:  Icons.fact_check_rounded,
+              label: 'Cuadre',
+              onTap: _abrirCuadre,
+            ),
+            const SizedBox(width: 10),
+          ],
           if (!esCajero) ...[
             _btnSecundario(
               icon:  Icons.download_rounded,
@@ -1533,10 +1584,43 @@ class _InventarioScreenState extends State<InventarioScreen>
           ),
         );
 
+        final ordenado = _filtOrden != 'nombre';
+        final ordenBtn = PopupMenuButton<String>(
+          tooltip: 'Ordenar',
+          initialValue: _filtOrden,
+          onSelected: (v) => setState(() => _filtOrden = v),
+          itemBuilder: (_) => [
+            for (final e in ordenesInventario.entries)
+              CheckedPopupMenuItem(
+                value: e.key,
+                checked: e.key == _filtOrden,
+                child: Text(e.value, style: _t(size: 13)),
+              ),
+          ],
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: ordenado ? _green : _surfLow,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: ordenado ? _green : _border),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.sort_rounded,
+                  size: 16, color: ordenado ? Colors.white : _muted2),
+              const SizedBox(width: 5),
+              Text(ordenado ? ordenesInventario[_filtOrden] ?? 'Orden' : 'Orden',
+                  style: _t(size: 12, weight: FontWeight.w700,
+                      color: ordenado ? Colors.white : _muted2)),
+            ]),
+          ),
+        );
+
         if (compact) {
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: searchField),
+              const SizedBox(width: 8),
+              ordenBtn,
               const SizedBox(width: 8),
               filtrosBtn,
             ]),
@@ -1577,6 +1661,8 @@ class _InventarioScreenState extends State<InventarioScreen>
                 ],
               ]),
             ),
+            const SizedBox(width: 10),
+            ordenBtn,
             const SizedBox(width: 10),
             filtrosBtn,
             if (!esCajero) ...[
@@ -3574,6 +3660,10 @@ class _InventarioScreenState extends State<InventarioScreen>
       'venta'       => 'Venta (salida por FAC)',
       'compra'      => 'Compra / Entrada',
       'ajuste'      => 'Ajuste manual',
+      'manual'      => 'Manual',
+      'producto_nuevo' => 'Stock inicial (producto nuevo)',
+      'importacion' => 'Stock inicial (importado de Excel)',
+      'edicion'     => 'Cambiado al editar el producto',
       'transferencia' => 'Transferencia',
       'devolucion'  => 'Devolución',
       ''            => '',

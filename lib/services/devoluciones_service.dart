@@ -74,6 +74,7 @@ class DevolucionesService {
     required List<Map<String, dynamic>> detalles,
     String? observaciones,
     int?    cuentaDestinoId,
+    Autorizacion? autorizacion,
   }) async {
     try {
       final response = await ApiClient.instance.post(
@@ -85,6 +86,7 @@ class DevolucionesService {
           if (observaciones != null && observaciones.isNotEmpty)
             'observaciones': observaciones,
           if (cuentaDestinoId != null) 'cuenta_destino': cuentaDestinoId,
+          ...?autorizacion?.json,
         },
       );
 
@@ -109,6 +111,9 @@ class DevolucionesService {
     double? montoRecibido,
     int?    cuentaDestinoId,
     String  motivoCambio = 'averia',
+    /// Lo nuevo vale menos: 'bono' (saldo a favor) o 'plata'.
+    String? destinoDiferencia,
+    Autorizacion? autorizacion,
   }) async {
     try {
       final response = await ApiClient.instance.post(
@@ -125,6 +130,8 @@ class DevolucionesService {
           if (observaciones != null && observaciones.isNotEmpty)
             'observaciones': observaciones,
           if (cuentaDestinoId != null) 'cuenta_destino': cuentaDestinoId,
+          if (destinoDiferencia != null) 'destino_diferencia': destinoDiferencia,
+          ...?autorizacion?.json,
         },
       );
 
@@ -136,6 +143,19 @@ class DevolucionesService {
       };
     } catch (e) {
       return {'success': false, 'error': 'Error inesperado'};
+    }
+  }
+
+  /// Regla de la tienda para devolver plata y quiénes pueden autorizar.
+  /// Si falla (servidor viejo), se asume todo permitido como antes.
+  Future<ReglasDevolucion> reglas(int tiendaId) async {
+    try {
+      final r = await ApiClient.instance.get('/devoluciones/autorizadores/',
+          queryParameters: {if (tiendaId > 0) 'tienda_id': tiendaId});
+      return ReglasDevolucion.fromJson(Map<String, dynamic>.from(r.data as Map));
+    } catch (e) {
+      debugPrint('❌ reglas devolución: $e');
+      return const ReglasDevolucion();
     }
   }
 
@@ -155,4 +175,70 @@ class DevolucionesService {
       return {'success': false, 'error': 'Error inesperado'};
     }
   }
+}
+
+/// Lo que la tienda permite al devolver o cambiar.
+class ReglasDevolucion {
+  /// 'si', 'autorizacion' o 'no'.
+  final String politicaPlata;
+  final bool favorEnBono;
+  final bool favorEnPlata;
+  final int diasSaldoFavor;
+  /// Quien está usando la app puede autorizar (supervisor de la tienda o admin).
+  final bool yoAutorizo;
+  final List<Autorizador> autorizadores;
+
+  const ReglasDevolucion({
+    this.politicaPlata = 'si',
+    this.favorEnBono = true,
+    this.favorEnPlata = true,
+    this.diasSaldoFavor = 365,
+    this.yoAutorizo = false,
+    this.autorizadores = const [],
+  });
+
+  bool get plataPermitida => politicaPlata != 'no';
+  /// Hay que pedir motivo (y contraseña si quien la hace no puede autorizar).
+  bool get pideAutorizacion => politicaPlata == 'autorizacion';
+  bool get pideClave => pideAutorizacion && !yoAutorizo;
+  /// En un cambio, la diferencia a favor del cliente se puede devolver en plata.
+  bool get diferenciaEnPlata => favorEnPlata && plataPermitida;
+  /// Opción B: lo nuevo tiene que valer lo mismo o más.
+  bool get exigeIgualOMas => !favorEnBono && !diferenciaEnPlata;
+
+  factory ReglasDevolucion.fromJson(Map<String, dynamic> j) => ReglasDevolucion(
+        politicaPlata: j['politica_plata'] as String? ?? 'si',
+        favorEnBono: j['favor_en_bono'] as bool? ?? true,
+        favorEnPlata: j['favor_en_plata'] as bool? ?? true,
+        diasSaldoFavor: j['dias_saldo_favor'] as int? ?? 365,
+        yoAutorizo: j['yo_autorizo'] as bool? ?? false,
+        autorizadores: [
+          for (final a in (j['autorizadores'] as List? ?? []))
+            Autorizador.fromJson(Map<String, dynamic>.from(a as Map)),
+        ],
+      );
+}
+
+class Autorizador {
+  final int id;
+  final String nombre;
+  final String rol;
+  const Autorizador(this.id, this.nombre, this.rol);
+  factory Autorizador.fromJson(Map<String, dynamic> j) =>
+      Autorizador(j['id'] as int? ?? 0, j['nombre'] as String? ?? '', j['rol'] as String? ?? '');
+  String get rolTexto => rol == 'supervisor' ? 'supervisor' : 'admin';
+}
+
+/// Motivo y quién autoriza que salga plata.
+class Autorizacion {
+  final String motivo;
+  final int? autorizaId;
+  final String password;
+  const Autorizacion({required this.motivo, this.autorizaId, this.password = ''});
+
+  Map<String, dynamic> get json => {
+        'motivo_plata': motivo,
+        if (autorizaId != null) 'autoriza_id': autorizaId,
+        if (password.isNotEmpty) 'autoriza_password': password,
+      };
 }

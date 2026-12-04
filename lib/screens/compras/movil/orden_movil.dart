@@ -394,8 +394,11 @@ class HojaPagoProveedor extends StatefulWidget {
   final bool cajaAbierta;
   final DateTime hoy;
   final Future<String?> Function(Map<String, dynamic> pago) onPagar;
+  /// En el computador va en un diálogo: sin la rayita de arrastrar y con
+  /// botón de cerrar.
+  final bool dialogo;
   const HojaPagoProveedor({super.key, required this.compra, required this.cuentas,
-      required this.cajaAbierta, required this.hoy, required this.onPagar});
+      required this.cajaAbierta, required this.hoy, required this.onPagar, this.dialogo = false});
 
   @override
   State<HojaPagoProveedor> createState() => _HojaPagoProveedorState();
@@ -412,21 +415,36 @@ class _HojaPagoProveedorState extends State<HojaPagoProveedor> {
     final falta = _pago['metodo_pago'] == 'transferencia' && widget.cuentas.isNotEmpty &&
         _pago['cuenta_bancaria'] == null;
     return Container(
-      decoration: const BoxDecoration(color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+      decoration: BoxDecoration(color: Colors.white,
+          borderRadius: widget.dialogo
+              ? BorderRadius.circular(16)
+              : const BorderRadius.vertical(top: Radius.circular(24))),
+      padding: widget.dialogo
+          ? const EdgeInsets.fromLTRB(22, 16, 22, 20)
+          : const EdgeInsets.fromLTRB(18, 10, 18, 16),
       child: SafeArea(
         top: false,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Center(child: Container(width: 40, height: 4, margin: const EdgeInsets.only(bottom: 12),
-              decoration: BoxDecoration(color: const Color(0xFFCBD5E1), borderRadius: BorderRadius.circular(2)))),
-          Text('Pagar ${c['numero_orden'] ?? ''}', style: cf(size: 17, w: FontWeight.w800)),
+          if (!widget.dialogo)
+            Center(child: Container(width: 40, height: 4, margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(color: const Color(0xFFCBD5E1), borderRadius: BorderRadius.circular(2)))),
+          Row(children: [
+            Expanded(child: Text('Pagar ${c['numero_orden'] ?? ''}', style: cf(size: 17, w: FontWeight.w800))),
+            if (widget.dialogo)
+              IconButton(
+                tooltip: 'Cerrar',
+                onPressed: _guardando ? null : () => Navigator.of(context).pop(false),
+                icon: const Icon(Icons.close_rounded, color: CM.gris),
+              ),
+          ]),
           Text('${c['proveedor_nombre'] ?? ''} · ${pesosCO(numDe(c['total']))}', style: cf(size: 12.5, color: CM.gris)),
           const SizedBox(height: 14),
           FormaPago(cuentas: widget.cuentas, cajaAbierta: widget.cajaAbierta, hoy: widget.hoy,
               onCambio: (p) => setState(() => _pago = p)),
           const SizedBox(height: 10),
-          Text('Se registra como gasto de Proveedor en Gastos y nómina.',
+          Text(_pago['metodo_pago'] == 'transferencia'
+                  ? 'Se registra como gasto de Proveedor y queda como salida en el extracto de esa cuenta (Contabilidad › Cuentas).'
+                  : 'Se registra como gasto de Proveedor en Gastos y nómina.',
               style: cf(size: 11.5, color: CM.gris2)),
           if (_error != null) ...[
             const SizedBox(height: 8),

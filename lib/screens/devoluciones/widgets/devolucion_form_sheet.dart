@@ -16,6 +16,9 @@ import '../../../services/inventario_service.dart';
 import '../../../services/cliente_service.dart';
 import '../../../services/thermal_printer_service.dart';
 import '../../../services/windows_printer_service.dart';
+import '../../../services/devoluciones_service.dart';
+import '../movil/devoluciones_reglas.dart'
+    show CuentasOp, Destino, Reparto, TipoOp, motivosPlata, problemaDestino, repartir;
 
 const _kGreen     = Color(0xFF006C49);
 const _kMintLight = Color(0xFFE8FFF4);
@@ -87,6 +90,13 @@ class _DevolucionFormSheetState extends State<DevolucionFormSheet> {
   String _motivoCambio          = 'gusto'; // 'gusto' | 'averia'
   int?   _cuentaSeleccionadaId;
 
+  // ── Regla de la tienda (plata, saldo a favor, autorización) ──
+  ReglasDevolucion _reglas = const ReglasDevolucion();
+  Destino? _destino;
+  final _motivoPlataCtrl = TextEditingController();
+  final _claveCtrl       = TextEditingController();
+  int? _autorizaId;
+
   // ── Cuenta destino ────────────────────────────────────
 
   /// Cuentas que aplican a un método. Mismo criterio que el selector.
@@ -107,14 +117,19 @@ class _DevolucionFormSheetState extends State<DevolucionFormSheet> {
     return cs.length == 1 ? cs.first.id : null;
   }
 
-  /// Método que realmente mueve la plata en este formulario.
-  String get _metodoEfectivoActual =>
-      _metodoPagoDiferencia.isNotEmpty ? _metodoPagoDiferencia : _metodoPago;
+  /// Método que realmente mueve la plata (null si no se mueve plata).
+  String? get _metodoQueMueve {
+    if (_tipoOperacion == 'cambio') {
+      return (_saldoPendiente > 0 || _reparto.plata > 0) ? _metodoPagoDiferencia : null;
+    }
+    return _reparto.plata > 0 ? _metodoPago : null;
+  }
 
   /// Falta decir a qué cuenta entró o salió el dinero.
-  bool get _faltaCuenta =>
-      _cuentaSeleccionadaId == null &&
-      _cuentasDe(_metodoEfectivoActual).isNotEmpty;
+  bool get _faltaCuenta {
+    final m = _metodoQueMueve;
+    return m != null && _cuentaSeleccionadaId == null && _cuentasDe(m).isNotEmpty;
+  }
   bool   _guardando             = false;
   bool   _cargandoVenta         = false;
 
@@ -137,6 +152,10 @@ class _DevolucionFormSheetState extends State<DevolucionFormSheet> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final r = await DevolucionesService().reglas(context.read<AuthProvider>().tiendaId);
+      if (mounted) setState(() => _reglas = r);
+    });
     if (widget.initialNumeroOrden != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _buscarPorNumeroOrden(widget.initialNumeroOrden!);
@@ -167,6 +186,8 @@ class _DevolucionFormSheetState extends State<DevolucionFormSheet> {
     _busquedaCtrl.dispose();
     _clienteCtrl.dispose();
     _montoRecibidoCtrl.dispose();
+    _motivoPlataCtrl.dispose();
+    _claveCtrl.dispose();
     for (final i in _items) i.dispose();
     super.dispose();
   }
@@ -480,6 +501,58 @@ class _DevolucionFormSheetState extends State<DevolucionFormSheet> {
   double get _saldoPendiente  => _diferenciaNeta > 0 ? _diferenciaNeta : 0.0;
   double get _saldoADevolver  => _diferenciaNeta < 0 ? _diferenciaNeta.abs() : 0.0;
 
+  // ── Reparto (mismo orden que el servidor) ─────────────
+  //   1) venta a crédito: abona a la deuda;
+  //   2) lo que se pagó con bono vuelve como saldo a favor;
+  //   3) el resto: en plata o en un bono, según la regla de la tienda.
+
+  TipoOp get _tipoOp => _tipoOperacion == 'cambio' ? TipoOp.cambio : TipoOp.devolucion;
+
+  List<Destino> get _destinosPermitidos => [
+        if (_tipoOp == TipoOp.cambio ? _reglas.diferenciaEnPlata : _reglas.plataPermitida) Destino.plata,
+        if (_reglas.favorEnBono) Destino.bono,
+      ];
+
+  /// Si la tienda permite una sola salida, queda elegida sola.
+  Destino? get _destinoElegido =>
+      _destino ?? (_destinosPermitidos.length == 1 ? _destinosPermitidos.first : null);
+
+  Reparto get _reparto {
+    final v = _ventaDisp;
+    if (v == null) return const Reparto();
+    final c = _tipoOp == TipoOp.cambio
+        ? CuentasOp(trae: _totalDevuelto, lleva: _totalNuevo)
+        : CuentasOp(trae: _totalDevuelto);
+    return repartir(_tipoOp, v, c, _destinoElegido);
+  }
+
+  bool get _pideAutorizacion => _reparto.plata > 0 && _reglas.pideAutorizacion;
+
+  String? _problemaReglas() {
+    if (_tipoOp == TipoOp.cambio && _productosNuevos.isEmpty) return null;
+    final p = problemaDestino(_tipoOp, _reparto, _destinoElegido,
+        plataPermitida: _tipoOp == TipoOp.cambio ? _reglas.diferenciaEnPlata : _reglas.plataPermitida,
+        bonoPermitido: _reglas.favorEnBono,
+        trae: _totalDevuelto);
+    if (p != null) return p;
+    if (_pideAutorizacion) {
+      if (_motivoPlataCtrl.text.trim().length < 3) return 'Escribe por qué se devuelve la plata.';
+      if (_reglas.pideClave) {
+        if (_autorizaId == null) return 'Elige quién autoriza.';
+        if (_claveCtrl.text.isEmpty) return 'Falta la contraseña de quien autoriza.';
+      }
+    }
+    return null;
+  }
+
+  Autorizacion? get _autorizacion => _pideAutorizacion
+      ? Autorizacion(
+          motivo: _motivoPlataCtrl.text.trim(),
+          autorizaId: _reglas.pideClave ? _autorizaId : null,
+          password: _reglas.pideClave ? _claveCtrl.text : '',
+        )
+      : null;
+
   // ── Guardar ───────────────────────────────────────────
 
   Future<void> _guardar() async {
@@ -505,6 +578,13 @@ class _DevolucionFormSheetState extends State<DevolucionFormSheet> {
       _showSnack('Selecciona al menos un producto de reemplazo.', error: true);
       return;
     }
+    final problema = _problemaReglas();
+    if (problema != null) {
+      _showSnack(problema, error: true);
+      return;
+    }
+    final r = _reparto;
+    final metodoQueMueve = _metodoQueMueve;
 
     double? montoRecibido;
     if (_tipoOperacion == 'cambio' && _saldoPendiente > 0) {
@@ -548,19 +628,25 @@ class _DevolucionFormSheetState extends State<DevolucionFormSheet> {
         observaciones:        _obsCtrl.text.trim().isNotEmpty
             ? _obsCtrl.text.trim()
             : null,
-        metodoPagoDiferencia: (_saldoPendiente > 0 || _saldoADevolver > 0)
-            ? _metodoPagoDiferencia
-            : null,
+        metodoPagoDiferencia: metodoQueMueve,
         montoRecibido:        _saldoPendiente > 0 ? montoRecibido : null,
-        cuentaDestinoId:      _cuentaSeleccionadaId,
+        cuentaDestinoId:      metodoQueMueve != null ? _cuentaSeleccionadaId : null,
+        destinoDiferencia:    r.libre > 0
+            ? (_destinoElegido == Destino.bono ? 'bono' : 'plata')
+            : null,
+        autorizacion:         _autorizacion,
       );
     } else {
       resp = await context.read<DevolucionesProvider>().crearDevolucion(
         ventaId:         _ventaDisp!.ventaId,
-        metodoPago:      _metodoPago,
+        // Sin plata: saldo a favor (bono) o todo a la deuda (nota crédito).
+        metodoPago:      r.plata > 0
+            ? _metodoPago
+            : (r.aBono > 0 ? 'saldo_favor' : 'nota_credito'),
         detalles:        detallesDevueltos,
         observaciones:   _obsCtrl.text.trim(),
-        cuentaDestinoId: _cuentaSeleccionadaId,
+        cuentaDestinoId: metodoQueMueve != null ? _cuentaSeleccionadaId : null,
+        autorizacion:    _autorizacion,
       );
     }
 
@@ -579,12 +665,27 @@ class _DevolucionFormSheetState extends State<DevolucionFormSheet> {
           devCreada = DevolucionModel.fromJson(src);
         }
       } catch (_) {}
+      // La respuesta es un resumen: se trae la devolución completa (bono,
+      // quién autorizó…) para el comprobante.
+      final id = resp['data'] is Map ? (resp['data'] as Map)['devolucion_id'] : null;
+      if (id is int) {
+        devCreada = await DevolucionesService().getDevolucion(id) ?? devCreada;
+        if (!mounted) return;
+      }
 
       // Abrir cajón si hay movimiento de efectivo
-      final metodoEfectivo = _tipoOperacion == 'devolucion'
-          ? _metodoPago == 'efectivo'
-          : _metodoPagoDiferencia == 'efectivo';
-      if (metodoEfectivo) unawaited(_kickCajonDevolucion());
+      if (metodoQueMueve == 'efectivo') unawaited(_kickCajonDevolucion());
+
+      final bono = devCreada;
+      if (bono != null && bono.aBono > 0 && bono.bonoCodigo != null) {
+        final f = NumberFormat('#,##0', 'es_CO');
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Saldo a favor de \$${f.format(bono.aBono)} en el bono ${bono.bonoCodigo}.'),
+          backgroundColor: _kGreen,
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 6),
+        ));
+      }
 
       // Venta a crédito: lo devuelto abonó a la deuda (y solo sobra plata
       // si ya había pagado más de lo que debía).
@@ -681,10 +782,18 @@ class _DevolucionFormSheetState extends State<DevolucionFormSheet> {
                       _resumenSaldo(),
                     ],
 
-                    // 7. Método de reembolso — oculto en cambio sin diferencia
-                    if (!(_tipoOperacion == 'cambio' && _diferenciaNeta == 0)) ...[
+                    // 7. Qué se hace con lo que se le debe (regla de la tienda)
+                    if (_ventaDisp != null && _items.any((i) => i.seleccionado))
+                      ..._seccionDestino(),
+
+                    // 8. Cómo se mueve la plata (solo si se mueve)
+                    if (_metodoQueMueve != null) ...[
                       const SizedBox(height: 24),
                       _seccionMetodoPago(),
+                      if (_pideAutorizacion) ...[
+                        const SizedBox(height: 16),
+                        _seccionAutorizacion(),
+                      ],
                     ],
 
                     // 8. Observaciones (solo devolución; en cambio el motivo lo cubre)
@@ -902,6 +1011,7 @@ class _DevolucionFormSheetState extends State<DevolucionFormSheet> {
           color: _kOrange,
           onTap: () => setState(() {
             _tipoOperacion        = 'devolucion';
+            _destino              = null;
             _productosNuevos.clear();
             _resultadosProducto   = [];
             _cuentaSeleccionadaId = null;
@@ -916,7 +1026,10 @@ class _DevolucionFormSheetState extends State<DevolucionFormSheet> {
           icon: Icons.swap_horiz_rounded,
           selected: _tipoOperacion == 'cambio',
           color: _kGreen,
-          onTap: () => setState(() => _tipoOperacion = 'cambio'),
+          onTap: () => setState(() {
+            _tipoOperacion = 'cambio';
+            _destino       = null;
+          }),
         ),
       ]),
     ],
@@ -1187,7 +1300,7 @@ class _DevolucionFormSheetState extends State<DevolucionFormSheet> {
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: (esCambioConSobrante ? _metodos : _metodos).map((m) {
+          children: _metodos.where((m) => m.$1 != 'nota_credito').map((m) {
             final sel = esCambioConSobrante
                 ? _metodoPagoDiferencia == m.$1
                 : _metodoPago == m.$1;
@@ -1283,6 +1396,194 @@ class _DevolucionFormSheetState extends State<DevolucionFormSheet> {
   }
 
   // ─────────────────────────────────────────────────────
+  //  Qué se hace con lo que se le debe (regla de la tienda)
+  // ─────────────────────────────────────────────────────
+
+  List<Widget> _seccionDestino() {
+    final esCambio = _tipoOperacion == 'cambio';
+    if (esCambio && (_productosNuevos.isEmpty || _saldoADevolver <= 0)) return const [];
+    final r = _reparto;
+    if (r.aDeuda <= 0 && r.bonoObligado <= 0 && r.libre <= 0) return const [];
+    final fmt = NumberFormat.currency(locale: 'es_CO', symbol: '\$', decimalDigits: 0);
+    final opciones = _destinosPermitidos;
+    final elegido = _destinoElegido;
+    return [
+      const SizedBox(height: 24),
+      if (r.aDeuda > 0)
+        _notaDestino(Icons.account_balance_wallet_outlined,
+            'Era a crédito: ${fmt.format(r.aDeuda)} abonan a su deuda.', const Color(0xFF6D28D9)),
+      if (r.bonoObligado > 0)
+        _notaDestino(Icons.card_giftcard_rounded,
+            '${fmt.format(r.bonoObligado)} se pagaron con bono: vuelven como saldo a favor.', _kGreen),
+      if (r.libre > 0) ...[
+        if (opciones.isEmpty)
+          _notaDestino(Icons.info_outline_rounded,
+              esCambio
+                  ? 'En esta tienda el cambio tiene que ser por ${fmt.format(_totalDevuelto)} o más: '
+                      'faltan ${fmt.format(r.libre)}.'
+                  : 'En esta tienda no se devuelve plata ni se deja saldo a favor: haz un cambio.',
+              const Color(0xFFB45309))
+        else ...[
+          Text('¿Qué se hace con los ${fmt.format(r.libre)}${esCambio ? ' a su favor' : ''}?',
+              style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600,
+                  color: Colors.grey.shade600)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final d in opciones) _destinoChip(d, elegido == d),
+          ]),
+          if (elegido == Destino.bono) ...[
+            const SizedBox(height: 8),
+            Text('Se crea un bono a nombre de ${_ventaDisp!.clienteNombre}, '
+                'vence en ${_reglas.diasSaldoFavor} días. No sale plata de la caja.',
+                style: GoogleFonts.inter(fontSize: 12, color: _kTextMuted)),
+          ],
+        ],
+      ],
+    ];
+  }
+
+  Widget _notaDestino(IconData icono, String texto, Color color) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.07),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: color.withValues(alpha: 0.3)),
+          ),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(icono, size: 16, color: color),
+            const SizedBox(width: 8),
+            Expanded(child: Text(texto,
+                style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w500, color: color))),
+          ]),
+        ),
+      );
+
+  Widget _destinoChip(Destino d, bool sel) {
+    final plata = d == Destino.plata;
+    return GestureDetector(
+      onTap: () => setState(() {
+        _destino = d;
+        if (plata) {
+          _cuentaSeleccionadaId = _cuentaPorDefecto(
+              _tipoOperacion == 'cambio' ? _metodoPagoDiferencia : _metodoPago);
+        }
+      }),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: sel ? _kGreen.withValues(alpha: 0.08) : Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: sel ? _kGreen : _kBorder, width: sel ? 1.5 : 1),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(plata ? Icons.payments_rounded : Icons.card_giftcard_rounded,
+              size: 16, color: sel ? _kGreen : _kTextMuted),
+          const SizedBox(width: 6),
+          Text(plata ? 'Devolver en plata' : 'Saldo a favor (bono)', style: GoogleFonts.inter(
+            fontSize: 13, fontWeight: FontWeight.w500, color: sel ? _kGreen : _kTextMuted)),
+          if (plata && _reglas.pideAutorizacion) ...[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                  color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(6)),
+              child: Text('AUTORIZACIÓN', style: GoogleFonts.inter(
+                  fontSize: 9.5, fontWeight: FontWeight.w800, color: const Color(0xFFB45309))),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
+
+  // ─────────────────────────────────────────────────────
+  //  Autorización para devolver plata
+  // ─────────────────────────────────────────────────────
+
+  Widget _seccionAutorizacion() {
+    const ambar = Color(0xFFB45309);
+    final motivo = _motivoPlataCtrl.text.trim();
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFDE68A)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.verified_user_outlined, size: 16, color: ambar),
+          const SizedBox(width: 8),
+          Expanded(child: Text('Esta tienda pide autorización para devolver plata',
+              style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: ambar))),
+        ]),
+        const SizedBox(height: 10),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final m in motivosPlata)
+            _chipSimple(m, motivo == m, () => setState(() => _motivoPlataCtrl.text = m)),
+        ]),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _motivoPlataCtrl,
+          maxLength: 200,
+          onChanged: (_) => setState(() {}),
+          style: GoogleFonts.inter(fontSize: 14),
+          decoration: _inputDeco('¿Por qué se devuelve la plata?').copyWith(counterText: ''),
+        ),
+        if (!_reglas.pideClave)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('Tú puedes autorizarla: queda a tu nombre.',
+                style: GoogleFonts.inter(fontSize: 12, color: _kTextMuted)),
+          )
+        else ...[
+          const SizedBox(height: 12),
+          Text('¿Quién autoriza?', style: GoogleFonts.inter(fontSize: 12,
+              fontWeight: FontWeight.w600, color: Colors.grey.shade600)),
+          const SizedBox(height: 8),
+          if (_reglas.autorizadores.isEmpty)
+            Text('No hay supervisor ni admin para esta tienda. Pídele al admin que asigne uno.',
+                style: GoogleFonts.inter(fontSize: 12, color: Colors.red.shade600))
+          else
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final a in _reglas.autorizadores)
+                _chipSimple('${a.nombre} · ${a.rolTexto}', _autorizaId == a.id,
+                    () => setState(() => _autorizaId = a.id)),
+            ]),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _claveCtrl,
+            obscureText: true,
+            enableSuggestions: false,
+            autocorrect: false,
+            onChanged: (_) => setState(() {}),
+            style: GoogleFonts.inter(fontSize: 14),
+            decoration: _inputDeco('Contraseña de quien autoriza'),
+          ),
+        ],
+      ]),
+    );
+  }
+
+  Widget _chipSimple(String texto, bool sel, VoidCallback f) => GestureDetector(
+        onTap: f,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          decoration: BoxDecoration(
+            color: sel ? _kGreen : Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: sel ? _kGreen : _kBorder),
+          ),
+          child: Text(texto, style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600,
+              color: sel ? Colors.white : _kText)),
+        ),
+      );
+
+  // ─────────────────────────────────────────────────────
   //  Motivo del cambio — solo visible en tipoOperacion == cambio
   // ─────────────────────────────────────────────────────
 
@@ -1348,17 +1649,30 @@ class _DevolucionFormSheetState extends State<DevolucionFormSheet> {
     String labelTotal;
     Color  colorTotal;
 
-    if (_tipoOperacion == 'devolucion') {
-      totalDisplay = _totalDevuelto;
-      labelTotal   = 'Total a devolver';
-      colorTotal   = _kOrange;
-    } else if (_saldoPendiente > 0) {
+    final r = _reparto;
+    if (_tipoOperacion == 'cambio' && _saldoPendiente > 0) {
       totalDisplay = _saldoPendiente;
       labelTotal   = 'Diferencia a cobrar';
       colorTotal   = Colors.orange.shade700;
+    } else if (r.plata > 0) {
+      totalDisplay = r.plata;
+      labelTotal   = 'A devolver en plata';
+      colorTotal   = _tipoOperacion == 'cambio' ? Colors.blueGrey.shade700 : _kOrange;
+    } else if (r.aBono > 0) {
+      totalDisplay = r.aBono;
+      labelTotal   = 'Saldo a favor (bono)';
+      colorTotal   = _kGreen;
+    } else if (r.aDeuda > 0) {
+      totalDisplay = r.aDeuda;
+      labelTotal   = 'Abona a su deuda';
+      colorTotal   = const Color(0xFF6D28D9);
+    } else if (_tipoOperacion == 'devolucion') {
+      totalDisplay = _totalDevuelto;
+      labelTotal   = 'Total a devolver';
+      colorTotal   = _kOrange;
     } else if (_saldoADevolver > 0) {
       totalDisplay = _saldoADevolver;
-      labelTotal   = 'A devolver al cliente';
+      labelTotal   = 'A su favor';
       colorTotal   = Colors.blueGrey.shade700;
     } else {
       totalDisplay = _totalDevuelto;
@@ -1688,7 +2002,7 @@ class _DevolucionFormSheetState extends State<DevolucionFormSheet> {
           children: [
             Text(
               hayPendiente ? '⚠ Diferencia a cobrar'
-                  : hayDevolver ? '↩ Devolver al cliente'
+                  : hayDevolver ? '↩ A su favor'
                   : '✅ Sin diferencia',
               style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.bold, color: color),
             ),

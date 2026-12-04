@@ -67,11 +67,16 @@ class VentaService {
     required int    ventaId,
     required double monto,
     String          metodo = 'efectivo',
+    int?            cuentaDestino,   // a qué cuenta entró (transferencia o tarjeta)
   }) async {
     try {
       final response = await ApiClient.instance.post(
         '/ventas/$ventaId/abonar-credito/',
-        data: {'monto': monto, 'metodo': metodo},
+        data: {
+          'monto': monto,
+          'metodo': metodo,
+          if (metodo != 'efectivo' && cuentaDestino != null) 'cuenta_destino': cuentaDestino,
+        },
       );
       return {'success': true, 'data': response.data};
     } on DioException catch (e) {

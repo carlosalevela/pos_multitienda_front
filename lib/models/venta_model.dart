@@ -39,6 +39,9 @@ class VentaDisponibleModel {
   final bool                       aCredito;
   final double                     saldoPendiente;
   final String                     clienteNombre;
+  final int?                       clienteId;
+  /// Lo que se pagó con bono y aún no ha vuelto: vuelve como saldo a favor.
+  final double                     pagadoConBono;
 
   const VentaDisponibleModel({
     required this.ventaId,
@@ -49,6 +52,8 @@ class VentaDisponibleModel {
     this.aCredito = false,
     this.saldoPendiente = 0,
     this.clienteNombre = 'Consumidor Final',
+    this.clienteId,
+    this.pagadoConBono = 0,
   });
 
   factory VentaDisponibleModel.fromJson(Map<String, dynamic> j) =>
@@ -60,6 +65,8 @@ class VentaDisponibleModel {
         aCredito:       j['a_credito'] as bool? ?? false,
         saldoPendiente: double.tryParse(j['saldo_pendiente']?.toString() ?? '') ?? 0,
         clienteNombre:  j['cliente_nombre'] as String? ?? 'Consumidor Final',
+        clienteId:      j['cliente_id'] as int?,
+        pagadoConBono:  double.tryParse(j['pagado_con_bono']?.toString() ?? '') ?? 0,
         productos: (j['productos'] as List? ?? [])
             .map((p) => ProductoDisponibleModel.fromJson(p))
             .toList(),

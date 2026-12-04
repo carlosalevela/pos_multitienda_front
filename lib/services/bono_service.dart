@@ -87,15 +87,19 @@ class BonoService {
     int?    empresaId,
     int?    tiendaId,
     String? estado,
+    String? q,
   }) async {
     try {
+      // Sin tienda (o tienda 0) = todas: antes el superadmin mandaba la
+      // tienda 0 y no le salía ningún bono.
       final r = await ApiClient.instance.get(
         '/bonos/',
         queryParameters: {
-          'empresa_id': empresaId?.toString(),
-          'tienda_id':  tiendaId?.toString(),
-          'estado':     estado,
-        }..removeWhere((_, v) => v == null),
+          if (empresaId != null && empresaId > 0) 'empresa_id': '$empresaId',
+          if (tiendaId != null && tiendaId > 0) 'tienda_id': '$tiendaId',
+          if (estado != null && estado.isNotEmpty) 'estado': estado,
+          if (q != null && q.trim().isNotEmpty) 'q': q.trim(),
+        },
       );
       final items = (r.data as List).map((e) => Bono.fromJson(e as Map<String, dynamic>)).toList();
       return {'success': true, 'data': items};
@@ -114,11 +118,26 @@ class BonoService {
     }
   }
 
+  /// Resumen para el admin y el superadmin (por usar, vendidos, usados,
+  /// por vencer, estados y el saldo de cada empresa y tienda).
+  Future<Map<String, dynamic>> resumen({int? empresaId, int? tiendaId, required String desde,
+      required String hasta}) async {
+    final r = await ApiClient.instance.get('/bonos/resumen/', queryParameters: {
+      if (empresaId != null && empresaId > 0) 'empresa_id': '$empresaId',
+      if (tiendaId != null && tiendaId > 0) 'tienda_id': '$tiendaId',
+      'desde': desde,
+      'hasta': hasta,
+    });
+    return Map<String, dynamic>.from(r.data as Map);
+  }
+
   /// Cancela un bono (solo admin/superadmin). Pone saldo=0 y estado='cancelado'.
-  Future<Map<String, dynamic>> cancelarBono(String codigo) async {
+  /// [motivo] es obligatorio: queda guardado con quién y cuándo.
+  Future<Map<String, dynamic>> cancelarBono(String codigo, {required String motivo}) async {
     try {
       final r = await ApiClient.instance.patch(
         '/bonos/${Uri.encodeComponent(codigo.trim().toUpperCase())}/cancelar/',
+        data: {'motivo': motivo},
       );
       return {'success': true, 'data': r.data};
     } on DioException catch (e) {

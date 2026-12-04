@@ -132,6 +132,10 @@ class ThermalPrinterService {
     PaperSize                paperSize = PaperSize.mm80,
     bool                     esCopia   = false,
   }) async {
+    // Saldo a favor que quedó en un bono (en cambios viejos venía en la diferencia).
+    final aBono = dev.aBono > 0
+        ? dev.aBono
+        : (dev.tipoDiferencia == 'saldo_favor' ? (dev.diferencia ?? 0) : 0.0);
     final profile  = await CapabilityProfile.load();
     final gen      = Generator(paperSize, profile);
     final fmt      = NumberFormat('#,##0', 'es_CO');
@@ -244,13 +248,34 @@ class ThermalPrinterService {
       ],
 
       // ── Método y diferencia ─────────────────────────────────
-      if (!esCambio)
+      if (!esCambio && dev.reembolsado > 0)
         ...gen.row([
           PosColumn(text: 'Metodo:', width: 4, styles: const PosStyles()),
           PosColumn(text: _metodoLabel(dev.metodoDevolucion), width: 8,
               styles: PosStyles(align: PosAlign.right)),
         ]),
-      if (esCambio && (dev.diferencia ?? 0) > 0) ...[
+      if (dev.abonadoCredito > 0)
+        ...gen.row([
+          PosColumn(text: 'Abonado a su deuda:', width: 8, styles: const PosStyles()),
+          PosColumn(text: '\$${fmt.format(dev.abonadoCredito)}', width: 4,
+              styles: PosStyles(align: PosAlign.right)),
+        ]),
+      if (aBono > 0) ...[
+        ...gen.row([
+          PosColumn(text: 'Saldo a favor (bono):', width: 8, styles: PosStyles(bold: true)),
+          PosColumn(text: '\$${fmt.format(aBono)}', width: 4,
+              styles: PosStyles(align: PosAlign.right, bold: true)),
+        ]),
+        if (dev.bonoCodigo != null)
+          ...gen.text('Bono ${dev.bonoCodigo}${dev.bonoVence != null ? ' - vence ${dev.bonoVence!.day}/${dev.bonoVence!.month}/${dev.bonoVence!.year}' : ''}',
+              styles: PosStyles(bold: true)),
+      ],
+      if (dev.autorizadoPorNombre != null)
+        ...gen.text('Autorizo: ${dev.autorizadoPorNombre}'),
+      if (dev.motivoPlata.trim().isNotEmpty)
+        ...gen.text('Motivo: ${dev.motivoPlata.trim()}'),
+      if (esCambio && (dev.diferencia ?? 0) > 0 &&
+          (dev.tipoDiferencia == 'cobrar' || dev.tipoDiferencia == 'devolver')) ...[
         ...gen.row([
           PosColumn(
             text: dev.tipoDiferencia == 'cobrar' ? 'Cobrado al cliente:' : 'Devuelto al cliente:',

@@ -14,6 +14,7 @@ import '../../../providers/config_provider.dart';
 import '../../../providers/devoluciones_provider.dart';
 import '../../../services/caja_service.dart';
 import '../../../services/devolucion_print_service.dart';
+import '../../../services/devoluciones_service.dart';
 import '../../../services/inventario_service.dart';
 import '../../../services/venta_service.dart';
 import '../../clientes/widgets/cliente_contacto.dart' show pesosCO;
@@ -183,6 +184,8 @@ class _DevolucionesMovilScreenState extends State<DevolucionesMovilScreen> {
         caja = null; // sin red: que decida el servidor
       }
     }
+    // Regla de la tienda: si se devuelve plata, con autorización, saldo a favor…
+    final reglas = await DevolucionesService().reglas(t ?? 0);
     if (!mounted) return;
     final cuentas = context.read<ConfigProvider>().cuentas;
     DevolucionModel? creada;
@@ -190,6 +193,7 @@ class _DevolucionesMovilScreenState extends State<DevolucionesMovilScreen> {
       builder: (pageCtx) => NuevaDevolucionMovil(
         cuentas: cuentas,
         cajaAbierta: caja,
+        reglas: reglas,
         facturaInicial: factura,
         servicios: ServiciosNuevaDev(
           ventasDelDia: (d) async => (await _ventas.listarVentas(tiendaId: _tienda, fecha: fechaApi(d)))
@@ -236,13 +240,19 @@ class _DevolucionesMovilScreenState extends State<DevolucionesMovilScreen> {
   bool _imprimirUltima = true;
 
   String _mensajeCreada(DevolucionModel d) {
-    if (d.tipo == 'cambio') return 'Cambio DEV-${d.id} registrado.';
+    final bono = d.aBono > 0
+        ? ' Saldo a favor ${pesosCO(d.aBono)}${d.bonoCodigo != null ? ' en el bono ${d.bonoCodigo}' : ''}.'
+        : '';
+    if (d.tipo == 'cambio') return 'Cambio DEV-${d.id} registrado.$bono';
+    if (d.aBono > 0 && d.reembolsado <= 0 && d.abonadoCredito <= 0) {
+      return 'DEV-${d.id}: no sale plata.$bono';
+    }
     if (d.abonadoCredito > 0) {
       return d.reembolsado > 0
           ? 'DEV-${d.id}: ${pesosCO(d.abonadoCredito)} abonaron a su deuda y se le devuelven ${pesosCO(d.reembolsado)}.'
           : 'DEV-${d.id}: los ${pesosCO(d.abonadoCredito)} abonaron a su deuda. No se le entrega plata.';
     }
-    return 'Devolución DEV-${d.id} registrada.';
+    return 'Devolución DEV-${d.id} registrada.$bono';
   }
 
   /// (devolución creada, error)
@@ -260,6 +270,8 @@ class _DevolucionesMovilScreenState extends State<DevolucionesMovilScreen> {
         metodoPagoDiferencia: p.metodo,
         montoRecibido: p.montoRecibido,
         cuentaDestinoId: p.cuentaId,
+        destinoDiferencia: p.destinoDiferencia,
+        autorizacion: p.autorizacion,
       );
     } else {
       r = await _prov.crearDevolucion(
@@ -268,9 +280,17 @@ class _DevolucionesMovilScreenState extends State<DevolucionesMovilScreen> {
         detalles: p.detalles,
         observaciones: p.observaciones,
         cuentaDestinoId: p.cuentaId,
+        autorizacion: p.autorizacion,
       );
     }
     if (r['success'] != true) return (null, r['error']?.toString() ?? 'No se pudo registrar.');
+    // La respuesta es un resumen: se trae la devolución completa (bono,
+    // quién autorizó…) para el mensaje y el comprobante.
+    final id = (r['data'] is Map) ? (r['data'] as Map)['devolucion_id'] : null;
+    if (id is int) {
+      final completa = await DevolucionesService().getDevolucion(id);
+      if (completa != null) return (completa, null);
+    }
     try {
       final raw = r['data'];
       if (raw is Map<String, dynamic>) {

@@ -438,7 +438,10 @@ class ReciboPdfService {
     final dif = dev.diferencia ?? 0;
     final llevaTotal = dev.totalReemplazo ??
         (dev.reemplazos.isNotEmpty ? dev.reemplazos.fold<double>(0, (a, x) => a + x.subtotal) : dev.subtotalReemplazo);
-    final reembolso = dev.totalDevuelto - dev.abonadoCredito;
+    final reembolso = dev.reembolsado;
+    // Saldo a favor que quedó en un bono (en cambios viejos venía en la diferencia).
+    final aBono = dev.aBono > 0 ? dev.aBono : (tipoDif == 'saldo_favor' ? dif : 0.0);
+    final vence = dev.bonoVence;
 
     return r.documento([
       r.encabezado(dev.tiendaNombre, nit: nit, direccion: direccion, telefono: telefono, iva: false),
@@ -469,22 +472,29 @@ class ReciboPdfService {
           r.par('Lo devuelto vale', _p(dev.totalDevuelto), gris: true),
           r.par('Lo que se lleva vale', _p(llevaTotal), gris: true),
         ],
+        if (dev.abonadoCredito > 0) r.par('Abonado a su deuda', _p(dev.abonadoCredito)),
         if (tipoDif == 'cobrar' && dif > 0)
           r.caja('PAGÓ DE DIFERENCIA', dif)
         else if (tipoDif == 'devolver' && dif > 0)
           r.caja('SE LE DEVOLVIÓ', dif, tono: 'a')
-        else
+        else if (aBono <= 0 && dev.abonadoCredito <= 0)
           r.caja('CAMBIO EXACTO', 0),
-        if (dif > 0 && (dev.metodoPagoDiferencia ?? '').isNotEmpty)
+        if (aBono > 0) r.caja('SALDO A FAVOR', aBono),
+        if ((tipoDif == 'cobrar' || tipoDif == 'devolver') && dif > 0 && (dev.metodoPagoDiferencia ?? '').isNotEmpty)
           r.par('En ${_medio(dev.metodoPagoDiferencia!).toLowerCase()}', '', gris: true),
       ] else ...[
         r.total('DEVUELTO', dev.totalDevuelto),
-        if (dev.abonadoCredito > 0) ...[
-          r.par('Abonado a su deuda', _p(dev.abonadoCredito)),
-          if (reembolso > 0) r.par('Devuelto en ${_medio(dev.metodoDevolucion).toLowerCase()}', _p(reembolso)),
-        ] else
-          r.par('Devuelto en ${_medio(dev.metodoDevolucion).toLowerCase()}', _p(dev.totalDevuelto)),
+        if (dev.abonadoCredito > 0) r.par('Abonado a su deuda', _p(dev.abonadoCredito)),
+        if (aBono > 0) r.par('Saldo a favor (bono)', _p(aBono)),
+        if (reembolso > 0) r.par('Devuelto en ${_medio(dev.metodoDevolucion).toLowerCase()}', _p(reembolso)),
       ],
+      if (dev.bonoCodigo != null) ...[
+        pw.SizedBox(height: 3),
+        r.par('Bono ${dev.bonoCodigo}', vence == null ? '' : 'vence ${_fecha(vence)}'),
+        r.par('Úsalo como pago en tu próxima compra.', '', gris: true),
+      ],
+      if (dev.autorizadoPorNombre != null) r.par('Autorizó', _corto(dev.autorizadoPorNombre!), gris: true),
+      if (dev.motivoPlata.trim().isNotEmpty) r.par('Motivo: ${dev.motivoPlata.trim()}', '', gris: true),
       if (dev.observaciones.isNotEmpty) ...[
         pw.SizedBox(height: 4),
         r.par('Nota: ${dev.observaciones}', '', gris: true),

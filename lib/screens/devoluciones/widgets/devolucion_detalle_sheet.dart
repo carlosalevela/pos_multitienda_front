@@ -174,15 +174,35 @@ class DevolucionDetalleSheet extends StatelessWidget {
         border: Border.all(color: _kBorder),
       ),
       child: Column(children: [
-        if (!esCambio)
+        if (!esCambio && dev.reembolsado > 0)
           _InfoRow(icon: Icons.payment_rounded, label: 'Método',
               value: _metodoLabel(dev.metodoDevolucion)),
-        if (esCambio && dev.metodoPagoDiferencia != null && (dev.diferencia ?? 0) > 0)
+        if (esCambio && dev.metodoPagoDiferencia != null && (dev.diferencia ?? 0) > 0 &&
+            dev.tipoDiferencia != 'saldo_favor')
           _InfoRow(icon: Icons.payment_rounded, label: 'Pago diferencia',
               value: _metodoLabel(dev.metodoPagoDiferencia!)),
         if (esCambio && motivoLabel.isNotEmpty)
           _InfoRow(icon: Icons.info_outline_rounded, label: 'Motivo',
               value: motivoLabel),
+        if (dev.abonadoCredito > 0)
+          _InfoRow(icon: Icons.account_balance_wallet_outlined, label: 'Abonó a su deuda',
+              value: fmt.format(dev.abonadoCredito)),
+        if (dev.aBono > 0)
+          _InfoRow(icon: Icons.card_giftcard_rounded, label: 'Saldo a favor',
+              value: [
+                fmt.format(dev.aBono),
+                if (dev.bonoCodigo != null) 'bono ${dev.bonoCodigo}',
+                if (dev.bonoVence != null) 'vence ${DateFormat('dd/MM/yyyy').format(dev.bonoVence!)}',
+              ].join(' · ')),
+        if (!esCambio && dev.reembolsado > 0 && (dev.abonadoCredito > 0 || dev.aBono > 0))
+          _InfoRow(icon: Icons.payments_outlined, label: 'Le devolviste',
+              value: fmt.format(dev.reembolsado)),
+        if (dev.autorizadoPorNombre != null)
+          _InfoRow(icon: Icons.verified_user_outlined, label: 'Autorizó',
+              value: dev.autorizadoPorNombre!),
+        if (dev.motivoPlata.trim().isNotEmpty)
+          _InfoRow(icon: Icons.chat_bubble_outline_rounded, label: 'Por qué',
+              value: dev.motivoPlata.trim()),
         _InfoRow(icon: Icons.calendar_today_rounded, label: 'Fecha', value: date),
         if (obsDisplay.isNotEmpty)
           _InfoRow(icon: Icons.notes_rounded, label: 'Notas', value: obsDisplay),
@@ -316,7 +336,9 @@ class DevolucionDetalleSheet extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  tipoDif == 'cobrar' ? 'Cobrado al cliente' : 'Devuelto al cliente',
+                  tipoDif == 'cobrar'
+                      ? 'Cobrado al cliente'
+                      : tipoDif == 'saldo_favor' ? 'Saldo a favor (bono)' : 'Devuelto al cliente',
                   style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600,
                       color: tipoDif == 'cobrar' ? _kOrange : Colors.blueGrey.shade700),
                 ),
@@ -402,7 +424,9 @@ class DevolucionDetalleSheet extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    tipoDif == 'cobrar' ? 'Cobrado al cliente' : 'Devuelto al cliente',
+                    tipoDif == 'cobrar'
+                      ? 'Cobrado al cliente'
+                      : tipoDif == 'saldo_favor' ? 'Saldo a favor (bono)' : 'Devuelto al cliente',
                     style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600,
                         color: tipoDif == 'cobrar'
                             ? const Color(0xFFEA580C)

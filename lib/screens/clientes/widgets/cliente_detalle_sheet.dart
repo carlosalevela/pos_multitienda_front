@@ -16,6 +16,7 @@ import 'cliente_contacto.dart';
 import 'cliente_detalle_movil.dart';
 import 'clientes_movil.dart' show CM, cf, compactoPesos, iniciales;
 import 'separado_detalle_sheet.dart';
+import '../../../widgets/selector_cuenta_abono.dart';
 
 // ─────────────────────────────────────────────────────────────
 // Paleta — misma que clientes_screen.dart
@@ -567,9 +568,10 @@ extension _Movil on _ClienteDetalleSheetContentState {
         ventaId:        venta['id'] as int,
         numeroFactura:  '${venta['numero_factura'] ?? 'Venta ${venta['id']}'}',
         saldoPendiente: saldo,
-        onAbonar: (monto, metodo) async {
+        tiendaId:       venta['tienda_id'] as int?,
+        onAbonar: (monto, metodo, cuenta) async {
           final res = await VentaService().abonarCredito(
-              ventaId: venta['id'] as int, monto: monto, metodo: metodo);
+              ventaId: venta['id'] as int, monto: monto, metodo: metodo, cuentaDestino: cuenta);
           if (!ctx.mounted) return;
           Navigator.pop(ctx);
           _showSnack(
@@ -2177,9 +2179,10 @@ class _TabCredito extends StatelessWidget {
         ventaId:        venta['id'] as int,
         numeroFactura:  venta['numero_factura'] as String,
         saldoPendiente: saldo,
-        onAbonar: (monto, metodo) async {
+        tiendaId:       venta['tienda_id'] as int?,
+        onAbonar: (monto, metodo, cuenta) async {
           final res = await VentaService().abonarCredito(
-              ventaId: venta['id'] as int, monto: monto, metodo: metodo);
+              ventaId: venta['id'] as int, monto: monto, metodo: metodo, cuentaDestino: cuenta);
           if (!context.mounted) return;
           Navigator.pop(context);
           onSnack(
@@ -2301,13 +2304,15 @@ class _AbonarCreditoSheet extends StatefulWidget {
   final int    ventaId;
   final String numeroFactura;
   final double saldoPendiente;
-  final Future<void> Function(double monto, String metodo) onAbonar;
+  final int?   tiendaId;
+  final Future<void> Function(double monto, String metodo, int? cuenta) onAbonar;
 
   const _AbonarCreditoSheet({
     required this.ventaId,
     required this.numeroFactura,
     required this.saldoPendiente,
     required this.onAbonar,
+    this.tiendaId,
   });
 
   @override
@@ -2318,6 +2323,10 @@ class _AbonarCreditoSheetState extends State<_AbonarCreditoSheet> {
   final _montoCtrl = TextEditingController();
   String _metodo   = 'efectivo';
   bool   _loading  = false;
+  int?   _cuenta;
+  bool   _hayCuentas = false;
+
+  bool get _faltaCuenta => _metodo != 'efectivo' && _hayCuentas && _cuenta == null;
 
   static final _fmt = NumberFormat('#,##0', 'es_CO');
 
@@ -2332,8 +2341,9 @@ class _AbonarCreditoSheetState extends State<_AbonarCreditoSheet> {
     final monto = double.tryParse(_montoCtrl.text.trim());
     if (monto == null || monto <= 0) return;
     if (monto > widget.saldoPendiente) return;
+    if (_faltaCuenta) return;
     setState(() => _loading = true);
-    await widget.onAbonar(monto, _metodo);
+    await widget.onAbonar(monto, _metodo, _metodo == 'efectivo' ? null : _cuenta);
     if (mounted) setState(() => _loading = false);
   }
 
@@ -2443,11 +2453,20 @@ class _AbonarCreditoSheetState extends State<_AbonarCreditoSheet> {
             ),
           ],
         ]),
+        if (_metodo != 'efectivo') ...[
+          const SizedBox(height: 12),
+          SelectorCuentaAbono(
+            tiendaId: widget.tiendaId,
+            color: purple,
+            onCambio: (c) => setState(() => _cuenta = c),
+            onHayCuentas: (h) => setState(() => _hayCuentas = h),
+          ),
+        ],
         const SizedBox(height: 20),
         SizedBox(
           width: double.infinity, height: 48,
           child: ElevatedButton(
-            onPressed: _loading ? null : _confirmar,
+            onPressed: _loading || _faltaCuenta ? null : _confirmar,
             style: ElevatedButton.styleFrom(
               backgroundColor: purple,
               foregroundColor: Colors.white,

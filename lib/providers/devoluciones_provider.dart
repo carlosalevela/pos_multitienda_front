@@ -48,6 +48,7 @@ class DevolucionesProvider extends ChangeNotifier {
     required List<Map<String, dynamic>> detalles,
     String? observaciones,
     int?    cuentaDestinoId,
+    Autorizacion? autorizacion,
   }) async {
     if (_procesando) return {'success': false, 'error': 'Procesando'};
     _procesando = true;
@@ -60,6 +61,7 @@ class DevolucionesProvider extends ChangeNotifier {
         detalles: detalles,
         observaciones: observaciones,
         cuentaDestinoId: cuentaDestinoId,
+        autorizacion: autorizacion,
       );
 
       if (resp['success'] != true) {
@@ -89,6 +91,8 @@ class DevolucionesProvider extends ChangeNotifier {
     double? montoRecibido,
     int?    cuentaDestinoId,
     String  motivoCambio = 'averia',
+    String? destinoDiferencia,
+    Autorizacion? autorizacion,
   }) async {
     if (_procesando) return {'success': false, 'error': 'Procesando'};
     _procesando = true;
@@ -105,6 +109,8 @@ class DevolucionesProvider extends ChangeNotifier {
         montoRecibido: montoRecibido,
         cuentaDestinoId: cuentaDestinoId,
         motivoCambio: motivoCambio,
+        destinoDiferencia: destinoDiferencia,
+        autorizacion: autorizacion,
       );
 
       if (resp['success'] == true) {
@@ -149,6 +155,10 @@ class DevolucionesProvider extends ChangeNotifier {
 
     final resumen = nombresReemplazo.isNotEmpty ? nombresReemplazo : 'producto(s)';
 
+    final bono = data['bono_codigo']?.toString();
+    if (tipoDiferencia == 'saldo_favor' && bono != null) {
+      return 'Cambio realizado ✅ $resumen. Le quedan \$$diferencia a favor en el bono $bono';
+    }
     if (tipoDiferencia == 'exacto') {
       return 'Cambio realizado ✅ $resumen, sin diferencia de dinero';
     } else if (tipoDiferencia == 'cobrar') {

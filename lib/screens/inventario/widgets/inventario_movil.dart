@@ -4273,6 +4273,10 @@ LineaKardex describirMovimiento(MovimientoKardexMovil m) {
             // "Recuperado de averías → stock normal" repite el título.
             ocultarObs: obs?.startsWith('Recuperado de averías') ?? false),
         'manual'      => entra('Entrada manual'),
+        'producto_nuevo' => entra('Stock inicial · producto nuevo',
+            i: Icons.fiber_new_outlined, ocultarObs: true),
+        'importacion' => entra('Stock inicial · importado de Excel',
+            i: Icons.upload_file_outlined, ocultarObs: true),
         _             => entra('Entrada'),
       };
 
@@ -4315,6 +4319,17 @@ LineaKardex describirMovimiento(MovimientoKardexMovil m) {
             icono: Icons.tune_rounded,
             filtros: {FiltroKardex.ajustes},
             observacion: obs,
+          );
+        case 'edicion':
+          // Stock cambiado desde "Editar producto": queda en el nuevo valor.
+          return LineaKardex(
+            titulo: 'Cambiado al editar',
+            cantidad: '=$txt',
+            nota: 'quedó en',
+            tono: TonoMovil.gris,
+            icono: Icons.edit_outlined,
+            filtros: {FiltroKardex.ajustes},
+            observacion: obs?.replaceFirst('Cambiado al editar el producto ', ''),
           );
         case 'cancelacion_devolucion':
           return LineaKardex(
@@ -6082,6 +6097,7 @@ class FiltroActivoMovil {
 
 const ordenesInventario = {
   'nombre':      'Nombre A–Z',
+  'recientes':   'Más recientes',
   'stock':       'Menos stock',
   'precio_desc': 'Mayor precio',
   'precio_asc':  'Menor precio',
@@ -6114,6 +6130,9 @@ List<Producto> ordenarProductos(List<Producto> ps, String orden) {
         final c = a.precio.compareTo(b.precio);
         return c != 0 ? c : nombre(a, b);
       });
+    case 'recientes':
+      // El id crece con cada producto creado: el más alto es el último.
+      l.sort((a, b) => b.id.compareTo(a.id));
     default:
       l.sort(nombre);
   }
