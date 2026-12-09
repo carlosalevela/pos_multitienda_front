@@ -1,11 +1,11 @@
 // lib/screens/compras/movil/orden_movil.dart
 //
-// En el celular: detalle de una orden de compra, recibir la mercancía
-// fijando precios (con el margen en color) y la hoja para pagarle al
-// proveedor (efectivo o cuenta, y si salió del cajón).
+// En el celular: detalle de una orden de compra (con la factura del
+// proveedor y lo que ya llegó) y la hoja para pagarle al proveedor
+// (efectivo o cuenta, y si salió del cajón). Recibir está en
+// recibir_movil.dart.
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../models/cuenta_bancaria.dart';
 import '../../clientes/widgets/cliente_contacto.dart'
@@ -23,10 +23,6 @@ String _hora(DateTime f) {
 
 String _miles(num v) => v.round().toString()
     .replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.');
-double? _leer(String t) {
-  final d = t.replaceAll(RegExp(r'[^\d]'), '');
-  return d.isEmpty ? null : double.tryParse(d);
-}
 
 Widget _tarjeta(Widget child, {Color borde = CM.borde, EdgeInsets? padding}) => Container(
       padding: padding ?? const EdgeInsets.fromLTRB(12, 11, 12, 12),
@@ -61,10 +57,14 @@ class OrdenDetalleMovil extends StatelessWidget {
   final VoidCallback onPagar;
   final VoidCallback onPdf;
   final VoidCallback onCancelar;
+  /// La factura PDF del proveedor: verla o subirla (si aún no tiene).
+  final VoidCallback? onVerFactura;
+  final VoidCallback? onSubirFactura;
 
   const OrdenDetalleMovil({super.key, required this.orden, required this.hoy,
       required this.onRecibir, required this.onPagar, required this.onPdf,
-      required this.onCancelar, this.telefonoProveedor, this.cargando = false});
+      required this.onCancelar, this.telefonoProveedor, this.cargando = false,
+      this.onVerFactura, this.onSubirFactura});
 
   @override
   Widget build(BuildContext context) {
@@ -150,6 +150,10 @@ class OrdenDetalleMovil extends StatelessWidget {
                     ]),
                   ],
                 ])),
+                if (c['estado'] != 'cancelada') ...[
+                  const SizedBox(height: 8),
+                  _filaFactura(c),
+                ],
                 const SizedBox(height: 14),
                 Text('PRODUCTOS · ${detalles.length}', style: cf(size: 10.5, w: FontWeight.w800, color: CM.verdeOs, ls: .8)),
                 const SizedBox(height: 8),
@@ -162,13 +166,14 @@ class OrdenDetalleMovil extends StatelessWidget {
               style: cf(size: 12.5, color: CM.gris))),
           Text(pesosCO(numDe(c['total'])), style: cf(size: 17, w: FontWeight.w800, color: CM.oscuro)),
         ]),
-        if (esPendiente(c)) ...[
+        if (porRecibir(c)) ...[
           const SizedBox(height: 10),
           FilledButton.icon(
             onPressed: cargando ? null : onRecibir,
             style: botonVerde(),
             icon: const Icon(Icons.local_shipping_outlined, size: 19),
-            label: Text('Recibir mercancía', style: cf(size: 14, w: FontWeight.w800, color: Colors.white)),
+            label: Text(esParcial(c) ? 'Recibir lo que falta' : 'Recibir mercancía',
+                style: cf(size: 14, w: FontWeight.w800, color: Colors.white)),
           ),
         ] else if (porPagar(c)) ...[
           const SizedBox(height: 10),
@@ -197,8 +202,39 @@ class OrdenDetalleMovil extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       );
 
+  Widget _filaFactura(Map c) {
+    final f = c['factura'] is Map ? c['factura'] as Map : null;
+    return _tarjeta(Row(children: [
+      Container(
+        width: 30, height: 34, alignment: Alignment.center,
+        decoration: BoxDecoration(color: f != null ? const Color(0xFFFFE4E6) : const Color(0xFFF1F5F9),
+            borderRadius: BorderRadius.circular(6)),
+        child: Text('PDF', style: cf(size: 9, w: FontWeight.w800, color: f != null ? CM.rojo : CM.gris2)),
+      ),
+      const SizedBox(width: 10),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(f != null ? 'Factura del proveedor' : 'Sin factura del proveedor',
+            style: cf(size: 13, w: FontWeight.w800)),
+        Text(f != null ? '${f['nombre'] ?? ''}' : 'Súbela para guardarla con la orden',
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: cf(size: 11.5, color: CM.gris)),
+      ])),
+      if (f != null && onVerFactura != null)
+        TextButton(onPressed: onVerFactura,
+            child: Text('Ver', style: cf(size: 13, w: FontWeight.w800, color: CM.verdeOs)))
+      else if (f == null && onSubirFactura != null)
+        TextButton(onPressed: onSubirFactura,
+            child: Text('Subir', style: cf(size: 13, w: FontWeight.w800, color: CM.verdeOs))),
+    ]), padding: const EdgeInsets.fromLTRB(12, 8, 6, 8));
+  }
+
   Widget _producto(Map<String, dynamic> d) {
     final reps = [for (final r in (d['distribuciones'] as List? ?? const [])) Map<String, dynamic>.from(r as Map)];
+    final recibida = numDe(d['cantidad_recibida']);
+    final enParte = esParcial(orden) && recibida < numDe(d['cantidad']);
+    final cambios = [
+      if (d['cantidad_pedida'] != null) 'pediste ${_miles(numDe(d['cantidad_pedida']))}',
+      if (d['precio_orden'] != null) 'la orden decía ${pesosCO(numDe(d['precio_orden']))}',
+    ];
     final nuevo = d['producto'] == null;
     final cod = '${d['codigo_barras_input'] ?? ''}';
     return _tarjeta(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -220,15 +256,28 @@ class OrdenDetalleMovil extends StatelessWidget {
           Text(pesosCO(numDe(d['subtotal'])), style: cf(size: 13.5, w: FontWeight.w800)),
         ]),
       ]),
+      if (enParte || cambios.isNotEmpty) ...[
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 4, children: [
+          if (enParte)
+            etiquetaCompra('Llegaron ${_miles(recibida)} de ${_miles(numDe(d['cantidad']))}',
+                const Color(0xFF92400E), const Color(0xFFFEF3C7)),
+          if (cambios.isNotEmpty)
+            Text(cambios.join(' · '), style: cf(size: 11, color: CM.gris2)),
+        ]),
+      ],
       if (reps.isNotEmpty) ...[
         const SizedBox(height: 8),
         Wrap(spacing: 6, runSpacing: 6, children: [
           for (final r in reps)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(color: const Color(0xFFECFDF5), borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(
+                  color: r['es_bodega'] == true ? const Color(0xFFFFF7ED) : const Color(0xFFECFDF5),
+                  borderRadius: BorderRadius.circular(8)),
               child: Text('${r['tienda_nombre'] ?? 'Tienda'} · ${_miles(numDe(r['cantidad']))}',
-                  style: cf(size: 11, w: FontWeight.w700, color: CM.verdeOs)),
+                  style: cf(size: 11, w: FontWeight.w700,
+                      color: r['es_bodega'] == true ? const Color(0xFF7C2D12) : CM.verdeOs)),
             ),
         ]),
       ],
@@ -246,8 +295,11 @@ class FormaPago extends StatefulWidget {
   final bool cajaAbierta;
   final DateTime hoy;
   final ValueChanged<Map<String, dynamic>> onCambio;
+
+  /// Lo que ya se había elegido (metodo_pago, cuenta_bancaria, fecha, de_caja).
+  final Map<String, dynamic>? inicial;
   const FormaPago({super.key, required this.cuentas, required this.cajaAbierta,
-      required this.hoy, required this.onCambio});
+      required this.hoy, required this.onCambio, this.inicial});
 
   @override
   State<FormaPago> createState() => _FormaPagoState();
@@ -263,6 +315,13 @@ class _FormaPagoState extends State<FormaPago> {
   void initState() {
     super.initState();
     if (widget.cuentas.length == 1) _cuenta = widget.cuentas.first.id;
+    final i = widget.inicial;
+    if (i != null) {
+      _metodo = '${i['metodo_pago'] ?? _metodo}';
+      if (i['cuenta_bancaria'] is int) _cuenta = i['cuenta_bancaria'] as int;
+      _deCaja = i['de_caja'] == true;
+      _fecha = DateTime.tryParse('${i['fecha']}') ?? _fecha;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _avisar());
   }
 
@@ -474,236 +533,5 @@ class _HojaPagoProveedorState extends State<HojaPagoProveedor> {
         ]),
       ),
     );
-  }
-}
-
-// ══════════════════════════════════════════════════════════════
-// RECIBIR
-// ══════════════════════════════════════════════════════════════
-
-class ResultadoRecibir {
-  final Map<String, double> precios;
-  final Map<String, double> preciosMayoreo;
-  final Map<String, dynamic>? pago;
-  const ResultadoRecibir(this.precios, this.preciosMayoreo, this.pago);
-}
-
-class RecibirMovil extends StatefulWidget {
-  final Map<String, dynamic> orden;
-  final bool manejaMayoreo;
-  final List<CuentaBancaria> cuentas;
-  final bool cajaAbierta;
-  final DateTime hoy;
-  /// null si se recibió; si no, el error.
-  final Future<String?> Function(ResultadoRecibir r) onConfirmar;
-  const RecibirMovil({super.key, required this.orden, required this.manejaMayoreo,
-      required this.cuentas, required this.cajaAbierta, required this.hoy, required this.onConfirmar});
-
-  @override
-  State<RecibirMovil> createState() => _RecibirMovilState();
-}
-
-class _RecibirMovilState extends State<RecibirMovil> {
-  late final List<Map<String, dynamic>> _det = [
-    for (final d in (widget.orden['detalles'] as List? ?? const [])) Map<String, dynamic>.from(d as Map),
-  ];
-  final Map<String, TextEditingController> _venta = {}, _mayoreo = {};
-  Map<String, dynamic>? _pago;
-  bool _guardando = false;
-  String? _error;
-
-  bool get _contado => !esCredito(widget.orden);
-
-  @override
-  void initState() {
-    super.initState();
-    for (final d in _det) {
-      final id = '${d['id']}';
-      final venta = precioSugerido(d);
-      var mayoreo = precioSugerido(d, mayoreo: true);
-      // El de mayoreo sugerido nunca por encima del de venta.
-      if (numDe(d['precio_mayoreo']) <= 0 && mayoreo > venta) mayoreo = venta;
-      _venta[id] = TextEditingController(text: _miles(venta));
-      _mayoreo[id] = TextEditingController(text: _miles(mayoreo));
-    }
-  }
-
-  @override
-  void dispose() {
-    for (final c in [..._venta.values, ..._mayoreo.values]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  List<String> get _bajoCosto => [
-        for (final d in _det)
-          if ((_leer(_venta['${d['id']}']!.text) ?? 0) > 0 &&
-              (_leer(_venta['${d['id']}']!.text) ?? 0) < numDe(d['precio_unitario']))
-            nombreProducto(d),
-      ];
-
-  Future<void> _confirmar() async {
-    final precios = <String, double>{}, mayoreo = <String, double>{};
-    for (final d in _det) {
-      final id = '${d['id']}';
-      final v = _leer(_venta[id]!.text);
-      if (v == null || v <= 0) {
-        setState(() => _error = 'Escribe el precio de venta de ${nombreProducto(d)}.');
-        return;
-      }
-      precios[id] = v;
-      if (widget.manejaMayoreo) {
-        final m = _leer(_mayoreo[id]!.text);
-        if (m != null && m > 0) mayoreo[id] = m;
-      }
-    }
-    if (_contado && _pago?['metodo_pago'] == 'transferencia' && widget.cuentas.isNotEmpty &&
-        _pago?['cuenta_bancaria'] == null) {
-      setState(() => _error = 'Elige de qué cuenta salió el pago.');
-      return;
-    }
-    setState(() {
-      _guardando = true;
-      _error = null;
-    });
-    final e = await widget.onConfirmar(ResultadoRecibir(precios, mayoreo, _contado ? _pago : null));
-    if (mounted) {
-      setState(() {
-        _guardando = false;
-        _error = e;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final o = widget.orden;
-    final venc = fechaDe(o['fecha_vencimiento']);
-    final bajos = _bajoCosto;
-    return Scaffold(
-      backgroundColor: CM.fondo,
-      appBar: AppBar(
-        backgroundColor: Colors.white, surfaceTintColor: Colors.white, foregroundColor: CM.verdeOs,
-        titleSpacing: 0,
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Recibir ${o['numero_orden'] ?? ''}', style: cf(size: 16, w: FontWeight.w800, color: CM.oscuro)),
-          Text('Revisa los precios de venta antes de confirmar', style: cf(size: 11, color: CM.gris2)),
-        ]),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 20),
-        children: [
-          for (final d in _det) ...[_tarjetaPrecio(d), const SizedBox(height: 8)],
-          if (bajos.isNotEmpty)
-            Container(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-              decoration: BoxDecoration(color: const Color(0xFFFFF1F2), borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFFECDD3), width: 1.5)),
-              child: Row(children: [
-                const Icon(Icons.warning_amber_rounded, color: CM.rojo, size: 18),
-                const SizedBox(width: 8),
-                Expanded(child: Text('${bajos.join(', ')} quedaría${bajos.length == 1 ? '' : 'n'} a menos de lo que costó.',
-                    style: cf(size: 12.5, w: FontWeight.w600, color: const Color(0xFF9F1239)))),
-              ]),
-            ),
-          if (_contado) ...[
-            const SizedBox(height: 14),
-            _tarjeta(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('Es de contado: se paga ahora', style: cf(size: 13.5, w: FontWeight.w800)),
-              Text('Queda como gasto de Proveedor por ${pesosCO(numDe(o['total']))}.',
-                  style: cf(size: 12, color: CM.gris)),
-              const SizedBox(height: 12),
-              FormaPago(cuentas: widget.cuentas, cajaAbierta: widget.cajaAbierta, hoy: widget.hoy,
-                  onCambio: (p) => _pago = p),
-            ])),
-          ],
-          if (_error != null) ...[
-            const SizedBox(height: 10),
-            Text(_error!, style: cf(size: 12.5, w: FontWeight.w700, color: CM.rojo)),
-          ],
-        ],
-      ),
-      bottomNavigationBar: _barraAbajo([
-        Row(children: [
-          Expanded(child: Text(
-              _contado ? 'De contado' : venc == null ? 'A crédito' : 'Es a crédito: se paga el ${venc.day} ${_meses[venc.month]}',
-              style: cf(size: 12.5, color: CM.gris))),
-          Text(pesosCO(numDe(o['total'])), style: cf(size: 16, w: FontWeight.w800, color: CM.oscuro)),
-        ]),
-        const SizedBox(height: 10),
-        FilledButton.icon(
-          onPressed: _guardando ? null : _confirmar,
-          style: botonVerde(),
-          icon: _guardando
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
-              : const Icon(Icons.check_rounded, size: 19),
-          label: Text('Confirmar recepción', style: cf(size: 14, w: FontWeight.w800, color: Colors.white)),
-        ),
-      ]),
-    );
-  }
-
-  Widget _tarjetaPrecio(Map<String, dynamic> d) {
-    final id = '${d['id']}';
-    final costo = numDe(d['precio_unitario']);
-    final venta = _leer(_venta[id]!.text) ?? 0;
-    final (txt, nivel) = textoMargen(costo, venta);
-    final (col, bg) = switch (nivel) {
-      0 => (CM.verdeOs, CM.borde),
-      1 => (const Color(0xFF92400E), const Color(0xFFFEF3C7)),
-      _ => (CM.rojo, const Color(0xFFFFE4E6)),
-    };
-    Widget campo(String t, TextEditingController c) => Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(t, style: cf(size: 10.5, w: FontWeight.w600, color: CM.gris2)),
-            const SizedBox(height: 3),
-            TextField(
-              controller: c,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))],
-              onChanged: (_) => setState(() {}),
-              style: cf(size: 13.5, w: FontWeight.w800),
-              decoration: InputDecoration(
-                isDense: true, prefixText: r'$ ', prefixStyle: cf(size: 13, w: FontWeight.w700, color: CM.gris2),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10),
-                    borderSide: const BorderSide(color: CM.borde, width: 1.4)),
-                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10),
-                    borderSide: const BorderSide(color: CM.verde, width: 1.6)),
-              ),
-            ),
-          ]),
-        );
-    return _tarjeta(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
-        Expanded(child: Text(nombreProducto(d), style: cf(size: 13, w: FontWeight.w800))),
-        Text('Llegan ${_miles(numDe(d['cantidad']))}', style: cf(size: 11, w: FontWeight.w600, color: CM.gris2)),
-      ]),
-      const SizedBox(height: 8),
-      Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Costo', style: cf(size: 10.5, w: FontWeight.w600, color: CM.gris2)),
-            const SizedBox(height: 3),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
-              decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFE2E8F0))),
-              child: Text(pesosCO(costo), style: cf(size: 13.5, w: FontWeight.w800, color: CM.gris)),
-            ),
-          ]),
-        ),
-        const SizedBox(width: 8),
-        campo('Precio venta', _venta[id]!),
-        if (widget.manejaMayoreo) ...[
-          const SizedBox(width: 8),
-          campo('Mayoreo', _mayoreo[id]!),
-        ],
-      ]),
-      const SizedBox(height: 8),
-      Align(alignment: Alignment.centerLeft, child: etiquetaCompra(txt, col, bg)),
-    ]));
   }
 }

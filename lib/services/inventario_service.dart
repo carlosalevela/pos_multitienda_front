@@ -619,4 +619,84 @@ class InventarioService {
       return {'success': false, 'error': 'Error inesperado'};
     }
   }
+
+  // ── Plantilla para reorganizar (separar por diseño) ────
+
+  /// El Excel para llenar en la tienda. Solo admin.
+  Future<Map<String, dynamic>> descargarPlantillaReorganizar(int tiendaId) async {
+    try {
+      final r = await ApiClient.instance.get(
+        '/productos/plantilla-reorganizar/',
+        queryParameters: {'tienda_id': tiendaId.toString()},
+        options: Options(
+          responseType: ResponseType.bytes,
+          receiveTimeout: const Duration(seconds: 60),
+        ),
+      );
+      return {'success': true, 'bytes': r.data as List<int>};
+    } on DioException catch (e) {
+      return {'success': false, 'error': _extractError(e, 'No se pudo descargar la plantilla')};
+    } catch (_) {
+      return {'success': false, 'error': 'No se pudo descargar la plantilla'};
+    }
+  }
+
+  /// Sube la plantilla llena. [aplicar] false = solo dice qué va a cambiar.
+  /// Si la plantilla tiene errores, el servidor responde 400 con la misma
+  /// revisión: se devuelve en 'data' para mostrarlos.
+  Future<Map<String, dynamic>> subirPlantillaReorganizar({
+    required int       tiendaId,
+    required List<int> fileBytes,
+    required String    fileName,
+    required bool      aplicar,
+  }) async {
+    try {
+      final r = await ApiClient.instance.post(
+        '/productos/plantilla-reorganizar/',
+        data: FormData.fromMap({
+          'tienda_id': tiendaId.toString(),
+          'aplicar':   aplicar ? '1' : '0',
+          'archivo':   MultipartFile.fromBytes(fileBytes, filename: fileName),
+        }),
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return {'success': true, 'data': Map<String, dynamic>.from(r.data as Map)};
+    } on DioException catch (e) {
+      final d = e.response?.data;
+      return {
+        'success': false,
+        'error': _extractError(e, 'No se pudo revisar la plantilla'),
+        if (d is Map && d['errores'] is List) 'data': Map<String, dynamic>.from(d),
+      };
+    } catch (_) {
+      return {'success': false, 'error': 'No se pudo revisar la plantilla'};
+    }
+  }
+
+  // ── Reorganizar desde la app (solo admin) ──────────────
+
+  /// Productos agrupados por código, con las unidades de cada tienda.
+  Future<Map<String, dynamic>> cargarReorganizar() async {
+    try {
+      final r = await ApiClient.instance.get('/productos/reorganizar/',
+          options: Options(receiveTimeout: const Duration(seconds: 60)));
+      return {'success': true, 'data': Map<String, dynamic>.from(r.data as Map)};
+    } on DioException catch (e) {
+      return {'success': false, 'error': _extractError(e, 'No se pudo cargar el inventario')};
+    } catch (_) {
+      return {'success': false, 'error': 'No se pudo cargar el inventario'};
+    }
+  }
+
+  /// [ruta]: 'separar', 'codigo-propio', 'unir' o 'baja'.
+  Future<Map<String, dynamic>> accionReorganizar(String ruta, Map<String, dynamic> cuerpo) async {
+    try {
+      final r = await ApiClient.instance.post('/productos/reorganizar/$ruta/', data: cuerpo);
+      return {'success': true, 'data': Map<String, dynamic>.from(r.data as Map)};
+    } on DioException catch (e) {
+      return {'success': false, 'error': _extractError(e, 'No se pudo guardar')};
+    } catch (_) {
+      return {'success': false, 'error': 'No se pudo guardar'};
+    }
+  }
 }

@@ -50,6 +50,7 @@ class TicketParkado {
       'cantidad':            i.cantidad,
       'descuento':           i.descuento,
       'precioPersonalizado': i.precioPersonalizado,
+      'mayoreoManual':       i.mayoreoManual,
     }).toList(),
   };
 
@@ -59,6 +60,7 @@ class TicketParkado {
         producto:  Producto.fromJson(e['producto'] as Map<String, dynamic>),
         cantidad:  (e['cantidad'] as num).toInt(),
         descuento: (e['descuento'] as num).toDouble(),
+        mayoreoManual: e['mayoreoManual'] == true,
       );
       if (e['precioPersonalizado'] != null) {
         item.precioPersonalizado = (e['precioPersonalizado'] as num).toDouble();
@@ -108,6 +110,12 @@ class PosProvider extends ChangeNotifier {
   double _mixtoEfectivo    = 0;
   String _mixtoOtroMetodo  = 'transferencia';
   int?   _cuentaDestinoId;
+  // Transferencia / tarjeta: el cajero revisó el comprobante o el datáfono
+  // aprobó. La referencia es opcional y queda en las observaciones de la venta.
+  bool   _pagoVerificado = false;
+  String _referenciaPago = '';
+  // El último producto que entró: va arriba en la lista con «Nuevo».
+  int?   _ultimoProductoId;
 
   // ── Bono ──────────────────────────────────────────────
   String  _codigoBono        = '';
@@ -145,6 +153,13 @@ class PosProvider extends ChangeNotifier {
   Map<String, dynamic>?      get ultimaVenta        => _ultimaVenta;
 
   double get total             => _carrito.fold(0, (sum, item) => sum + item.subtotal);
+  int    get unidades          => _carrito.fold(0, (sum, item) => sum + item.cantidad);
+  /// Cuánto se ahorra el cliente por los productos al por mayor.
+  double get ahorroMayoreo     => _carrito.fold(0, (sum, item) => sum + item.ahorroMayoreo);
+  int    get lineasMayoreo     => _carrito.where((i) => i.aplicaMayoreo).length;
+  bool   get pagoVerificado    => _pagoVerificado;
+  String get referenciaPago    => _referenciaPago;
+  int?   get ultimoProductoId  => _ultimoProductoId;
   double get totalConDescuento => (total - _descuento).clamp(0, double.infinity);
   double get vuelto            => (_montoRecibido - totalConDescuento).clamp(0, double.infinity);
   double get mixtoEfectivo     => _mixtoEfectivo;
@@ -187,7 +202,20 @@ class PosProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setPagoVerificado(bool v) {
+    _pagoVerificado = v;
+    notifyListeners();
+  }
+
+  void setReferenciaPago(String v) {
+    _referenciaPago = v.trim();
+  }
+
   void setMetodoPago(String metodo) {
+    if (metodo != _metodoPago) {
+      _pagoVerificado = false;
+      _referenciaPago = '';
+    }
     _metodoPago = metodo;
     if (metodo == 'mixto') _mixtoEfectivo = 0;
     if (metodo == 'efectivo' || metodo == 'credito') _cuentaDestinoId = null;
@@ -215,16 +243,24 @@ class PosProvider extends ChangeNotifier {
   }
 
   void setCuentaDestino(int? id) {
+    if (id != _cuentaDestinoId) _pagoVerificado = false;
     _cuentaDestinoId = id;
     notifyListeners();
   }
 
   void setMixtoEfectivo(double monto) {
-    _mixtoEfectivo = monto.clamp(0, totalConDescuento);
+    final nuevo = monto.clamp(0, totalConDescuento).toDouble();
+    // Cambió lo que va por transferencia o tarjeta: hay que volver a revisar.
+    if (nuevo != _mixtoEfectivo) _pagoVerificado = false;
+    _mixtoEfectivo = nuevo;
     notifyListeners();
   }
 
   void setMixtoOtroMetodo(String metodo) {
+    if (metodo != _mixtoOtroMetodo) {
+      _cuentaDestinoId = null;
+      _pagoVerificado  = false;
+    }
     _mixtoOtroMetodo = metodo;
     notifyListeners();
   }
@@ -235,12 +271,17 @@ class PosProvider extends ChangeNotifier {
   }
 
   void setDescuento(double valor) {
-    _descuento = valor.clamp(0, total);
-    notifyListeners();
+    _cambiarDescuento(valor.clamp(0, total).toDouble());
   }
 
   void setDescuentoPorcentaje(int pct) {
-    _descuento = total * pct.clamp(0, 100) / 100;
+    _cambiarDescuento(total * pct.clamp(0, 100) / 100);
+  }
+
+  /// Si cambia el total, el comprobante o el datáfono revisado ya no sirve.
+  void _cambiarDescuento(double nuevo) {
+    if (nuevo != _descuento) _pagoVerificado = false;
+    _descuento = nuevo;
     notifyListeners();
   }
 
@@ -307,10 +348,13 @@ class PosProvider extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      final eraMayoreo = _carrito[index].aplicaMayoreo;
-      _carrito[index].cantidad++;
-      if (!eraMayoreo && _carrito[index].aplicaMayoreo) {
-        _successMsg = '¡Precio mayoreo activado: \$${_carrito[index].precioUnitario.toStringAsFixed(0)}/ud!';
+      final item = _carrito.removeAt(index);
+      final eraMayoreo = item.aplicaMayoreo;
+      item.cantidad++;
+      // Lo último que entra queda arriba en la lista.
+      _carrito.add(item);
+      if (!eraMayoreo && item.aplicaMayoreo) {
+        _successMsg = '¡Precio mayoreo activado: \$${item.precioUnitario.toStringAsFixed(0)}/ud!';
       } else {
         _successMsg = '';
       }
@@ -318,6 +362,7 @@ class PosProvider extends ChangeNotifier {
       _carrito.add(ItemCarrito(producto: producto));
       _successMsg = '';
     }
+    _ultimoProductoId = producto.id;
     _errorMsg = '';
     notifyListeners();
   }
@@ -357,6 +402,18 @@ class PosProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Botón «MAYOR»: cobra ese producto al por mayor aunque no llegue al
+  /// mínimo. Si ya llegó, es automático y no se puede quitar.
+  void alternarMayoreo(int index) {
+    if (index < 0 || index >= _carrito.length) return;
+    final item = _carrito[index];
+    if (!item.puedeMayoreo || item.mayoreoAutomatico) return;
+    item.mayoreoManual = !item.mayoreoManual;
+    _successMsg = '';
+    _ajustarDescuento();
+    notifyListeners();
+  }
+
   // ✅ FIX: ajusta descuento si el total baja al eliminar
   void eliminarItem(int index) {
     _carrito.removeAt(index);
@@ -380,6 +437,9 @@ class PosProvider extends ChangeNotifier {
     _bonoOtroMetodo        = null;
     _bonoOtroCuentaId      = null;
     _bonoEfectivoRecibido  = 0;
+    _pagoVerificado        = false;
+    _referenciaPago        = '';
+    _ultimoProductoId      = null;
     notifyListeners();
   }
 
@@ -412,6 +472,9 @@ class PosProvider extends ChangeNotifier {
     _errorMsg        = '';
     _successMsg      = '';
     _numeroActual    = null;
+    _pagoVerificado  = false;
+    _referenciaPago  = '';
+    _ultimoProductoId = null;
     _guardarTickets();
     notifyListeners();
     return true;
@@ -446,6 +509,9 @@ class PosProvider extends ChangeNotifier {
     _mixtoEfectivo   = snap.mixtoEfectivo;
     _mixtoOtroMetodo = snap.mixtoOtroMetodo;
     _numeroActual    = snap.numero;
+    _pagoVerificado  = false;
+    _referenciaPago  = '';
+    _ultimoProductoId = snap.carrito.isNotEmpty ? snap.carrito.last.producto.id : null;
     _errorMsg        = '';
     _successMsg      = '';
     _guardarTickets();
@@ -587,6 +653,7 @@ class PosProvider extends ChangeNotifier {
         'cantidad':        item.cantidad.toString(),
         'precio_unitario': item.precioUnitario.toString(),
         'descuento':       item.descuento.toString(),
+        if (item.esMayoreoManual) 'mayoreo_manual': true,
       }).toList();
 
       // Determinar método de pago final y pagos para bono parcial
@@ -625,6 +692,8 @@ class PosProvider extends ChangeNotifier {
         pagos:           pagos,
         cuentaDestinoId: cuentaDestino,
         codigoBono:      _metodoPago == 'bono' ? _codigoBono : null,
+        observaciones:   _referenciaPago.isNotEmpty
+            ? 'Ref. del pago: $_referenciaPago' : null,
       );
 
       if (result['success'] == true) {
@@ -654,6 +723,8 @@ class PosProvider extends ChangeNotifier {
       return false;
     } finally {
       _procesando = false;
+      // Sin esto el botón Confirmar seguía girando tras un error.
+      notifyListeners();
     }
   }
 
@@ -676,6 +747,7 @@ class PosProvider extends ChangeNotifier {
         producto:           fresco,
         cantidad:           nuevaCantidad,
         descuento:          item.descuento,
+        mayoreoManual:      item.mayoreoManual,
       )..precioPersonalizado = item.precioPersonalizado);
     }
     _carrito = nuevos;

@@ -1,6 +1,7 @@
 // lib/services/etiqueta_service.dart
 
 import 'dart:convert';
+import 'dart:math' show min;
 import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -13,7 +14,7 @@ String fmtPrecio(dynamic v) {
   if (d == null) return '—';
   return d.toStringAsFixed(0).replaceAllMapped(
     RegExp(r'(\d)(?=(\d{3})+$)'),
-    (m) => '${m[1]},',
+    (m) => '${m[1]}.',
   );
 }
 
@@ -94,6 +95,10 @@ class PlantillaEtiqueta {
   bool   mostrarTienda;
   bool   mostrarCategoria;
   String barcodeType; // 'code128' | 'ean13' | 'ean8' | 'qrcode' | 'code39'
+  /// 'centrado': nombre arriba, barras al medio y «código · precio» abajo,
+  /// todo centrado y con margen (no usa [posiciones]).
+  /// 'libre': cada elemento donde se arrastró en el editor.
+  String estilo;
   Map<String, ElemPos> posiciones;
 
   PlantillaEtiqueta({
@@ -106,6 +111,7 @@ class PlantillaEtiqueta {
     required this.mostrarTienda,
     required this.mostrarCategoria,
     this.barcodeType = 'code128',
+    this.estilo = 'centrado',
     required this.posiciones,
   });
 
@@ -162,6 +168,7 @@ class PlantillaEtiqueta {
     'mostrarTienda':        mostrarTienda,
     'mostrarCategoria':     mostrarCategoria,
     'barcodeType':          barcodeType,
+    'estilo':               estilo,
     'posiciones': posiciones.map((k, v) => MapEntry(k, v.toJson())),
   };
 
@@ -185,6 +192,7 @@ class PlantillaEtiqueta {
       mostrarTienda:        j['mostrarTienda']        as bool?   ?? false,
       mostrarCategoria:     j['mostrarCategoria']     as bool?   ?? false,
       barcodeType:          j['barcodeType']          as String? ?? 'code128',
+      estilo:               j['estilo']               as String? ?? 'centrado',
       posiciones:           pos,
     );
   }
@@ -199,6 +207,7 @@ class PlantillaEtiqueta {
     bool?                 mostrarTienda,
     bool?                 mostrarCategoria,
     String?               barcodeType,
+    String?               estilo,
     Map<String, ElemPos>? posiciones,
   }) =>
       PlantillaEtiqueta(
@@ -211,6 +220,7 @@ class PlantillaEtiqueta {
         mostrarTienda:        mostrarTienda        ?? this.mostrarTienda,
         mostrarCategoria:     mostrarCategoria     ?? this.mostrarCategoria,
         barcodeType:          barcodeType          ?? this.barcodeType,
+        estilo:               estilo               ?? this.estilo,
         posiciones:           posiciones           ?? Map.from(this.posiciones),
       );
 
@@ -338,6 +348,9 @@ class EtiquetaService {
     Map<String, dynamic> producto, {
     bool negritaForzada = false,
   }) {
+    if (p.estilo == 'centrado') {
+      return _labelCentrado(p, producto, negritaForzada: negritaForzada);
+    }
     final pos = p.posiciones;
 
     final codigoBase         = (producto['codigo_barras']   as String?)?.trim() ?? '';
@@ -449,6 +462,174 @@ class EtiquetaService {
           ),
       ]),
     );
+  }
+
+  // ── Diseño centrado ───────────────────────────────────────────
+
+  /// Margen interno de la etiqueta centrada. Si el rollo corre un poco,
+  /// lo impreso no llega al borde y no sale cortado.
+  static const margenInternoMm = 1.5;
+
+  /// Puntos por mm de la impresora térmica (203 ppp).
+  static const _puntosPorMm = 203 / 25.4;
+
+  /// Ancho del código de barras para que cada barra mida un número entero
+  /// de puntos de la impresora: así las barras salen parejas y el lector
+  /// las lee. Nunca pasa de [maxMm].
+  static double anchoBarrasMm(pw.Barcode bc, String data, double maxMm) {
+    try {
+      final barras = bc
+          .make(data, width: 1000, height: 10)
+          .whereType<pw.BarcodeBar>()
+          .toList();
+      if (barras.isEmpty) return maxMm;
+      final modulo  = barras.map((b) => b.width).reduce(min);
+      final modulos = (1000 / modulo).round();
+      final puntos  = (maxMm * _puntosPorMm / modulos).floor();
+      if (puntos < 1) return maxMm;
+      return modulos * puntos / _puntosPorMm;
+    } catch (_) {
+      return maxMm;
+    }
+  }
+
+  pw.Widget _labelCentrado(
+    PlantillaEtiqueta    p,
+    Map<String, dynamic> producto, {
+    bool negritaForzada = false,
+  }) {
+    final pos    = p.posiciones;
+    final codigo = pos['barcode']?.textoCustom?.trim()
+        ?? (producto['codigo_barras'] as String?)?.trim() ?? '';
+    final nombre = pos['nombre']?.textoCustom ?? (producto['nombre'] as String?) ?? '';
+    final precio = producto['precio_venta'];
+    final precioTxt = pos['precio']?.textoCustom
+        ?? (precio != null ? '\$${fmtPrecio(precio)}' : null);
+    final may = producto['precio_mayoreo'];
+    final mayTxt = pos['precio_mayoreo']?.textoCustom
+        ?? (may != null ? 'Por mayor \$${fmtPrecio(may)}' : null);
+    final tienda = pos['tienda']?.textoCustom ?? (producto['tienda_nombre'] as String?) ?? '';
+    final cat    = pos['categoria']?.textoCustom ?? (producto['categoria_nombre'] as String?) ?? '';
+
+    // Letra según el alto de la etiqueta (15 mm → 6,6 pt el nombre).
+    final fsNombre = (p.altoMm * 0.44).clamp(5.5, 11.0);
+    final fsPie    = (p.altoMm * 0.40).clamp(5.0, 9.0);
+    const mm       = PdfPageFormat.mm;
+    final ancho    = p.anchoMm - margenInternoMm * 2;
+
+    final pie = [
+      if (p.mostrarBarcode && codigo.isNotEmpty) codigo,
+      if (p.mostrarPrecio && precioTxt != null) precioTxt,
+    ].join(' · ');
+    final extra = [
+      if (p.mostrarPrecioMayoreo && mayTxt != null) mayTxt,
+      if (p.mostrarTienda && tienda.isNotEmpty) tienda,
+      if (p.mostrarCategoria && cat.isNotEmpty) cat,
+    ].join(' · ');
+
+    pw.Widget linea(String t, double fs, {bool negrita = false}) => pw.SizedBox(
+          width: ancho * mm,
+          child: pw.Center(child: pw.FittedBox(
+            fit: pw.BoxFit.scaleDown,
+            child: pw.Text(t, maxLines: 1,
+                style: pw.TextStyle(
+                    fontSize: fs,
+                    fontWeight: (negrita || negritaForzada)
+                        ? pw.FontWeight.bold : pw.FontWeight.normal)),
+          )),
+        );
+
+    pw.Widget? barras;
+    if (p.mostrarBarcode && codigo.isNotEmpty) {
+      final bc = _resolveBarcode(p.barcodeType, codigo);
+      final qr = p.barcodeType == 'qrcode';
+      barras = pw.Expanded(child: pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(vertical: 0.4 * mm),
+        child: pw.LayoutBuilder(builder: (_, c) {
+          final alto = c!.maxHeight;
+          final w = qr ? alto : anchoBarrasMm(bc, codigo, ancho * 0.92) * mm;
+          return pw.Center(child: pw.BarcodeWidget(
+            barcode: bc, data: codigo, drawText: false,
+            width: w, height: alto,
+          ));
+        }),
+      ));
+    }
+
+    return pw.SizedBox(
+      width:  p.anchoMm * mm,
+      height: p.altoMm  * mm,
+      child: pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(
+            horizontal: margenInternoMm * mm, vertical: 1.1 * mm),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.center,
+          children: [
+            if (p.mostrarNombre && nombre.isNotEmpty)
+              linea(nombre.toUpperCase(), fsNombre, negrita: true),
+            barras ?? pw.Spacer(),
+            if (pie.isNotEmpty) linea(pie, fsPie),
+            if (extra.isNotEmpty) linea(extra, fsPie * 0.85),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Rollo con varias etiquetas por fila ───────────────────────
+
+  /// Ancho de la página para un rollo de [cols] etiquetas por fila,
+  /// contando el espacio entre etiquetas y el borde del rollo.
+  static double anchoRolloMm(PlantillaEtiqueta p,
+          {int cols = 1, double separacionMm = 0, double margenMm = 0}) =>
+      margenMm * 2 + cols * p.anchoMm + (cols - 1) * separacionMm;
+
+  /// Una página por fila del rollo: cada etiqueta cae sobre su sticker,
+  /// dejando [separacionMm] entre una y otra y [margenMm] al borde.
+  /// Sirve para una o varias mercancías (cada una con su cantidad).
+  /// [marco] dibuja el borde de cada sticker: sirve para probar que cuadra.
+  Future<Uint8List> generarPdfRolloFilas(
+    PlantillaEtiqueta p,
+    List<LoteItem>    items, {
+    int    cols           = 1,
+    double separacionMm   = 0,
+    double margenMm       = 0,
+    bool   negritaForzada = false,
+    bool   marco          = false,
+  }) async {
+    const mm = PdfPageFormat.mm;
+    final todas = <Map<String, dynamic>>[
+      for (final it in items)
+        for (int i = 0; i < it.cantidad; i++) it.producto,
+    ];
+    final fmt = PdfPageFormat(
+      anchoRolloMm(p, cols: cols, separacionMm: separacionMm, margenMm: margenMm) * mm,
+      p.altoMm * mm,
+      marginAll: 0,
+    );
+    final pdf = pw.Document();
+    for (int ini = 0; ini < todas.length; ini += cols) {
+      final fila = todas.skip(ini).take(cols).toList();
+      pdf.addPage(pw.Page(
+        pageFormat: fmt,
+        margin: pw.EdgeInsets.zero,
+        build: (_) => pw.Stack(children: [
+          for (int c = 0; c < fila.length; c++)
+            pw.Positioned(
+              left: (margenMm + c * (p.anchoMm + separacionMm)) * mm,
+              top: 0,
+              child: pw.Stack(children: [
+                _buildLabelWidget(p, fila[c], negritaForzada: negritaForzada),
+                if (marco)
+                  pw.Positioned.fill(child: pw.Container(
+                    decoration: pw.BoxDecoration(
+                        border: pw.Border.all(width: 0.4)))),
+              ]),
+            ),
+        ]),
+      ));
+    }
+    return pdf.save();
   }
 
   void _agregarPagina(

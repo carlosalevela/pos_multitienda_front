@@ -4277,6 +4277,11 @@ LineaKardex describirMovimiento(MovimientoKardexMovil m) {
             i: Icons.fiber_new_outlined, ocultarObs: true),
         'importacion' => entra('Stock inicial · importado de Excel',
             i: Icons.upload_file_outlined, ocultarObs: true),
+        // La nota queda solo con "antes X, ahora Y".
+        'edicion'     => LineaKardex(titulo: 'Agregado al editar el producto',
+            cantidad: '+$txt', tono: TonoMovil.verde, icono: Icons.edit_outlined,
+            efectoStock: n, filtros: ent,
+            observacion: obs?.replaceFirst('Agregado al editar el producto ', '')),
         _             => entra('Entrada'),
       };
 
@@ -4330,6 +4335,17 @@ LineaKardex describirMovimiento(MovimientoKardexMovil m) {
             icono: Icons.edit_outlined,
             filtros: {FiltroKardex.ajustes},
             observacion: obs?.replaceFirst('Cambiado al editar el producto ', ''),
+          );
+        case 'reorganizar':
+          // Plantilla de Excel (separar por diseño): queda en lo contado.
+          return LineaKardex(
+            titulo: 'Reorganizado con la plantilla',
+            cantidad: '=$txt',
+            nota: 'quedó en',
+            tono: TonoMovil.gris,
+            icono: Icons.call_split_rounded,
+            filtros: {FiltroKardex.ajustes},
+            observacion: obs?.replaceFirst('Reorganizar: ', ''),
           );
         case 'cancelacion_devolucion':
           return LineaKardex(

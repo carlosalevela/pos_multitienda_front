@@ -466,6 +466,9 @@ class DetalleVentaMovil extends StatelessWidget {
                     style: cf(size: 12.5, w: FontWeight.w700)),
                 Text('${_n(d['cantidad']) == _n(d['cantidad']).roundToDouble() ? _n(d['cantidad']).toInt() : _n(d['cantidad'])} × ${pesosCO(_n(d['precio_unitario']))}',
                     style: cf(size: 11, color: CM.gris2)),
+                if (d['mayoreo_manual'] == true)
+                  Text('Por mayor a mano (no llegó al mínimo)',
+                      style: cf(size: 11, w: FontWeight.w700, color: const Color(0xFF92400E))),
               ])),
               Text(pesosCO(_n(d['subtotal'])), style: cf(size: 12.5, w: FontWeight.w800)),
             ]),

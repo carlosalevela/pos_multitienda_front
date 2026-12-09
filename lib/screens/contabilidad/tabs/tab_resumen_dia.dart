@@ -1196,6 +1196,13 @@ class _TabResumenDiaState extends State<TabResumenDia> {
               Expanded(child: Text(d['producto_nombre']?.toString() ?? '',
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.inter(fontSize: 11, color: AppColors.onSurfaceVariant))),
+              if (d['mayoreo_manual'] == true)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Text('mayor a mano',
+                      style: GoogleFonts.inter(fontSize: 10, fontWeight: FontWeight.w700,
+                          color: const Color(0xFF92400E))),
+                ),
               Text('x${d['cantidad']}  \$${widget.fmt.format(_d(d, "subtotal"))}',
                   style: GoogleFonts.inter(fontSize: 11,
                       color: AppColors.onSurfaceVariant.withValues(alpha: 0.7))),

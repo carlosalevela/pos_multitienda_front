@@ -1,4 +1,7 @@
 // lib/screens/pos/pos_screen.dart
+//
+// POS del cajero en tres pasos: ① Vender → ② Cobrar → ③ Venta lista.
+// En el celular, «Ver lista» abre lo que lleva el cliente antes de cobrar.
 
 import 'dart:async';
 import 'dart:math';
@@ -13,6 +16,7 @@ import '../../providers/cliente_provider.dart';
 import '../../models/producto.dart';
 import '../../models/item_carrito.dart';
 import '../../models/cliente.dart';
+import '../../models/cuenta_bancaria.dart';
 import '../../services/inventario_service.dart';
 import '../../services/cliente_service.dart';
 import '../clientes/widgets/separado_form.dart';
@@ -28,30 +32,41 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import '../devoluciones/widgets/devolucion_form_sheet.dart';
 import '../../widgets/common/escaneo_productos.dart';
-import '../clientes/widgets/cliente_contacto.dart' show pesosCO;
+import '../clientes/widgets/cliente_contacto.dart' show pesosCO, abrirWhatsAppNumero;
+import 'pos_estilo.dart';
+import 'pos_carrito_widgets.dart';
+import 'pos_venta_lista.dart';
 
 // ── Design system (Material You / Enterprise POS) ─────────
-const _kGreen          = Color(0xFF10B981);   // emerald
-const _kGreenDark      = Color(0xFF0B7A53);   // verde oscuro
-const _kGreenLight     = Color(0xFFF0FDF4);   // fondo verde suave
-const _kSurface        = Color(0xFFF7F9FB);
-const _kCard           = Colors.white;
-const _kSurfaceLow     = Color(0xFFF2F4F6);
-const _kSurfaceMid     = Color(0xFFECEEF0);
-const _kSurfaceHigh    = Color(0xFFE6E8EA);
-const _kBorder         = Color(0xFFC6C6CD);
-const _kText           = Color(0xFF191C1E);
-const _kTextSub        = Color(0xFF45464D);
-const _kTextMuted      = Color(0xFF76777D);
-const _kError          = Color(0xFFBA1A1A);
-const _kErrorBg        = Color(0xFFFFDAD6);
-const _kAmber          = Color(0xFFF59E0B);
+const _kGreen          = PosC.verde;
+const _kGreenDark      = PosC.verdeOscuro;
+const _kGreenLight     = PosC.verdeSuave;
+const _kSurface        = PosC.fondo;
+const _kCard           = PosC.tarjeta;
+const _kSurfaceLow     = PosC.sup1;
+const _kSurfaceMid     = PosC.sup2;
+const _kSurfaceHigh    = PosC.sup3;
+const _kBorder         = PosC.borde;
+const _kText           = PosC.texto;
+const _kTextSub        = PosC.textoSub;
+const _kTextMuted      = PosC.textoSuave;
+const _kError          = PosC.error;
+const _kErrorBg        = PosC.errorFondo;
+const _kAmber          = PosC.ambar;
 
 enum _ViewMode { gridLarge, gridMedium, gridSmall, list }
+
+/// Pasos de la venta. «carrito» solo existe en el celular.
+enum _Paso { vender, carrito, cobrar, lista }
 
 class PosScreen extends StatefulWidget {
   final void Function(String screen)? onNavigate;
   const PosScreen({super.key, this.onNavigate});
+
+  /// Al confirmar: abre el cajón y guarda el recibo (equipo + servidor).
+  /// Las pruebas lo apagan porque no hay impresora ni carpeta de documentos.
+  @visibleForTesting
+  static bool efectosDeCaja = true;
 
   @override
   State<PosScreen> createState() => _PosScreenState();
@@ -64,7 +79,16 @@ class _PosScreenState extends State<PosScreen> {
   final _mixtoEfectivoCtrl    = TextEditingController();
   final _bonoCtrl             = TextEditingController();
   final _bonoEfectivoCtrl     = TextEditingController();
+  final _refCtrl              = TextEditingController();
+  final _focoRecibe           = FocusNode();
+  final _focoBuscar           = FocusNode();
   bool  _validandoBono        = false;
+
+  // Paso de la venta y lo que quedó de la última (para «Venta lista»).
+  _Paso       _paso = _Paso.vender;
+  VentaHecha? _ventaHecha;
+  // Para distinguir a la pistola (escribe muy rápido) del cajero.
+  final List<DateTime> _teclasRecibe = [];
 
   // Categories
   List<Map<String, dynamic>> _categorias   = [];
@@ -118,6 +142,9 @@ class _PosScreenState extends State<PosScreen> {
     _mixtoEfectivoCtrl.dispose();
     _bonoCtrl.dispose();
     _bonoEfectivoCtrl.dispose();
+    _refCtrl.dispose();
+    _focoRecibe.dispose();
+    _focoBuscar.dispose();
     _debounceSearch?.cancel();
     _notifOverlay?.remove();
     super.dispose();
@@ -237,6 +264,15 @@ class _PosScreenState extends State<PosScreen> {
     if (ModalRoute.of(context)?.isCurrent == false) return;
     _pulsarEscaner();
 
+    // Escanear en «Venta lista» empieza la siguiente venta; en «Cobrar»
+    // vuelve a la lista (y se quita el código si cayó en un campo de cobro).
+    if (_paso == _Paso.lista) {
+      _nuevaVenta();
+    } else if (_paso == _Paso.cobrar) {
+      _quitarCodigoDeCampos(codigo);
+      setState(() => _paso = _Paso.vender);
+    }
+
     // La pistola también "escribe" el código en la búsqueda: se limpia.
     _limpiarBusqueda();
     // Solo el código exacto; si lo tienen varios productos, se escoge.
@@ -285,96 +321,553 @@ class _PosScreenState extends State<PosScreen> {
     return Container(
       color: _kSurface,
       child: LayoutBuilder(builder: (ctx, constraints) {
-        final isMobile = constraints.maxWidth < 600;
-        if (isMobile) return _buildMobileLayout(pos, auth, notif);
-
-        return Column(children: [
-          Expanded(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(
-                child: Column(children: [
-                  _buildSearchBar(pos, auth, notif),
-                  _buildCategoryTabs(),
-                  Expanded(child: _buildProductGrid(pos, auth)),
-                ]),
-              ),
-              SizedBox(
-                width: min(420, constraints.maxWidth * 0.34),
-                child: _buildTicketPanel(pos, auth),
-              ),
-            ]),
+        final movil = constraints.maxWidth < 600;
+        final paso = _pasoVisible(pos, movil);
+        final Widget cuerpo = switch (paso) {
+          _Paso.vender  => movil
+              ? _venderMovil(pos, auth, notif)
+              : _venderPc(pos, auth, notif, constraints.maxWidth),
+          _Paso.carrito => _carritoMovil(pos, auth),
+          _Paso.cobrar  => movil
+              ? _cobrarMovil(pos, auth)
+              : _cobrarPc(pos, auth, constraints.maxWidth),
+          _Paso.lista   => PosVentaLista(
+              key: ValueKey('lista_${_ventaHecha!.numeroFactura}'),
+              venta: _ventaHecha!,
+              movil: movil,
+              onImprimir: () => _imprimirVenta(_ventaHecha!),
+              onWhatsApp: (tel) => _enviarWhatsApp(_ventaHecha!, tel),
+              onNuevaVenta: _nuevaVenta,
+            ),
+        };
+        return PopScope(
+          canPop: paso == _Paso.vender,
+          onPopInvokedWithResult: (hecho, _) {
+            if (!hecho) _atras();
+          },
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.f2): () {
+                if (paso == _Paso.vender || paso == _Paso.carrito) {
+                  _irACobrar(pos);
+                } else if (paso == _Paso.cobrar) {
+                  _confirmar(pos, auth);
+                }
+              },
+              const SingleActivator(LogicalKeyboardKey.escape): () {
+                if (paso == _Paso.cobrar || paso == _Paso.carrito) _atras();
+              },
+            },
+            child: cuerpo,
           ),
-        ]);
+        );
       }),
     );
   }
 
-  // ── Layout móvil (< 600 px) ──────────────────────────────
+  /// El paso que se puede mostrar (sin productos no se cobra).
+  _Paso _pasoVisible(PosProvider pos, bool movil) {
+    var paso = _paso;
+    if (paso == _Paso.cobrar && pos.carrito.isEmpty && !pos.procesando) paso = _Paso.vender;
+    if (paso == _Paso.lista && _ventaHecha == null) paso = _Paso.vender;
+    if (paso == _Paso.carrito && !movil) paso = _Paso.vender;
+    return paso;
+  }
 
-  Widget _buildMobileLayout(PosProvider pos, AuthProvider auth, NotificacionesProvider notif) {
-    final totalItems = pos.carrito.fold(0, (s, i) => s + i.cantidad);
-    return Column(children: [
-      _buildSearchBar(pos, auth, notif, isMobile: true),
-      _buildCategoryTabs(),
-      Expanded(child: _buildProductGrid(pos, auth, isMobile: true)),
+  // ── Navegación entre pasos ───────────────────────────────
 
-      // Barra inferior — resumen del carrito
-      GestureDetector(
-        onTap: () => _abrirCarritoSheet(pos, auth),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-          decoration: const BoxDecoration(
-            color: _kCard,
-            border: Border(top: BorderSide(color: _kBorder)),
-          ),
+  void _irACobrar(PosProvider pos) {
+    if (pos.carrito.isEmpty) {
+      _showSnack('Agrega al menos un producto', _kAmber);
+      return;
+    }
+    pos.limpiarMensajes();
+    if (pos.metodoPago == 'efectivo') pos.setMontoRecibido(_leerPesos(_montoCtrl.text));
+    setState(() => _paso = _Paso.cobrar);
+    if (pos.metodoPago == 'efectivo') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focoRecibe.requestFocus();
+      });
+    }
+  }
+
+  void _atras() {
+    final movil = MediaQuery.sizeOf(context).width < 600;
+    setState(() {
+      switch (_paso) {
+        case _Paso.cobrar:
+          _paso = movil ? _Paso.carrito : _Paso.vender;
+        case _Paso.carrito:
+          _paso = _Paso.vender;
+        case _Paso.lista:
+          _ventaHecha = null;
+          _paso = _Paso.vender;
+        case _Paso.vender:
+          break;
+      }
+    });
+  }
+
+  void _nuevaVenta() {
+    context.read<PosProvider>().limpiarMensajes();
+    setState(() {
+      _ventaHecha = null;
+      _paso = _Paso.vender;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && MediaQuery.sizeOf(context).width >= 600) _focoBuscar.requestFocus();
+    });
+  }
+
+  static double _leerPesos(String s) =>
+      double.tryParse(s.replaceAll(RegExp(r'\D'), '')) ?? 0;
+
+  static String _miles(double v) => v <= 0 ? '' : pesosCO(v).substring(1);
+
+  static String _nProductos(int n) => n == 1 ? '1 producto' : '$n productos';
+
+  /// Tras tocar un producto: si venía de una búsqueda, se limpia; si estaba
+  /// mirando una categoría, la lista se queda para seguir agregando.
+  void _trasAgregar() {
+    if (_searchCtrl.text.isEmpty) return;
+    _searchCtrl.clear();
+    if (_catId != null) {
+      _cargarTodos();
+    } else {
+      _limpiarBusqueda();
+    }
+    setState(() {});
+  }
+
+  /// La pistola escribe el código donde esté el cursor: se lo quitamos al
+  /// campo de cobro para que no quede un descuento o un efectivo de más.
+  void _quitarCodigoDeCampos(String codigo) {
+    final pos = context.read<PosProvider>();
+    bool quitar(TextEditingController c) {
+      final t = c.text;
+      final limpio = t.replaceAll(RegExp(r'\D'), '');
+      final cod = codigo.replaceAll(RegExp(r'\D'), '');
+      if (t.endsWith(codigo)) {
+        c.text = t.substring(0, t.length - codigo.length);
+        return true;
+      }
+      if (cod.isNotEmpty && limpio.endsWith(cod)) {
+        final resto = limpio.substring(0, limpio.length - cod.length);
+        c.text = _miles(double.tryParse(resto) ?? 0);
+        return true;
+      }
+      return false;
+    }
+    if (quitar(_montoCtrl)) pos.setMontoRecibido(_leerPesos(_montoCtrl.text));
+    if (quitar(_mixtoEfectivoCtrl)) pos.setMixtoEfectivo(_leerPesos(_mixtoEfectivoCtrl.text));
+    if (quitar(_descuentoCtrl)) pos.setDescuento(double.tryParse(_descuentoCtrl.text) ?? 0);
+    if (quitar(_refCtrl)) pos.setReferenciaPago(_refCtrl.text);
+  }
+
+  // ══════════════════════════════════════════════════════════
+  // ① VENDER — computador
+  // ══════════════════════════════════════════════════════════
+
+  Widget _venderPc(PosProvider pos, AuthProvider auth, NotificacionesProvider notif, double ancho) {
+    final panel = ancho >= 1300 ? 540.0 : (ancho * 0.42).clamp(400.0, 540.0);
+    return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Expanded(
+        child: Column(children: [
+          _buildSearchBar(pos, auth, notif),
+          _buildCategoryTabs(),
+          Expanded(child: _buildProductGrid(pos, auth)),
+        ]),
+      ),
+      SizedBox(width: panel, child: _panelLleva(pos, auth)),
+    ]);
+  }
+
+  bool _esNuevo(PosProvider pos, int i) =>
+      i == pos.carrito.length - 1 && pos.carrito[i].producto.id == pos.ultimoProductoId;
+
+  Widget _panelLleva(PosProvider pos, AuthProvider auth) {
+    final carrito = pos.carrito;
+    final columnaMayor = carrito.any((i) => i.puedeMayoreo);
+    return Container(
+      decoration: const BoxDecoration(
+        color: _kCard,
+        border: Border(left: BorderSide(color: _kSurfaceHigh)),
+      ),
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 16, 10),
           child: Row(children: [
-            Stack(clipBehavior: Clip.none, children: [
-              Container(
-                width: 40, height: 40,
-                decoration: BoxDecoration(
-                  color: _kGreenDark,
-                  borderRadius: BorderRadius.circular(10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Lo que lleva el cliente', style: posT(18, w: FontWeight.w800)),
+                const SizedBox(height: 2),
+                Text(
+                  carrito.isEmpty
+                      ? 'Toca un producto o escanea el código'
+                      : '${pos.unidades} unidades · ${_nProductos(carrito.length)}',
+                  style: posT(13, c: _kTextMuted),
                 ),
-                child: const Icon(Icons.shopping_cart_rounded, size: 20, color: Colors.white),
+              ]),
+            ),
+            _botonCliente(),
+          ]),
+        ),
+        if (pos.hayTicketsParkados)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 16, 8),
+            child: _tabsTickets(pos),
+          ),
+        if (_clienteSeleccionado != null) _buildClienteCard(),
+        if (_separadosCliente > 0) _buildSeparadosBadge(),
+        const SizedBox(height: 8),
+        Expanded(
+          child: carrito.isEmpty
+              ? _carritoVacio()
+              : Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: LayoutBuilder(builder: (_, c) {
+                    const alto = FilaCarritoPc.alto + 4;
+                    final orden = ordenVisible(carrito);
+                    final caben = max(1, (c.maxHeight / alto).floor());
+                    final hayMas = orden.length > caben;
+                    final mostrar = hayMas
+                        ? max(1, ((c.maxHeight - 56) / alto).floor())
+                        : orden.length;
+                    return SingleChildScrollView(
+                      child: Column(children: [
+                        for (final i in orden.take(mostrar))
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: FilaCarritoPc(
+                              key: ValueKey('fila_${carrito[i].producto.id}'),
+                              item: carrito[i],
+                              nuevo: _esNuevo(pos, i),
+                              columnaMayor: columnaMayor,
+                              onMenos: () => pos.decrementar(i),
+                              onMas: () => pos.incrementar(i),
+                              onMayor: () => pos.alternarMayoreo(i),
+                            ),
+                          ),
+                        if (hayMas) _botonVerTodos(pos, orden.length - mostrar),
+                      ]),
+                    );
+                  }),
+                ),
+        ),
+        if (pos.errorMsg.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: _msgBanner(pos.errorMsg, isError: true),
+          ),
+        if (carrito.isNotEmpty) _pieVender(pos, auth),
+      ]),
+    );
+  }
+
+  Widget _carritoVacio() => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 68, height: 68,
+              decoration: const BoxDecoration(color: _kSurfaceLow, shape: BoxShape.circle),
+              child: const Icon(Icons.shopping_bag_outlined, size: 30, color: _kBorder),
+            ),
+            const SizedBox(height: 12),
+            Text('Todavía no hay productos', style: posT(15, w: FontWeight.w700, c: _kTextSub)),
+            const SizedBox(height: 4),
+            Text('Busca el producto o pasa el lector de código de barras',
+                textAlign: TextAlign.center, style: posT(13, c: _kTextMuted)),
+          ]),
+        ),
+      );
+
+  Widget _botonVerTodos(PosProvider pos, int ocultos) => PosToque(
+        key: const Key('pos_ver_todos'),
+        etiqueta: 'Ver todos los productos',
+        onTap: () => mostrarVentanaCarrito(context),
+        child: Container(
+          height: 48,
+          margin: const EdgeInsets.only(top: 4),
+          decoration: BoxDecoration(
+            color: _kSurfaceLow,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: _kSurfaceHigh),
+          ),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            const Icon(Icons.list_alt_rounded, size: 18, color: _kGreenDark),
+            const SizedBox(width: 8),
+            Text('Ver los ${pos.carrito.length} productos',
+                style: posT(14, w: FontWeight.w800, c: _kGreenDark)),
+            Text('  ·  $ocultos más', style: posT(13, c: _kTextMuted)),
+          ]),
+        ),
+      );
+
+  Widget _accionPanel(IconData icono, String texto, VoidCallback onTap,
+          {Color color = _kTextSub, Key? key}) =>
+      Expanded(
+        child: PosToque(
+          key: key,
+          etiqueta: texto,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(children: [
+              Icon(icono, size: 19, color: color),
+              const SizedBox(height: 3),
+              Text(texto, style: posT(11.5, w: FontWeight.w600, c: color)),
+            ]),
+          ),
+        ),
+      );
+
+  Widget _lineasTotal(PosProvider pos, {double tam = 32}) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text('Total', style: posT(15, w: FontWeight.w600, c: _kTextSub)),
+              const Spacer(),
+              Text(pesos(pos.totalConDescuento),
+                  style: posT(tam, w: FontWeight.w800, espaciado: -.5)),
+            ],
+          ),
+          if (pos.descuento > 0)
+            Row(children: [
+              Text('Descuento', style: posT(12.5, w: FontWeight.w600, c: _kTextMuted)),
+              const Spacer(),
+              Text('− ${pesos(pos.descuento)}', style: posT(12.5, w: FontWeight.w600, c: _kTextMuted)),
+            ]),
+          if (pos.ahorroMayoreo > 0)
+            Row(children: [
+              Text('Ahorro por mayor (${_nProductos(pos.lineasMayoreo)})',
+                  style: posT(12.5, w: FontWeight.w700, c: _kGreenDark)),
+              const Spacer(),
+              Text('− ${pesos(pos.ahorroMayoreo)}',
+                  style: posT(12.5, w: FontWeight.w700, c: _kGreenDark)),
+            ]),
+        ],
+      );
+
+  Widget _pieVender(PosProvider pos, AuthProvider auth) => Container(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+        decoration: const BoxDecoration(
+          color: _kCard,
+          border: Border(top: BorderSide(color: _kSurfaceHigh)),
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            _accionPanel(Icons.bookmark_add_outlined, 'Apartar', () => _abrirSeparado(pos, auth)),
+            _accionPanel(Icons.request_quote_outlined, 'Cotización', () => _generarCotizacion(pos, auth)),
+            _accionPanel(Icons.replay_rounded, 'Devolución',
+                () => DevolucionFormSheet.show(context, onCreada: (_) {})),
+            _accionPanel(Icons.delete_sweep_outlined, 'Vaciar', () => _confirmarLimpiar(pos),
+                color: _kError),
+          ]),
+          const SizedBox(height: 8),
+          _lineasTotal(pos),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 60,
+            width: double.infinity,
+            child: FilledButton(
+              key: const Key('pos_cobrar'),
+              onPressed: () => _irACobrar(pos),
+              style: FilledButton.styleFrom(
+                backgroundColor: _kGreenDark,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               ),
-              if (totalItems > 0)
-                Positioned(
-                  top: -5, right: -5,
-                  child: Container(
-                    width: 17, height: 17,
-                    decoration: const BoxDecoration(color: _kAmber, shape: BoxShape.circle),
-                    child: Center(child: Text('$totalItems',
-                        style: const TextStyle(color: Colors.white, fontSize: 9,
-                            fontWeight: FontWeight.w800))),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Cobrar ${pesos(pos.totalConDescuento)}',
+                        style: posT(18, w: FontWeight.w800, c: Colors.white)),
                   ),
                 ),
-            ]),
-            const SizedBox(width: 12),
-            Expanded(
-              child: pos.carrito.isEmpty
-                  ? Text('Carrito vacío',
-                        style: GoogleFonts.inter(fontSize: 13, color: _kTextMuted))
-                  : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('$totalItems artículo${totalItems != 1 ? 's' : ''}',
-                            style: GoogleFonts.inter(fontSize: 10, color: _kTextMuted)),
-                        Text('\$${pos.totalConDescuento.toStringAsFixed(0)}',
-                            style: GoogleFonts.inter(fontSize: 17, fontWeight: FontWeight.w800,
-                                color: _kText)),
-                      ]),
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .18),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text('F2', style: posT(12, w: FontWeight.w800, c: Colors.white)),
+                ),
+              ]),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-              decoration: BoxDecoration(
-                color: pos.carrito.isEmpty ? _kSurfaceMid : _kGreenDark,
-                borderRadius: BorderRadius.circular(10),
+          ),
+        ]),
+      );
+
+  Widget _botonCliente() {
+    final c = _clienteSeleccionado;
+    return PosToque(
+      key: const Key('pos_cliente'),
+      etiqueta: 'Cliente',
+      onTap: _mostrarAsociarCliente,
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: _kBorder),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(c == null ? Icons.person_add_alt_1_rounded : Icons.manage_accounts_rounded,
+              size: 16, color: c == null ? _kTextSub : _kGreenDark),
+          const SizedBox(width: 6),
+          Text(c == null ? 'Cliente' : 'Cambiar', style: posT(13, w: FontWeight.w700, c: _kTextSub)),
+        ]),
+      ),
+    );
+  }
+
+  Widget _tabsTickets(PosProvider pos) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          _ticketTab(
+            label: pos.numeroActual != null ? '#${pos.numeroActual}' : 'Nuevo',
+            total: pos.total,
+            items: pos.unidades,
+            isActive: true,
+          ),
+          ...pos.ticketsParkados.asMap().entries.map((e) => Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: _ticketTab(
+                  label: '#${e.value.numero}',
+                  total: e.value.total,
+                  items: e.value.items,
+                  isActive: false,
+                  onTap: () {
+                    final snap = pos.restaurarTicket(
+                      e.key,
+                      clienteSnapActual: _clienteSnap(_clienteSeleccionado),
+                      separadosActual:   _separadosCliente,
+                    );
+                    setState(() {
+                      _clienteSeleccionado = snap?.clienteSnap != null
+                          ? Cliente.fromJson(snap!.clienteSnap!)
+                          : null;
+                      _separadosCliente = snap?.separadosCliente ?? 0;
+                    });
+                    _descuentoCtrl.clear();
+                    _montoCtrl.clear();
+                    _mixtoEfectivoCtrl.clear();
+                    _refCtrl.clear();
+                  },
+                  onClose: () => _confirmarDescartarTicket(pos, e.key),
+                ),
+              )),
+        ]),
+      );
+
+  // ══════════════════════════════════════════════════════════
+  // ① VENDER — celular
+  // ══════════════════════════════════════════════════════════
+
+  Widget _venderMovil(PosProvider pos, AuthProvider auth, NotificacionesProvider notif) {
+    final ultimo = pos.carrito.where((i) => i.producto.id == pos.ultimoProductoId).firstOrNull;
+    return Column(children: [
+      _buildSearchBar(pos, auth, notif, isMobile: true),
+      _buildCategoryTabs(conVista: false),
+      Expanded(child: _listaProductosMovil(pos, auth)),
+      Container(
+        decoration: BoxDecoration(
+          color: _kCard,
+          border: const Border(top: BorderSide(color: _kSurfaceHigh)),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .06), blurRadius: 18, offset: const Offset(0, -6))],
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (ultimo != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                child: Row(children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(color: _kGreen, borderRadius: BorderRadius.circular(6)),
+                    child: Text('Nuevo', style: posT(11, w: FontWeight.w700, c: Colors.white)),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text('${ultimo.producto.nombre} · ${pesos(ultimo.precioUnitario)}',
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: posT(12.5, c: _kTextSub)),
+                  ),
+                ]),
               ),
-              child: Text(
-                pos.carrito.isEmpty ? 'Ver ticket' : 'Cobrar',
-                style: GoogleFonts.inter(
-                    fontSize: 13, fontWeight: FontWeight.w700,
-                    color: pos.carrito.isEmpty ? _kTextMuted : Colors.white),
+            if (pos.errorMsg.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: _msgBanner(pos.errorMsg, isError: true),
               ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+              child: Row(children: [
+                PosToque(
+                  key: const Key('pos_ver_lista'),
+                  etiqueta: 'Ver lista',
+                  onTap: () => setState(() => _paso = _Paso.carrito),
+                  child: Container(
+                    height: 58,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: _kBorder, width: 1.5),
+                    ),
+                    child: Row(children: [
+                      Stack(clipBehavior: Clip.none, children: [
+                        const Icon(Icons.shopping_bag_outlined, size: 24, color: _kText),
+                        if (pos.unidades > 0)
+                          Positioned(
+                            top: -8, right: -10,
+                            child: Container(
+                              constraints: const BoxConstraints(minWidth: 20),
+                              height: 20,
+                              padding: const EdgeInsets.symmetric(horizontal: 5),
+                              decoration: BoxDecoration(
+                                  color: _kGreenDark, borderRadius: BorderRadius.circular(10)),
+                              alignment: Alignment.center,
+                              child: Text('${pos.unidades}',
+                                  style: posT(11, w: FontWeight.w800, c: Colors.white)),
+                            ),
+                          ),
+                      ]),
+                      const SizedBox(width: 12),
+                      Text('Ver lista', style: posT(13.5, w: FontWeight.w800)),
+                    ]),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SizedBox(
+                    height: 58,
+                    child: FilledButton(
+                      key: const Key('pos_cobrar'),
+                      onPressed: pos.carrito.isEmpty ? null : () => _irACobrar(pos),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _kGreenDark,
+                        disabledBackgroundColor: _kSurfaceMid,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          pos.carrito.isEmpty ? 'Cobrar' : 'Cobrar ${pesos(pos.totalConDescuento)}',
+                          style: posT(18, w: FontWeight.w800,
+                              c: pos.carrito.isEmpty ? _kTextMuted : Colors.white),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
             ),
           ]),
         ),
@@ -382,38 +875,1283 @@ class _PosScreenState extends State<PosScreen> {
     ]);
   }
 
-  void _abrirCarritoSheet(PosProvider _, AuthProvider __) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      // Usar Consumer2 para que el sheet se reconstruya cuando cambia el provider
-      builder: (sheetCtx) => Consumer2<PosProvider, AuthProvider>(
-        builder: (ctx, pos, auth, child) => DraggableScrollableSheet(
-          initialChildSize: 0.88,
-          minChildSize: 0.45,
-          maxChildSize: 0.97,
-          expand: false,
-          builder: (dsCtx, scrollCtrl) => Container(
-            decoration: const BoxDecoration(
-              color: _kCard,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+  Widget _listaProductosMovil(PosProvider pos, AuthProvider auth) {
+    if (pos.buscando || pos.resultados.isEmpty) {
+      return _buildProductGrid(pos, auth, isMobile: true);
+    }
+    final enCarrito = {for (final i in pos.carrito) i.producto.id: i.cantidad};
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      itemCount: pos.resultados.length,
+      itemBuilder: (_, k) {
+        final p = pos.resultados[k];
+        final n = enCarrito[p.id] ?? 0;
+        final sinStock = p.stockActual <= 0;
+        return Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _kSurfaceLow))),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(p.nombre, maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: posT(14.5, w: FontWeight.w700, c: sinStock ? _kTextMuted : _kText)),
+                const SizedBox(height: 2),
+                Text(
+                  [
+                    '${p.stockActual.toInt()} und',
+                    if (p.referencia.isNotEmpty) p.referencia,
+                  ].join(' · '),
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: posT(12.5, c: _kTextMuted),
+                ),
+              ]),
             ),
-            child: Column(children: [
+            const SizedBox(width: 10),
+            Text(pesos(p.precio),
+                style: posT(15, w: FontWeight.w800, c: sinStock ? _kTextMuted : _kGreenDark)),
+            const SizedBox(width: 12),
+            if (sinStock)
               Container(
-                margin: const EdgeInsets.only(top: 10, bottom: 6),
-                width: 40, height: 4,
-                decoration: BoxDecoration(
-                  color: _kBorder,
-                  borderRadius: BorderRadius.circular(2),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(color: _kErrorBg, borderRadius: BorderRadius.circular(8)),
+                child: Text('Agotado', style: posT(11.5, w: FontWeight.w700, c: _kError)),
+              )
+            else
+              PosToque(
+                key: Key('agregar_${p.id}'),
+                etiqueta: 'Agregar ${p.nombre}',
+                onTap: () {
+                  pos.agregarAlCarrito(p);
+                  _aplicarDescuentoTierSiNecesario();
+                  _trasAgregar();
+                  HapticFeedback.lightImpact();
+                },
+                child: Container(
+                  width: 44, height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: n > 0 ? _kGreenDark : _kGreenLight,
+                    borderRadius: BorderRadius.circular(12),
+                    border: n > 0 ? null : Border.all(color: PosC.verdeBorde, width: 1.5),
+                  ),
+                  child: n > 0
+                      ? Text('$n', style: posT(16, w: FontWeight.w800, c: Colors.white))
+                      : const Icon(Icons.add_rounded, size: 24, color: _kGreenDark),
                 ),
               ),
-              Expanded(child: _buildTicketPanel(pos, auth)),
+          ]),
+        );
+      },
+    );
+  }
+
+  Widget _cabeceraMovil({required String titulo, required String sub, Widget? accion}) =>
+      Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        decoration: const BoxDecoration(
+          color: _kCard,
+          border: Border(bottom: BorderSide(color: _kSurfaceHigh)),
+        ),
+        child: Row(children: [
+          PosToque(
+            key: const Key('pos_atras'),
+            etiqueta: 'Volver',
+            onTap: _atras,
+            child: Container(
+              width: 40, height: 40,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: _kSurfaceHigh),
+              ),
+              child: const Icon(Icons.chevron_left_rounded, color: _kTextSub),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(titulo, style: posT(17, w: FontWeight.w800)),
+              Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: posT(12.5, c: _kTextMuted)),
+            ]),
+          ),
+          ?accion,
+        ]),
+      );
+
+  Widget _enlace(String texto, VoidCallback onTap, {Color color = _kGreenDark, Key? key}) => PosToque(
+        key: key,
+        etiqueta: texto,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Text(texto, style: posT(13.5, w: FontWeight.w700, c: color)),
+        ),
+      );
+
+  // ══════════════════════════════════════════════════════════
+  // LO QUE LLEVA — celular
+  // ══════════════════════════════════════════════════════════
+
+  Widget _carritoMovil(PosProvider pos, AuthProvider auth) {
+    final carrito = pos.carrito;
+    final orden = ordenVisible(carrito);
+    return Column(children: [
+      _cabeceraMovil(
+        titulo: 'Lo que lleva',
+        sub: carrito.isEmpty
+            ? 'Todavía no hay productos'
+            : '${pos.unidades} unidades · ${_nProductos(carrito.length)}',
+        accion: _botonCliente(),
+      ),
+      if (pos.hayTicketsParkados)
+        Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: _tabsTickets(pos)),
+      if (_clienteSeleccionado != null) _buildClienteCard(),
+      if (_separadosCliente > 0) _buildSeparadosBadge(),
+      Expanded(
+        child: carrito.isEmpty
+            ? _carritoVacio()
+            : ListView(children: [
+                for (final i in orden)
+                  FilaCarritoMovil(
+                    key: ValueKey('filam_${carrito[i].producto.id}'),
+                    item: carrito[i],
+                    nuevo: _esNuevo(pos, i),
+                    onMenos: () => pos.decrementar(i),
+                    onMas: () => pos.incrementar(i),
+                    onMayor: () => pos.alternarMayoreo(i),
+                    onQuitar: () => pos.eliminarItem(i),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                  child: Wrap(spacing: 18, runSpacing: 8, children: [
+                    _enlace('+ Descuento', () => _mostrarDialogPorcentaje(pos)),
+                    _enlace('Apartar (separado)', () => _abrirSeparado(pos, auth)),
+                    _enlace('Cotización', () => _generarCotizacion(pos, auth)),
+                    _enlace('Vaciar', () => _confirmarLimpiar(pos), color: _kError),
+                  ]),
+                ),
+              ]),
+      ),
+      if (pos.errorMsg.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+          child: _msgBanner(pos.errorMsg, isError: true),
+        ),
+      if (carrito.isNotEmpty)
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          decoration: BoxDecoration(
+            color: _kCard,
+            border: const Border(top: BorderSide(color: _kSurfaceHigh)),
+            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .06), blurRadius: 18, offset: const Offset(0, -6))],
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              _lineasTotal(pos),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 58,
+                width: double.infinity,
+                child: FilledButton(
+                  key: const Key('pos_cobrar'),
+                  onPressed: () => _irACobrar(pos),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _kGreenDark,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: Text('Cobrar ${pesos(pos.totalConDescuento)}',
+                      style: posT(18, w: FontWeight.w800, c: Colors.white)),
+                ),
+              ),
             ]),
           ),
         ),
+    ]);
+  }
+
+  // ══════════════════════════════════════════════════════════
+  // ② COBRAR
+  // ══════════════════════════════════════════════════════════
+
+  Widget _cobrarPc(PosProvider pos, AuthProvider auth, double ancho) {
+    final (listo, estado) = _estadoPago(pos);
+    final config = context.read<ConfigProvider>();
+    final sugerir = config.sugerirCliente &&
+        _clienteSeleccionado == null &&
+        pos.totalConDescuento >= config.umbralSugerirCliente;
+    return Column(children: [
+      _barraPasos(),
+      Expanded(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(
+            width: ancho >= 1200 ? 380 : 330,
+            decoration: const BoxDecoration(
+              color: _kCard,
+              border: Border(right: BorderSide(color: _kSurfaceHigh)),
+            ),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+              children: [
+                _resumenVenta(pos),
+                const SizedBox(height: 22),
+                _seccionCliente(sugerir),
+                const SizedBox(height: 22),
+                Text('Descuento', style: posT(14, w: FontWeight.w800)),
+                const SizedBox(height: 8),
+                _buildDescuentoField(pos),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Column(children: [
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(28, 24, 28, 16),
+                  children: [
+                    _bandaTotal(pos, listo, estado, grande: true),
+                    const SizedBox(height: 22),
+                    Text('¿Cómo paga?', style: posT(15, w: FontWeight.w800)),
+                    const SizedBox(height: 10),
+                    _gridMetodos(pos, columnas: ancho >= 1250 ? 6 : 3, alto: ancho >= 1250 ? 96 : 80),
+                    const SizedBox(height: 22),
+                    _panelMetodo(pos, auth, movil: false),
+                  ],
+                ),
+              ),
+              _pieConfirmar(pos, auth, listo, movil: false),
+            ]),
+          ),
+        ]),
+      ),
+    ]);
+  }
+
+  Widget _cobrarMovil(PosProvider pos, AuthProvider auth) {
+    final (listo, estado) = _estadoPago(pos);
+    return Column(children: [
+      _cabeceraMovil(
+        titulo: 'Cobrar',
+        sub: '${pos.unidades} unidades · ${_nProductos(pos.carrito.length)}',
+        accion: _botonCliente(),
+      ),
+      Expanded(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          children: [
+            _bandaTotal(pos, listo, estado, grande: false),
+            if (_clienteSeleccionado != null) _buildClienteCard(margen: const EdgeInsets.only(top: 10)),
+            const SizedBox(height: 14),
+            _gridMetodos(pos, columnas: 3, alto: 72),
+            const SizedBox(height: 16),
+            _panelMetodo(pos, auth, movil: true),
+          ],
+        ),
+      ),
+      _pieConfirmar(pos, auth, listo, movil: true),
+    ]);
+  }
+
+  Widget _barraPasos() {
+    Widget paso(int n, String t, {required bool hecho, required bool actual}) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 26, height: 26,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: hecho || actual ? _kGreenDark : _kSurfaceMid,
+              ),
+              child: hecho
+                  ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+                  : Text('$n', style: posT(13, w: FontWeight.w800, c: actual ? Colors.white : _kTextMuted)),
+            ),
+            const SizedBox(width: 8),
+            Text(t, style: posT(14, w: actual ? FontWeight.w800 : FontWeight.w600,
+                c: actual ? _kText : _kTextMuted)),
+          ],
+        );
+    Widget linea() => Container(
+        width: 40, height: 2, margin: const EdgeInsets.symmetric(horizontal: 12), color: _kSurfaceHigh);
+    return Container(
+      height: 64,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      decoration: const BoxDecoration(
+        color: _kCard,
+        border: Border(bottom: BorderSide(color: _kSurfaceHigh)),
+      ),
+      child: Row(children: [
+        OutlinedButton.icon(
+          key: const Key('pos_atras'),
+          onPressed: _atras,
+          icon: const Icon(Icons.chevron_left_rounded, size: 20),
+          label: Text('Volver a la venta  (Esc)', style: posT(13.5, w: FontWeight.w700, c: _kTextSub)),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: _kTextSub,
+            side: const BorderSide(color: _kBorder),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+        const Spacer(),
+        paso(1, 'Vender', hecho: true, actual: false),
+        linea(),
+        paso(2, 'Cobrar', hecho: false, actual: true),
+        linea(),
+        paso(3, 'Listo', hecho: false, actual: false),
+        const Spacer(),
+        const SizedBox(width: 160),
+      ]),
+    );
+  }
+
+  Widget _resumenVenta(PosProvider pos) {
+    final orden = ordenVisible(pos.carrito);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Expanded(child: Text('Lo que lleva', style: posT(14, w: FontWeight.w800))),
+        _enlace('Cambiar', _atras, key: const Key('pos_editar_lista')),
+      ]),
+      const SizedBox(height: 6),
+      for (final i in orden)
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _kSurfaceLow))),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(
+              width: 30,
+              child: Text('${pos.carrito[i].cantidad}×', style: posT(13.5, w: FontWeight.w800, c: _kTextSub)),
+            ),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(pos.carrito[i].producto.nombre, maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: posT(13.5, w: FontWeight.w600)),
+                if (pos.carrito[i].aplicaMayoreo)
+                  Text(etiquetaMayor(pos.carrito[i]),
+                      style: posT(11.5, w: FontWeight.w700,
+                          c: pos.carrito[i].mayoreoAutomatico ? _kGreenDark : PosC.ambarTinta)),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            Text(pesos(pos.carrito[i].subtotal), style: posT(13.5, w: FontWeight.w700)),
+          ]),
+        ),
+      const SizedBox(height: 10),
+      if (pos.descuento > 0 || pos.ahorroMayoreo > 0) ...[
+        Row(children: [
+          Text('Subtotal', style: posT(13, c: _kTextMuted)),
+          const Spacer(),
+          Text(pesos(pos.total), style: posT(13, c: _kTextMuted)),
+        ]),
+        if (pos.descuento > 0)
+          Row(children: [
+            Text('Descuento', style: posT(13, c: _kGreenDark, w: FontWeight.w600)),
+            const Spacer(),
+            Text('− ${pesos(pos.descuento)}', style: posT(13, c: _kGreenDark, w: FontWeight.w600)),
+          ]),
+        if (pos.ahorroMayoreo > 0)
+          Text('Ya incluye ${pesos(pos.ahorroMayoreo)} de ahorro por mayor',
+              style: posT(12, c: _kGreenDark, w: FontWeight.w600)),
+      ],
+    ]);
+  }
+
+  Widget _seccionCliente(bool sugerir) {
+    if (_clienteSeleccionado != null) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Cliente', style: posT(14, w: FontWeight.w800)),
+        _buildClienteCard(margen: const EdgeInsets.only(top: 8)),
+        const SizedBox(height: 6),
+        Text('Acumula puntos con esta compra', style: posT(12.5, c: _kGreenDark, w: FontWeight.w600)),
+      ]);
+    }
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: sugerir ? const Color(0xFFECFDF5) : _kSurfaceLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: sugerir ? _kGreen : _kSurfaceHigh, width: sugerir ? 1.5 : 1),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.person_outline_rounded, size: 20, color: _kTextSub),
+          const SizedBox(width: 8),
+          Expanded(child: Text('¿Es cliente registrado?', style: posT(14, w: FontWeight.w700))),
+        ]),
+        const SizedBox(height: 2),
+        Padding(
+          padding: const EdgeInsets.only(left: 28),
+          child: Text('Si lo registras acumula puntos con esta compra.',
+              style: posT(12.5, c: _kTextMuted)),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            key: const Key('pos_buscar_cliente'),
+            onPressed: _mostrarAsociarCliente,
+            icon: const Icon(Icons.search_rounded, size: 18),
+            label: Text('Buscar o crear cliente', style: posT(13.5, w: FontWeight.w700, c: _kGreenDark)),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _kGreenDark,
+              backgroundColor: Colors.white,
+              side: const BorderSide(color: _kGreenDark),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _bandaTotal(PosProvider pos, bool listo, String estado, {required bool grande}) => Container(
+        key: const Key('pos_banda_total'),
+        padding: EdgeInsets.symmetric(horizontal: grande ? 24 : 18, vertical: grande ? 18 : 14),
+        decoration: BoxDecoration(color: _kGreenDark, borderRadius: BorderRadius.circular(18)),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Total a cobrar',
+                  style: posT(grande ? 14 : 13, w: FontWeight.w600, c: Colors.white.withValues(alpha: .85))),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(pesos(pos.totalConDescuento),
+                    style: posT(grande ? 48 : 36, w: FontWeight.w800, c: Colors.white, alto: 1.1, espaciado: -1)),
+              ),
+              if (pos.descuento > 0)
+                Text('Antes ${pesos(pos.total)} · descuento − ${pesos(pos.descuento)}',
+                    style: posT(12.5, c: Colors.white.withValues(alpha: .8))),
+            ]),
+          ),
+          const SizedBox(width: 10),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: grande ? 240 : 140),
+            child: Container(
+              key: const Key('pos_estado_pago'),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: listo ? Colors.white : _kErrorBg,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(estado, textAlign: TextAlign.center,
+                  style: posT(grande ? 13.5 : 12, w: FontWeight.w700,
+                      c: listo ? _kGreenDark : PosC.errorTinta)),
+            ),
+          ),
+        ]),
+      );
+
+  static const _metodos = [
+    ('efectivo',      Icons.payments_outlined,        'Efectivo'),
+    ('transferencia', Icons.phone_iphone_rounded,     'Transferencia'),
+    ('tarjeta',       Icons.credit_card_rounded,      'Tarjeta'),
+    ('mixto',         Icons.call_split_rounded,       'Dos formas'),
+    ('credito',       Icons.handshake_outlined,       'Fiado'),
+    ('bono',          Icons.card_giftcard_rounded,    'Bono'),
+  ];
+
+  Widget _gridMetodos(PosProvider pos, {required int columnas, required double alto}) =>
+      LayoutBuilder(builder: (_, c) {
+        const sep = 10.0;
+        final ancho = (c.maxWidth - sep * (columnas - 1)) / columnas;
+        return Wrap(
+          spacing: sep,
+          runSpacing: sep,
+          children: [
+            for (final (id, icono, texto) in _metodos)
+              SizedBox(
+                width: ancho, height: alto,
+                child: PosToque(
+                  key: Key('metodo_$id'),
+                  etiqueta: texto,
+                  onTap: () => _elegirMetodo(pos, id),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 140),
+                    decoration: BoxDecoration(
+                      color: pos.metodoPago == id ? _kGreenDark : Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                          color: pos.metodoPago == id ? _kGreenDark : _kSurfaceHigh,
+                          width: pos.metodoPago == id ? 2 : 1),
+                    ),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Icon(icono, size: alto >= 90 ? 26 : 20,
+                          color: pos.metodoPago == id ? Colors.white : _kGreenDark),
+                      const SizedBox(height: 5),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(texto,
+                            style: posT(alto >= 90 ? 14.5 : 13, w: FontWeight.w800,
+                                c: pos.metodoPago == id ? Colors.white : _kText)),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+          ],
+        );
+      });
+
+  void _elegirMetodo(PosProvider pos, String value) {
+    if (value == pos.metodoPago) return;
+    pos.setMetodoPago(value);
+    _autoCuenta(pos, value);
+    if (value == 'efectivo') {
+      pos.setMontoRecibido(_leerPesos(_montoCtrl.text));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focoRecibe.requestFocus();
+      });
+    } else {
+      pos.setMontoRecibido(pos.totalConDescuento);
+    }
+    if (value != 'mixto') _mixtoEfectivoCtrl.clear();
+    if (value != 'bono') {
+      _bonoCtrl.clear();
+      _bonoEfectivoCtrl.clear();
+    }
+    _refCtrl.clear();
+    setState(() {});
+  }
+
+  /// Qué falta para poder confirmar. El texto va en la etiqueta del total.
+  (bool, String) _estadoPago(PosProvider pos) {
+    final total = pos.totalConDescuento;
+    switch (pos.metodoPago) {
+      case 'efectivo':
+        final r = pos.montoRecibido;
+        if (r <= 0) return (false, 'Escribe cuánto recibe');
+        if (r < total) return (false, 'Falta ${pesos(total - r)}');
+        return (true, r == total ? 'Pagó exacto' : 'Devuelve ${pesos(r - total)}');
+      case 'transferencia':
+      case 'tarjeta':
+        final t = pos.metodoPago == 'tarjeta';
+        if (_cuentasDeMetodo(pos.metodoPago).isNotEmpty && pos.cuentaDestinoId == null) {
+          return (false, t ? 'Elige el datáfono' : 'Elige la cuenta');
+        }
+        if (!pos.pagoVerificado) return (false, t ? 'Espera la aprobación' : 'Revisa el comprobante');
+        return (true, 'Pago revisado');
+      case 'mixto':
+        final e = pos.mixtoEfectivo;
+        if (e <= 0) return (false, 'Escribe el efectivo');
+        if (e >= total) return (false, 'El efectivo cubre todo');
+        if (_cuentasDeMetodo('mixto').isNotEmpty && pos.cuentaDestinoId == null) {
+          return (false, 'Elige a dónde llega el resto');
+        }
+        if (!pos.pagoVerificado) return (false, 'Revisa el otro pago');
+        return (true, 'Listo para confirmar');
+      case 'credito':
+        final c = _clienteSeleccionado;
+        if (c == null) return (false, 'Elige el cliente');
+        if (c.limiteCredito <= 0) return (false, 'El cliente no tiene crédito');
+        return (true, 'Queda fiado');
+      case 'bono':
+        final b = pos.bonoValidado;
+        if (b == null) return (false, 'Valida el bono');
+        if (b['esta_vigente'] != true) return (false, 'El bono no está vigente');
+        final f = pos.bonoFaltante;
+        if (f > 0) {
+          final o = pos.bonoOtroMetodo;
+          if (o == null) return (false, 'Falta ${pesos(f)}');
+          if (o == 'efectivo' && pos.bonoEfectivoRecibido < f) return (false, 'Falta efectivo');
+          if (o == 'transferencia' && pos.bonoOtroCuentaId == null) return (false, 'Elige la cuenta');
+        }
+        return (true, 'Listo para confirmar');
+    }
+    return (false, 'Elige cómo paga');
+  }
+
+  Widget _panelMetodo(PosProvider pos, AuthProvider auth, {required bool movil}) {
+    switch (pos.metodoPago) {
+      case 'efectivo':
+        return _panelEfectivo(pos, auth, movil: movil);
+      case 'transferencia':
+      case 'tarjeta':
+        return _panelCuentas(pos, pos.metodoPago, monto: pos.totalConDescuento, movil: movil);
+      case 'mixto':
+        return _panelMixto(pos, movil: movil);
+      case 'credito':
+        return _panelFiado(pos);
+      case 'bono':
+        return _buildBonoSection(pos);
+    }
+    return const SizedBox.shrink();
+  }
+
+  // ── Efectivo: se escribe lo que entrega el cliente ────────
+
+  Widget _cajaDinero({required String titulo, required Widget valor, required Color fondo,
+          required Color borde, required Color tinta, bool foco = false, Key? key}) =>
+      Container(
+        key: key,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        decoration: BoxDecoration(
+          color: fondo,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: borde, width: 2),
+          boxShadow: foco ? const [BoxShadow(color: Color(0xFFD1FAE5), spreadRadius: 4)] : null,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(titulo, style: posT(14, w: FontWeight.w800, c: tinta)),
+            const SizedBox(height: 4),
+            valor,
+          ],
+        ),
+      );
+
+  Widget _campoPesos({required TextEditingController ctrl, required double tam,
+      FocusNode? foco, required ValueChanged<String> onChanged, ValueChanged<String>? onSubmitted, Key? key}) =>
+      Row(children: [
+        Text('\$', style: posT(tam * .75, w: FontWeight.w800, c: _kTextMuted)),
+        const SizedBox(width: 4),
+        Expanded(
+          child: TextField(
+            key: key,
+            controller: ctrl,
+            focusNode: foco,
+            keyboardType: TextInputType.number,
+            inputFormatters: [_MilesFormatter()],
+            style: posT(tam, w: FontWeight.w800, espaciado: -1),
+            cursorColor: _kGreenDark,
+            decoration: InputDecoration.collapsed(
+                hintText: '0', hintStyle: posT(tam, w: FontWeight.w800, c: _kBorder)),
+            onChanged: onChanged,
+            onSubmitted: onSubmitted,
+          ),
+        ),
+      ]);
+
+  Widget _panelEfectivo(PosProvider pos, AuthProvider auth, {required bool movil}) {
+    final total = pos.totalConDescuento;
+    final rec = pos.montoRecibido;
+    final vacio = rec <= 0;
+    final falta = !vacio && rec < total;
+    final tam = movil ? 34.0 : 40.0;
+    final recibe = _cajaDinero(
+      key: const Key('pos_caja_recibe'),
+      titulo: 'Recibe',
+      fondo: Colors.white, borde: _kGreen, tinta: _kGreenDark, foco: true,
+      valor: _campoPesos(
+        key: const Key('pos_recibe'),
+        ctrl: _montoCtrl,
+        foco: _focoRecibe,
+        tam: tam,
+        onChanged: (v) {
+          _teclasRecibe.add(DateTime.now());
+          if (_teclasRecibe.length > 6) _teclasRecibe.removeAt(0);
+          pos.setMontoRecibido(_leerPesos(v));
+        },
+        onSubmitted: (_) {
+          if (_escritoPorPistola()) return;
+          _confirmar(pos, auth);
+        },
       ),
     );
+    final devuelve = _cajaDinero(
+      key: const Key('pos_caja_cambio'),
+      titulo: falta ? 'Falta' : 'Devuelve al cliente',
+      fondo: vacio ? _kSurfaceLow : falta ? _kErrorBg : _kGreenLight,
+      borde: vacio ? _kSurfaceHigh : falta ? const Color(0xFFFCA5A5) : PosC.verdeBorde,
+      tinta: vacio ? _kTextMuted : falta ? PosC.errorTinta : _kGreenDark,
+      valor: SizedBox(
+        height: tam * 1.25,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(vacio ? '—' : pesos((rec - total).abs()),
+              style: posT(tam, w: FontWeight.w800, espaciado: -1,
+                  c: vacio ? _kTextMuted : falta ? PosC.errorTinta : _kGreenDark)),
+        ),
+      ),
+    );
+    final exacto = OutlinedButton(
+      key: const Key('pos_exacto'),
+      onPressed: () {
+        _montoCtrl.text = _miles(total);
+        pos.setMontoRecibido(total);
+      },
+      style: OutlinedButton.styleFrom(
+        backgroundColor: _kSurfaceLow,
+        side: const BorderSide(color: _kBorder),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      child: Text('Pagó exacto', style: posT(14, w: FontWeight.w700)),
+    );
+    if (movil) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        recibe,
+        const SizedBox(height: 10),
+        devuelve,
+        const SizedBox(height: 12),
+        Align(alignment: Alignment.centerLeft, child: exacto),
+      ]);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SizedBox(
+        height: 132,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(child: recibe),
+          const SizedBox(width: 14),
+          Expanded(child: devuelve),
+        ]),
+      ),
+      const SizedBox(height: 14),
+      Row(children: [
+        exacto,
+        const SizedBox(width: 14),
+        Expanded(
+          child: Text('Escribe el valor con el teclado y presiona Enter',
+              style: posT(13, c: _kTextMuted)),
+        ),
+      ]),
+    ]);
+  }
+
+  /// La pistola escribe varios números muy seguidos y termina con Enter:
+  /// eso no es un cajero confirmando, así que se deshace.
+  bool _escritoPorPistola() {
+    final t = _teclasRecibe;
+    if (t.length < 4) return false;
+    final ultimas = t.sublist(t.length - 4);
+    final ms = ultimas.last.difference(ultimas.first).inMilliseconds;
+    if (ms > 150) return false;
+    _teclasRecibe.clear();
+    return true;
+  }
+
+  // ── Transferencia / tarjeta: a qué cuenta o datáfono ──────
+
+  static (Color, Color) _coloresTipo(String tipo) => switch (tipo) {
+        'nequi'     => (const Color(0xFFF3E8FF), const Color(0xFF6B21A8)),
+        'daviplata' => (const Color(0xFFFFE4E6), const Color(0xFF9F1239)),
+        'tarjeta'   => (const Color(0xFFE0E7FF), const Color(0xFF3730A3)),
+        _           => (const Color(0xFFFEF9C3), const Color(0xFF854D0E)),
+      };
+
+  Widget _tarjetaCuenta(PosProvider pos, CuentaBancaria c) {
+    final sel = pos.cuentaDestinoId == c.id;
+    final (fondo, tinta) = _coloresTipo(c.tipo);
+    return PosToque(
+      key: Key('cuenta_${c.id}'),
+      etiqueta: c.nombre,
+      onTap: () => pos.setCuentaDestino(sel ? null : c.id),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: sel ? _kGreenLight : Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: sel ? _kGreenDark : _kBorder, width: sel ? 2 : 1),
+        ),
+        child: Row(children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(6)),
+            child: Text(c.tipo == 'tarjeta' ? 'Datáfono' : c.tipoDisplay,
+                style: posT(11.5, w: FontWeight.w800, c: tinta)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(c.nombre, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: posT(14, w: FontWeight.w800)),
+              Text(c.numero.isNotEmpty ? c.numero : c.tipoDisplay,
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: posT(12.5, c: _kTextSub)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            width: 22, height: 22,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: sel ? _kGreenDark : Colors.white,
+              border: Border.all(color: sel ? _kGreenDark : _kBorder, width: 2),
+            ),
+            child: sel ? const Icon(Icons.check_rounded, size: 14, color: Colors.white) : null,
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _panelCuentas(PosProvider pos, String metodo, {required double monto, required bool movil}) {
+    final tarjeta = metodo == 'tarjeta';
+    final cuentas = _cuentasDeMetodo(pos.metodoPago);
+    final sel = cuentas.where((c) => c.id == pos.cuentaDestinoId).firstOrNull;
+    final mostrarPasos = sel != null || cuentas.isEmpty;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(tarjeta ? '¿En qué datáfono pasa la tarjeta?' : '¿A qué cuenta le transfiere?',
+          style: posT(15, w: FontWeight.w800)),
+      const SizedBox(height: 10),
+      if (cuentas.isEmpty)
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: _kSurfaceLow, borderRadius: BorderRadius.circular(12)),
+          child: Text(
+            'No hay ${tarjeta ? 'datáfonos' : 'cuentas'} en Configuración → Cuentas. Igual puedes cobrar.',
+            style: posT(13, c: _kTextSub),
+          ),
+        )
+      else
+        LayoutBuilder(builder: (_, c) {
+          final dos = !movil && c.maxWidth >= 520;
+          final ancho = dos ? (c.maxWidth - 10) / 2 : c.maxWidth;
+          return Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final cu in cuentas) SizedBox(width: ancho, child: _tarjetaCuenta(pos, cu)),
+          ]);
+        }),
+      if (mostrarPasos) ...[
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: _kGreenLight,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: PosC.verdeBorde, width: 1.5),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tarjeta ? 'DIGITA EN EL DATÁFONO' : 'DILE AL CLIENTE QUE ENVÍE',
+                style: posT(12, w: FontWeight.w800, c: _kGreenDark, espaciado: .4)),
+            const SizedBox(height: 4),
+            Text(
+              tarjeta || sel == null ? pesos(monto) : '${pesos(monto)} a ${sel.nombre}',
+              style: posT(movil ? 21 : 24, w: FontWeight.w800),
+            ),
+            if (tarjeta)
+              Text('Pasa la tarjeta y espera el papel de aprobado.', style: posT(13, c: _kTextSub))
+            else if (sel != null && sel.numero.isNotEmpty)
+              Row(children: [
+                Flexible(child: SelectableText(sel.numero, style: posT(15, w: FontWeight.w700, c: _kTextSub))),
+                IconButton(
+                  tooltip: 'Copiar número',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.copy_rounded, size: 16, color: _kTextSub),
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: sel.numero));
+                    _showSnack('Número copiado', _kGreenDark);
+                  },
+                ),
+              ]),
+          ]),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          key: const Key('pos_referencia'),
+          controller: _refCtrl,
+          onChanged: pos.setReferenciaPago,
+          style: posT(14),
+          decoration: InputDecoration(
+            hintText: tarjeta ? 'Número de aprobación (opcional)' : 'Referencia del comprobante (opcional)',
+            hintStyle: posT(14, c: _kTextMuted),
+            filled: true, fillColor: Colors.white,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: _kBorder, width: 1.5)),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: _kGreen, width: 2)),
+          ),
+        ),
+        const SizedBox(height: 10),
+        PosToque(
+          key: const Key('pos_verificado'),
+          etiqueta: tarjeta ? 'Salió aprobada' : 'Ya vi el comprobante',
+          onTap: () => pos.setPagoVerificado(!pos.pagoVerificado),
+          child: Container(
+            height: 52,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: pos.pagoVerificado ? _kGreenLight : Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: pos.pagoVerificado ? _kGreenDark : _kBorder, width: 1.5),
+            ),
+            child: Row(children: [
+              Container(
+                width: 24, height: 24,
+                decoration: BoxDecoration(
+                  color: pos.pagoVerificado ? _kGreenDark : Colors.white,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: _kGreenDark, width: 2),
+                ),
+                child: pos.pagoVerificado
+                    ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+                    : null,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(tarjeta ? 'Salió aprobada' : 'Ya vi el comprobante',
+                    style: posT(15, w: FontWeight.w700)),
+              ),
+            ]),
+          ),
+        ),
+      ],
+    ]);
+  }
+
+  // ── Dos formas: efectivo + transferencia o tarjeta ─────────
+
+  Widget _panelMixto(PosProvider pos, {required bool movil}) {
+    final total = pos.totalConDescuento;
+    final otro = pos.mixtoOtroMetodo == 'tarjeta' ? 'tarjeta' : 'transferencia';
+    final efectivo = _cajaDinero(
+      titulo: 'En efectivo',
+      fondo: Colors.white, borde: _kGreen, tinta: _kGreenDark, foco: true,
+      valor: _campoPesos(
+        key: const Key('pos_mixto_efectivo'),
+        ctrl: _mixtoEfectivoCtrl,
+        tam: movil ? 28 : 32,
+        onChanged: (v) {
+          pos.setMixtoEfectivo(_leerPesos(v));
+          setState(() {});
+        },
+      ),
+    );
+    final resto = _cajaDinero(
+      titulo: 'El resto, por $otro',
+      fondo: _kSurfaceLow, borde: _kSurfaceHigh, tinta: _kTextSub,
+      valor: Text(pesos(pos.mixtoOtroMonto),
+          style: posT(movil ? 28 : 32, w: FontWeight.w800, espaciado: -1)),
+    );
+    Widget chip(String m, String t) {
+      final sel = pos.mixtoOtroMetodo == m;
+      return PosToque(
+        key: Key('mixto_$m'),
+        etiqueta: t,
+        onTap: () {
+          pos.setMixtoOtroMetodo(m);
+          _autoCuenta(pos, 'mixto');
+          _refCtrl.clear();
+          setState(() {});
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(
+            color: sel ? _kGreenDark : Colors.white,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: sel ? _kGreenDark : _kBorder),
+          ),
+          child: Text(t, style: posT(13.5, w: FontWeight.w700, c: sel ? Colors.white : _kTextSub)),
+        ),
+      );
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('Una parte en efectivo y el resto por otra forma', style: posT(15, w: FontWeight.w800)),
+      const SizedBox(height: 10),
+      if (movil) ...[
+        efectivo, const SizedBox(height: 10), resto,
+      ] else
+        SizedBox(
+          height: 112,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(child: efectivo),
+            const SizedBox(width: 14),
+            Expanded(child: resto),
+          ]),
+        ),
+      if (pos.mixtoEfectivo > 0 && pos.mixtoEfectivo >= total)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text('El efectivo cubre todo: mejor elige «Efectivo».',
+              style: posT(13, w: FontWeight.w600, c: _kError)),
+        ),
+      const SizedBox(height: 14),
+      Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text('El resto va por:', style: posT(13.5, w: FontWeight.w600, c: _kTextSub)),
+        chip('transferencia', 'Transferencia'),
+        chip('tarjeta', 'Tarjeta'),
+      ]),
+      const SizedBox(height: 16),
+      _panelCuentas(pos, otro, monto: pos.mixtoOtroMonto, movil: movil),
+    ]);
+  }
+
+  // ── Fiado ──────────────────────────────────────────────────
+
+  Widget _panelFiado(PosProvider pos) {
+    final c = _clienteSeleccionado;
+    Widget aviso(String texto, String boton) => Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFFBEB),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFFCD34D), width: 1.5),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(texto, style: posT(14, w: FontWeight.w600, c: PosC.ambarTinta)),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: const Key('pos_fiado_cliente'),
+              onPressed: _mostrarAsociarCliente,
+              icon: const Icon(Icons.person_search_rounded, size: 18),
+              label: Text(boton, style: posT(13.5, w: FontWeight.w700, c: _kGreenDark)),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _kGreenDark,
+                backgroundColor: Colors.white,
+                side: const BorderSide(color: _kGreenDark),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ]),
+        );
+    if (c == null) return aviso('Para fiar hay que elegir el cliente (con crédito habilitado).', 'Elegir cliente');
+    if (c.limiteCredito <= 0) {
+      return aviso('${c.nombreCompleto} no tiene crédito habilitado. Se le da crédito en Clientes.',
+          'Elegir otro cliente');
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _kGreen, width: 1.5),
+        ),
+        child: Row(children: [
+          Container(
+            width: 42, height: 42,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(color: _kGreenLight, shape: BoxShape.circle),
+            child: Text(c.nombre.isNotEmpty ? c.nombre[0].toUpperCase() : '?',
+                style: posT(16, w: FontWeight.w800, c: _kGreenDark)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(c.nombreCompleto, style: posT(15, w: FontWeight.w800)),
+              Text('Límite de crédito ${pesos(c.limiteCredito)}', style: posT(12.5, c: _kTextMuted)),
+            ]),
+          ),
+        ]),
+      ),
+      const SizedBox(height: 10),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFFBEB),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFFCD34D), width: 1.5),
+        ),
+        child: Row(children: [
+          Expanded(child: Text('Esta venta queda fiada', style: posT(15, w: FontWeight.w800, c: PosC.ambarTinta))),
+          Text(pesos(pos.totalConDescuento), style: posT(18, w: FontWeight.w800, c: PosC.ambarTinta)),
+        ]),
+      ),
+    ]);
+  }
+
+  // ── Confirmar ──────────────────────────────────────────────
+
+  Widget _pieConfirmar(PosProvider pos, AuthProvider auth, bool listo, {required bool movil}) => Container(
+        padding: movil
+            ? const EdgeInsets.fromLTRB(16, 12, 16, 16)
+            : const EdgeInsets.fromLTRB(28, 14, 28, 22),
+        decoration: const BoxDecoration(
+          color: _kCard,
+          border: Border(top: BorderSide(color: _kSurfaceHigh)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (pos.errorMsg.isNotEmpty) _msgBanner(pos.errorMsg, isError: true),
+            SizedBox(
+              height: movil ? 60 : 64,
+              width: double.infinity,
+              child: FilledButton(
+                key: const Key('pos_confirmar'),
+                onPressed: listo && !pos.procesando ? () => _confirmar(pos, auth) : null,
+                style: FilledButton.styleFrom(
+                  backgroundColor: _kGreenDark,
+                  disabledBackgroundColor: pos.procesando ? _kGreenDark : _kTextMuted,
+                  disabledForegroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                child: pos.procesando
+                    ? const SizedBox(width: 24, height: 24,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
+                    : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        const Icon(Icons.check_rounded, size: 22, color: Colors.white),
+                        const SizedBox(width: 10),
+                        Text(
+                          listo
+                              ? (movil ? 'Confirmar venta' : 'Confirmar venta  (F2)')
+                              : 'Confirmar (falta un paso)',
+                          style: posT(17, w: FontWeight.w800, c: Colors.white),
+                        ),
+                      ]),
+              ),
+            ),
+          ]),
+        ),
+      );
+
+  String _nombreCuenta(int? id) {
+    if (id == null) return '';
+    return context.read<ConfigProvider>().cuentas
+            .where((c) => c.id == id)
+            .map((c) => c.nombre)
+            .firstOrNull ??
+        '';
+  }
+
+  Future<void> _confirmar(PosProvider pos, AuthProvider auth) async {
+    final (listo, _) = _estadoPago(pos);
+    if (!listo || pos.procesando) return;
+
+    final clienteAntes    = _clienteSeleccionado;
+    final tierNombreAntes = clienteAntes?.tierInfo?.nombre;
+    final metodo          = pos.metodoPago;
+    if (metodo != 'efectivo') pos.setMontoRecibido(pos.totalConDescuento);
+    final bonoParcial = metodo == 'bono' && pos.bonoFaltante > 0 && pos.bonoOtroMetodo != null;
+    final metodoFinal = bonoParcial ? 'bono_${pos.bonoOtroMetodo}' : metodo;
+    final config = context.read<ConfigProvider>();
+
+    // Lo que hay que recordar: el carrito se vacía al cobrar.
+    final items     = List<ItemCarrito>.from(pos.carrito);
+    final descuento = pos.descuento;
+    final total     = pos.totalConDescuento;
+    final recibido  = metodoFinal == 'bono_efectivo' ? pos.bonoEfectivoRecibido : pos.montoRecibido;
+    final vuelto    = metodoFinal == 'bono_efectivo' ? pos.bonoVuelto : pos.vuelto;
+    final efectivoMixto = pos.mixtoEfectivo;
+    final otroMixto     = pos.mixtoOtroMonto;
+    final montoBono     = pos.bonoMontoUsado;
+    final faltanteBono  = pos.bonoFaltante;
+    final cuenta = _nombreCuenta(bonoParcial ? pos.bonoOtroCuentaId : pos.cuentaDestinoId);
+
+    final ok = await pos.cobrar(auth.tiendaId, clienteId: clienteAntes?.id);
+    if (!mounted || !ok) return;
+
+    final venta = VentaHecha(
+      items: items,
+      numeroFactura: pos.ultimaVenta?['numero_factura']?.toString() ?? '-',
+      metodoPago: metodoFinal,
+      metodoRecibo: metodo,
+      total: total,
+      descuento: descuento,
+      recibido: recibido,
+      vuelto: vuelto,
+      montoEfectivo: efectivoMixto,
+      montoOtro: otroMixto,
+      montoBono: montoBono,
+      faltanteBono: faltanteBono,
+      cuentaNombre: cuenta,
+      fecha: DateTime.now(),
+      clienteNombre: clienteAntes?.nombreCompleto ?? '',
+      clienteTelefono: clienteAntes?.telefono ?? '',
+      tienda: auth.tiendaNombre,
+      cajero: auth.nombre,
+      nit: config.nit,
+      direccion: config.direccion,
+      telefono: config.telefono,
+      mensajePie: config.mensajePie,
+      venta: pos.ultimaVenta,
+    );
+
+    _montoCtrl.clear();
+    _descuentoCtrl.clear();
+    _mixtoEfectivoCtrl.clear();
+    _bonoCtrl.clear();
+    _bonoEfectivoCtrl.clear();
+    _refCtrl.clear();
+    _teclasRecibe.clear();
+    pos.limpiarMensajes();
+    setState(() {
+      _clienteSeleccionado = null;
+      _separadosCliente    = 0;
+      _ventaHecha          = venta;
+      _paso                = _Paso.lista;
+    });
+
+    final esCash = metodo == 'efectivo' || metodo == 'mixto' || metodoFinal == 'bono_efectivo';
+    if (esCash && PosScreen.efectosDeCaja) unawaited(_kickCajon());
+
+    // El recibo queda guardado (equipo + servidor) aunque no se imprima.
+    if (PosScreen.efectosDeCaja) unawaited(ReciboPdfService.imprimirRecibo(
+      items: items,
+      numeroFactura: venta.numeroFactura,
+      tiendaNombre: auth.tiendaNombre, cajeroNombre: auth.nombre,
+      metodoPago: metodo, descuento: descuento, total: total,
+      montoRecibido: recibido, vuelto: vuelto,
+      montoEfectivo: efectivoMixto, montoTarjeta: otroMixto,
+      montoBono: montoBono, faltanteBono: faltanteBono,
+      mensajePie: config.mensajePie,
+      nit: config.nit, direccion: config.direccion, telefono: config.telefono,
+      clienteNombre: clienteAntes?.nombre ?? '',
+      soloGuardar: true, venta: pos.ultimaVenta,
+    ));
+
+    if (clienteAntes != null) {
+      final feedback = pos.ultimaVenta?['tier_feedback'] as Map<String, dynamic>?;
+      if (feedback != null) {
+        final tierData   = feedback['tier_actual']    as Map<String, dynamic>?;
+        final siguienteT = feedback['siguiente_tier'] as Map<String, dynamic>?;
+        if (tierData != null || siguienteT != null) {
+          _mostrarTierFeedback(clienteAntes, feedback, tierNombreAntes);
+        }
+      }
+    }
+  }
+
+  void _enviarWhatsApp(VentaHecha v, String telefono) {
+    abrirWhatsAppNumero(
+      context,
+      telefono,
+      v.clienteNombre.isEmpty ? 'El cliente' : v.clienteNombre,
+      mensaje: v.textoWhatsApp(),
+    );
+  }
+
+  /// Imprime el recibo de la venta ya guardada. Devuelve el error, si hubo.
+  Future<String?> _imprimirVenta(VentaHecha v) async {
+    final config    = context.read<ConfigProvider>();
+    final tipoPapel = config.tipoPapel;
+    try {
+      final paperSize = tipoPapel == '58mm' ? PaperSize.mm58 : PaperSize.mm80;
+      Future<List<int>> termica() => ThermalPrinterService.buildRecibo(
+            items: v.items, numeroFactura: v.numeroFactura,
+            tiendaNombre: v.tienda, cajeroNombre: v.cajero,
+            metodoPago: v.metodoRecibo, descuento: v.descuento, total: v.total,
+            montoRecibido: v.recibido, vuelto: v.vuelto,
+            montoEfectivo: v.montoEfectivo, montoTarjeta: v.montoOtro,
+            mensajePie: v.mensajePie,
+            nit: v.nit, direccion: v.direccion, telefono: v.telefono,
+            clienteNombre: v.clienteNombre, paperSize: paperSize,
+            montoBono: v.montoBono, faltanteBono: v.faltanteBono,
+          );
+      if (tipoPapel != 'pdf' && ThermalPrinterService.isWebUsbSupported) {
+        // Web: WebUSB ESC/POS
+        final device = await ThermalPrinterService.getOrRequestDevice();
+        if (device != null) {
+          await ThermalPrinterService.printBytes(device, await termica());
+          return null;
+        }
+      } else if (tipoPapel != 'pdf' && !kIsWeb && await WindowsPrinterService.hasSavedPrinter()) {
+        // Exe: ESC/POS RAW (COM, USB, red)
+        final ok = await WindowsPrinterService.printRaw(await termica());
+        return ok ? null : 'La impresora no respondió. Revisa que esté prendida.';
+      }
+      // Sin impresora térmica: PDF (abre el visor del sistema)
+      await ReciboPdfService.imprimirRecibo(
+        items: v.items, numeroFactura: v.numeroFactura,
+        tiendaNombre: v.tienda, cajeroNombre: v.cajero,
+        metodoPago: v.metodoRecibo, descuento: v.descuento, total: v.total,
+        montoRecibido: v.recibido, vuelto: v.vuelto,
+        montoEfectivo: v.montoEfectivo, montoTarjeta: v.montoOtro,
+        montoBono: v.montoBono, faltanteBono: v.faltanteBono,
+        mensajePie: v.mensajePie,
+        nit: v.nit, direccion: v.direccion, telefono: v.telefono,
+        clienteNombre: v.clienteNombre,
+        venta: v.venta,
+      );
+      return null;
+    } catch (e) {
+      return 'No se pudo imprimir: $e';
+    }
   }
 
   void _toggleNotifMenu(BuildContext context) {
@@ -625,6 +2363,7 @@ class _PosScreenState extends State<PosScreen> {
           ),
           child: TextField(
             controller: _searchCtrl,
+            focusNode: _focoBuscar,
             autofocus: !isMobile,
             style: GoogleFonts.inter(fontSize: 14, color: _kText),
             decoration: InputDecoration(
@@ -829,7 +2568,7 @@ class _PosScreenState extends State<PosScreen> {
   // FILTROS DE CATEGORÍA
   // ══════════════════════════════════════════════════════════
 
-  Widget _buildCategoryTabs() => Container(
+  Widget _buildCategoryTabs({bool conVista = true}) => Container(
     color: _kCard,
     height: 42,
     child: Row(children: [
@@ -855,7 +2594,7 @@ class _PosScreenState extends State<PosScreen> {
         ),
       ),
       // Toggle de vista
-      Container(
+      if (conVista) Container(
         margin: const EdgeInsets.only(right: 12, bottom: 6),
         decoration: BoxDecoration(
           color: _kSurfaceLow,
@@ -989,7 +2728,7 @@ class _PosScreenState extends State<PosScreen> {
       onTap: sinStock ? null : () {
         pos.agregarAlCarrito(p);
         _aplicarDescuentoTierSiNecesario();
-        _limpiarBusqueda();
+        _trasAgregar();
         HapticFeedback.lightImpact();
       },
       child: Container(
@@ -1063,7 +2802,7 @@ class _PosScreenState extends State<PosScreen> {
                       fontSize: 12, fontWeight: FontWeight.w600),
                   maxLines: 2, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 5),
-              Text('\$${p.precio.toStringAsFixed(0)}',
+              Text(pesos(p.precio),
                   style: GoogleFonts.inter(
                       color: sinStock ? _kTextMuted : _kText,
                       fontSize: 15, fontWeight: FontWeight.w800)),
@@ -1112,7 +2851,7 @@ class _PosScreenState extends State<PosScreen> {
       onTap: sinStock ? null : () {
         pos.agregarAlCarrito(p);
         _aplicarDescuentoTierSiNecesario();
-        _limpiarBusqueda();
+        _trasAgregar();
         HapticFeedback.lightImpact();
       },
       child: Container(
@@ -1158,7 +2897,7 @@ class _PosScreenState extends State<PosScreen> {
           const SizedBox(width: 12),
           // Precio + estado
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text('\$${p.precio.toStringAsFixed(0)}',
+            Text(pesos(p.precio),
                 style: GoogleFonts.inter(
                     color: sinStock ? _kTextMuted : _kText,
                     fontSize: 15, fontWeight: FontWeight.w800)),
@@ -1175,126 +2914,6 @@ class _PosScreenState extends State<PosScreen> {
           ]),
         ]),
       ),
-    );
-  }
-
-  // ══════════════════════════════════════════════════════════
-  // PANEL DERECHO — TICKET
-  // ══════════════════════════════════════════════════════════
-
-  Widget _buildTicketPanel(PosProvider pos, AuthProvider auth) => Container(
-    decoration: const BoxDecoration(
-      color: _kCard,
-      border: Border(left: BorderSide(color: _kBorder)),
-    ),
-    child: Column(children: [
-
-      // Header
-      _buildPanelHeader(pos),
-
-      // Cliente asociado
-      _buildClienteCard(),
-
-      // Badge separados
-      if (_separadosCliente > 0) _buildSeparadosBadge(),
-
-      // Divisor
-      const Divider(height: 1, color: _kBorder),
-
-      // Items del carrito
-      Expanded(child: _buildCartItems(pos)),
-
-      // Zona 4 — Resumen financiero
-      if (pos.carrito.isNotEmpty)
-        _buildZonaResumen(pos),
-
-      // Zona 5 — Configuración de pago
-      if (pos.carrito.isNotEmpty)
-        _buildZonaPago(pos),
-
-      // Zona 6 — Acciones
-      if (pos.carrito.isNotEmpty)
-        _buildZonaAcciones(pos, auth),
-    ]),
-  );
-
-  // ── Header del panel ─────────────────────────────────────
-
-  Widget _buildPanelHeader(PosProvider pos) {
-    final totalItems = pos.carrito.fold(0, (s, i) => s + i.cantidad);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 13, 12, 11),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: _kBorder)),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          // Título + contador
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Ticket Actual',
-                  style: GoogleFonts.inter(
-                      fontSize: 16, fontWeight: FontWeight.w700, color: _kText)),
-              if (totalItems > 0)
-                Text('$totalItems artículo${totalItems != 1 ? "s" : ""}',
-                    style: GoogleFonts.inter(fontSize: 10, color: _kTextMuted)),
-            ]),
-          ),
-          // Asociar cliente — link de texto
-          GestureDetector(
-            onTap: _mostrarAsociarCliente,
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.person_add_rounded, size: 15, color: _kGreenDark),
-              const SizedBox(width: 4),
-              Text('Asociar Cliente',
-                  style: GoogleFonts.inter(
-                      fontSize: 12, fontWeight: FontWeight.w600, color: _kGreenDark)),
-            ]),
-          ),
-        ]),
-
-        // Tabs de tickets parkados
-        if (pos.hayTicketsParkados) ...[
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
-              _ticketTab(
-                label: pos.numeroActual != null ? '#${pos.numeroActual}' : 'Nuevo',
-                total: pos.total,
-                items: pos.carrito.fold(0, (s, i) => s + i.cantidad),
-                isActive: true,
-              ),
-              ...pos.ticketsParkados.asMap().entries.map((e) =>
-                Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: _ticketTab(
-                    label: '#${e.value.numero}',
-                    total: e.value.total,
-                    items: e.value.items,
-                    isActive: false,
-                    onTap: () {
-                      final snap = pos.restaurarTicket(
-                        e.key,
-                        clienteSnapActual: _clienteSnap(_clienteSeleccionado),
-                        separadosActual:   _separadosCliente,
-                      );
-                      setState(() {
-                        _clienteSeleccionado = snap?.clienteSnap != null
-                            ? Cliente.fromJson(snap!.clienteSnap!)
-                            : null;
-                        _separadosCliente    = snap?.separadosCliente ?? 0;
-                      });
-                      _descuentoCtrl.clear();
-                    },
-                    onClose: () => _confirmarDescartarTicket(pos, e.key),
-                  ),
-                ),
-              ),
-            ]),
-          ),
-        ],
-      ]),
     );
   }
 
@@ -1337,7 +2956,7 @@ class _PosScreenState extends State<PosScreen> {
 
   // ── Sección cliente ──────────────────────────────────────
 
-  Widget _buildClienteCard() {
+  Widget _buildClienteCard({EdgeInsets margen = const EdgeInsets.fromLTRB(14, 10, 14, 0)}) {
     if (_clienteSeleccionado == null) return const SizedBox.shrink();
 
     final tier      = _clienteSeleccionado!.tierInfo;
@@ -1347,7 +2966,7 @@ class _PosScreenState extends State<PosScreen> {
         : '?';
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+      margin: margen,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(10),
@@ -1487,455 +3106,6 @@ class _PosScreenState extends State<PosScreen> {
     ),
   );
 
-  // ── Items del carrito ────────────────────────────────────
-
-  Widget _buildCartItems(PosProvider pos) {
-    if (pos.carrito.isEmpty) {
-      return Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        Container(
-          width: 68, height: 68,
-          decoration: const BoxDecoration(color: _kSurfaceLow, shape: BoxShape.circle),
-          child: const Icon(Icons.shopping_cart_outlined, size: 30, color: _kBorder),
-        ),
-        const SizedBox(height: 12),
-        Text('Carrito vacío',
-            style: GoogleFonts.inter(color: _kTextSub, fontSize: 14, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 4),
-        Text('Toca un producto para agregarlo',
-            style: GoogleFonts.inter(color: _kTextMuted, fontSize: 12)),
-      ]));
-    }
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      itemCount: pos.carrito.length,
-      separatorBuilder: (_, sep) => const Divider(height: 1, color: _kBorder),
-      itemBuilder: (_, i) => _buildCartItem(pos, i),
-    );
-  }
-
-  Widget _buildCartItem(PosProvider pos, int i) {
-    final item = pos.carrito[i];
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-
-        // Thumbnail
-        ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: SizedBox(
-            width: 56, height: 68,
-            child: item.producto.imagen != null && item.producto.imagen!.isNotEmpty
-                ? Image.network(item.producto.imagen!, fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => _iconProducto(false, item.producto.categoria))
-                : _iconProducto(false, item.producto.categoria),
-          ),
-        ),
-        const SizedBox(width: 12),
-
-        // Info
-        Expanded(child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(
-                child: Text(item.producto.nombre,
-                    style: GoogleFonts.inter(
-                        fontSize: 12, fontWeight: FontWeight.w700, color: _kText),
-                    maxLines: 2, overflow: TextOverflow.ellipsis),
-              ),
-              GestureDetector(
-                onTap: () => pos.eliminarItem(i),
-                child: const Padding(
-                  padding: EdgeInsets.only(left: 6),
-                  child: Icon(Icons.delete_outline_rounded, size: 16, color: _kBorder),
-                ),
-              ),
-            ]),
-            const SizedBox(height: 3),
-            Row(children: [
-              Flexible(
-                child: Text(
-                  item.producto.referencia.isNotEmpty
-                      ? item.producto.referencia : 'Sin ref.',
-                  style: GoogleFonts.inter(fontSize: 10, color: _kTextMuted),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              if (item.aplicaMayoreo) ...[
-                const SizedBox(width: 5),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: _kGreenDark,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.local_offer_rounded, size: 8, color: Colors.white),
-                    const SizedBox(width: 2),
-                    Text('Mayoreo',
-                        style: GoogleFonts.inter(
-                            fontSize: 9, fontWeight: FontWeight.w700, color: Colors.white)),
-                  ]),
-                ),
-              ],
-            ]),
-            const SizedBox(height: 8),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              // Stepper
-              Container(
-                decoration: BoxDecoration(
-                  border: Border.all(color: _kBorder),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  _qtyBtn(Icons.remove_rounded, () => pos.decrementar(i)),
-                  SizedBox(
-                    width: 28,
-                    child: Text('${item.cantidad}',
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.inter(
-                            fontSize: 12, fontWeight: FontWeight.w700, color: _kText)),
-                  ),
-                  _qtyBtn(Icons.add_rounded, () => pos.incrementar(i)),
-                ]),
-              ),
-              // Precio
-              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text('\$${item.subtotal.toStringAsFixed(0)}',
-                    style: GoogleFonts.inter(
-                        fontSize: 13, fontWeight: FontWeight.w700,
-                        color: item.aplicaMayoreo ? _kGreenDark : _kText)),
-                if (item.cantidad > 1)
-                  Text('\$${item.precioUnitario.toStringAsFixed(0)} c/u',
-                      style: GoogleFonts.inter(fontSize: 9, color: _kTextMuted)),
-              ]),
-            ]),
-          ],
-        )),
-      ]),
-    );
-  }
-
-  // ══════════════════════════════════════════════════════════
-  // ZONA 4 — RESUMEN FINANCIERO (solo lectura, sin inputs)
-  // ══════════════════════════════════════════════════════════
-
-  Widget _buildZonaResumen(PosProvider pos) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-    decoration: const BoxDecoration(
-      color: _kCard,
-      border: Border(top: BorderSide(color: _kBorder)),
-    ),
-    child: Column(mainAxisSize: MainAxisSize.min, children: [
-      if (pos.descuento > 0) ...[
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text('Subtotal',
-              style: GoogleFonts.inter(fontSize: 12, color: _kTextMuted)),
-          Text('\$${pos.total.toStringAsFixed(0)}',
-              style: GoogleFonts.inter(fontSize: 12, color: _kTextMuted)),
-        ]),
-        const SizedBox(height: 3),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text('Descuento',
-              style: GoogleFonts.inter(fontSize: 12, color: _kGreenDark)),
-          Text('−\$${pos.descuento.toStringAsFixed(0)}',
-              style: GoogleFonts.inter(
-                  fontSize: 12, fontWeight: FontWeight.w600, color: _kGreenDark)),
-        ]),
-        const SizedBox(height: 8),
-        const Divider(height: 1, color: _kBorder),
-        const SizedBox(height: 8),
-      ],
-      Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Text('Total',
-              style: GoogleFonts.inter(
-                  fontSize: 13, fontWeight: FontWeight.w600, color: _kTextSub)),
-          Text('\$${pos.totalConDescuento.toStringAsFixed(0)}',
-              style: GoogleFonts.inter(
-                  fontSize: 26, fontWeight: FontWeight.w800, color: _kText)),
-        ],
-      ),
-    ]),
-  );
-
-  // ══════════════════════════════════════════════════════════
-  // ZONA 5 — CONFIGURACIÓN DE PAGO (inputs, método, efectivo)
-  // ══════════════════════════════════════════════════════════
-
-  Widget _buildZonaPago(PosProvider pos) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-    decoration: const BoxDecoration(
-      color: _kSurfaceLow,
-      border: Border.symmetric(horizontal: BorderSide(color: _kBorder)),
-    ),
-    child: Column(mainAxisSize: MainAxisSize.min, children: [
-      _buildDescuentoField(pos),
-      const SizedBox(height: 10),
-      _buildMetodosPago(pos),
-      if (pos.metodoPago == 'efectivo') ...[
-        const SizedBox(height: 10),
-        _buildEfectivoSection(pos),
-      ],
-      if (pos.metodoPago == 'mixto') ...[
-        const SizedBox(height: 10),
-        _buildMixtoSection(pos),
-      ],
-      if (pos.metodoPago == 'credito') ...[
-        const SizedBox(height: 10),
-        _buildCreditoInfo(),
-      ],
-      if (pos.metodoPago == 'bono') ...[
-        const SizedBox(height: 10),
-        _buildBonoSection(pos),
-      ],
-      if (pos.metodoPago != 'efectivo' && pos.metodoPago != 'credito'
-          && pos.metodoPago != 'bono') ...[
-        const SizedBox(height: 10),
-        _buildCuentaSelector(pos),
-      ],
-    ]),
-  );
-
-  // ══════════════════════════════════════════════════════════
-  // ZONA 6 — ACCIONES (cobrar, imprimir, separar)
-  // ══════════════════════════════════════════════════════════
-
-  Widget _buildZonaAcciones(PosProvider pos, AuthProvider auth) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-    color: _kCard,
-    child: Column(mainAxisSize: MainAxisSize.min, children: [
-      if (pos.errorMsg.isNotEmpty) ...[
-        _msgBanner(pos.errorMsg, isError: true),
-        const SizedBox(height: 8),
-      ],
-      if (pos.successMsg.isNotEmpty) ...[
-        _msgBanner(pos.successMsg, isError: false),
-        const SizedBox(height: 8),
-      ],
-
-      // Banner sugerencia cliente
-      Builder(builder: (_) {
-        final config = context.read<ConfigProvider>();
-        final mostrar = config.sugerirCliente
-            && _clienteSeleccionado == null
-            && pos.totalConDescuento >= config.umbralSugerirCliente;
-        if (!mostrar) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFECFDF5),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: _kGreenDark.withValues(alpha: 0.3)),
-            ),
-            child: Row(children: [
-              const Icon(Icons.person_add_rounded, size: 16, color: _kGreenDark),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '¿Registrar cliente para acumular puntos?',
-                  style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600,
-                      color: _kGreenDark),
-                ),
-              ),
-              const SizedBox(width: 6),
-              GestureDetector(
-                onTap: _mostrarAsociarCliente,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: _kGreenDark,
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: Text('Asociar',
-                      style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700,
-                          color: Colors.white)),
-                ),
-              ),
-            ]),
-          ),
-        );
-      }),
-
-      // Separar | Cobrar — 2 columnas iguales
-      Row(children: [
-        // Separar
-        Expanded(
-          child: GestureDetector(
-            onTap: pos.carrito.isEmpty ? null : () => _abrirSeparado(pos, auth),
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              decoration: BoxDecoration(
-                color: _kSurfaceLow,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: _kBorder),
-              ),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.bookmark_add_rounded, size: 20, color: _kTextSub),
-                const SizedBox(height: 4),
-                Text('Separar Pedido',
-                    style: GoogleFonts.inter(
-                        fontSize: 11, fontWeight: FontWeight.w600, color: _kTextSub)),
-              ]),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        // Cobrar
-        Expanded(
-          child: GestureDetector(
-            onTap: (pos.procesando || _faltaCuentaPos(pos)) ? null : () async {
-              final clienteAntes     = _clienteSeleccionado;
-              final tierNombreAntes  = clienteAntes?.tierInfo?.nombre;
-              final metodoPago       = pos.metodoPago;
-              // Para el recibo que se guarda (aunque no se imprima).
-              final itemsRecibo      = List<ItemCarrito>.from(pos.carrito);
-              final descuentoRecibo  = pos.descuento;
-              final totalRecibo      = pos.totalConDescuento;
-              final recibidoRecibo   = metodoPago == 'bono_efectivo' ? pos.bonoEfectivoRecibido : pos.montoRecibido;
-              final vueltoRecibo     = metodoPago == 'bono_efectivo' ? pos.bonoVuelto : pos.vuelto;
-              _montoCtrl.clear();
-              _descuentoCtrl.clear();
-              _bonoEfectivoCtrl.clear();
-              final ok = await pos.cobrar(auth.tiendaId, clienteId: clienteAntes?.id);
-              if (!mounted) return;
-              setState(() => _clienteSeleccionado = null);
-              if (ok) {
-                final esCash = metodoPago == 'efectivo' || metodoPago == 'mixto' || metodoPago == 'bono_efectivo';
-                if (esCash) unawaited(_kickCajon());
-                // El recibo queda guardado (equipo + servidor) aunque no se
-                // imprima: antes solo se guardaba al cobrar e imprimir.
-                final config = context.read<ConfigProvider>();
-                unawaited(ReciboPdfService.imprimirRecibo(
-                  items: itemsRecibo,
-                  numeroFactura: pos.ultimaVenta?['numero_factura']?.toString() ?? '-',
-                  tiendaNombre: auth.tiendaNombre, cajeroNombre: auth.nombre,
-                  metodoPago: metodoPago, descuento: descuentoRecibo, total: totalRecibo,
-                  montoRecibido: recibidoRecibo, vuelto: vueltoRecibo,
-                  mensajePie: config.mensajePie,
-                  nit: config.nit, direccion: config.direccion, telefono: config.telefono,
-                  clienteNombre: clienteAntes?.nombre ?? '',
-                  soloGuardar: true, venta: pos.ultimaVenta,
-                ));
-                if (clienteAntes != null) {
-                  final feedback = pos.ultimaVenta?['tier_feedback'] as Map<String, dynamic>?;
-                  if (feedback != null) {
-                    final tierData    = feedback['tier_actual']    as Map<String, dynamic>?;
-                    final siguienteT  = feedback['siguiente_tier'] as Map<String, dynamic>?;
-                    if (tierData != null || siguienteT != null) {
-                      _mostrarTierFeedback(clienteAntes, feedback, tierNombreAntes);
-                    }
-                  }
-                }
-              }
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              decoration: BoxDecoration(
-                color: _faltaCuentaPos(pos)
-                    ? _kGreenDark.withValues(alpha: 0.35)
-                    : _kGreenDark,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                pos.procesando
-                    ? const SizedBox(width: 20, height: 20,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                    : const Icon(Icons.shopping_cart_checkout_rounded,
-                        size: 20, color: Colors.white),
-                const SizedBox(height: 4),
-                Text(pos.procesando ? 'Procesando…' : 'Completar Venta',
-                    style: GoogleFonts.inter(
-                        fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white)),
-              ]),
-            ),
-          ),
-        ),
-      ]),
-
-      const SizedBox(height: 6),
-
-      // Cotización
-      if (pos.carrito.isNotEmpty)
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: () => _generarCotizacion(pos, auth),
-            icon: const Icon(Icons.request_quote_rounded, size: 15),
-            label: Text('Cotización PDF',
-                style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600)),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: _kGreenDark,
-              side: const BorderSide(color: _kGreenDark),
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-          ),
-        ),
-
-      const SizedBox(height: 6),
-
-      // Quick actions — 5 íconos
-      Row(children: [
-        _quickIcon(Icons.percent_rounded,
-            label: 'Aplicar descuento',
-            onTap: () => _mostrarDialogPorcentaje(pos)),
-        const SizedBox(width: 6),
-        _quickIcon(Icons.print_rounded,
-            label: 'Cobrar e imprimir',
-            onTap: () => _cobrarEImprimir(pos, auth)),
-        const SizedBox(width: 6),
-        _quickIcon(Icons.replay_rounded,
-            label: 'Registrar devolución',
-            onTap: () => DevolucionFormSheet.show(context, onCreada: (_) {})),
-        const SizedBox(width: 6),
-        _quickIcon(Icons.delete_sweep_rounded,
-            label: 'Vaciar carrito',
-            color: _kError, bg: _kErrorBg,
-            onTap: () => _confirmarLimpiar(pos)),
-      ]),
-    ]),
-  );
-
-  Widget _quickIcon(IconData icon,
-      {required VoidCallback onTap,
-      required String label,
-      Color color = _kTextSub,
-      Color bg = _kSurfaceLow}) =>
-    Expanded(
-      child: Tooltip(
-        message: label,
-        preferBelow: false,
-        verticalOffset: 32,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 9),
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, size: 18, color: color),
-          ),
-        ),
-      ),
-    );
-
-  Widget _totalRow(String label, String value,
-      {bool small = false, Color? color}) =>
-    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-      Text(label, style: GoogleFonts.inter(
-          fontSize: small ? 12 : 14, color: _kTextSub, fontWeight: FontWeight.w500)),
-      Text(value, style: GoogleFonts.inter(
-          fontSize: small ? 13 : 16, fontWeight: FontWeight.w700,
-          color: color ?? _kText)),
-    ]);
-
   // ── Campo descuento ──────────────────────────────────────
 
   Widget _buildDescuentoField(PosProvider pos) {
@@ -2044,195 +3214,26 @@ class _PosScreenState extends State<PosScreen> {
     ),
   );
 
-  // ── Métodos de pago ──────────────────────────────────────
+  // ── Cuentas destino (Nequi, DaviPlata, Datáfono…) ──────
 
-  Widget _buildMetodosPago(PosProvider pos) {
-    const metodos = [
-      ('efectivo',      Icons.payments_rounded,         'Efectivo'),
-      ('tarjeta',       Icons.credit_card_rounded,       'Tarjeta'),
-      ('transferencia', Icons.account_balance_rounded,   'Transf.'),
-      ('mixto',         Icons.call_split_rounded,        'Mixto'),
-      ('credito',       Icons.handshake_rounded,         'Fiado'),
-      ('bono',          Icons.card_giftcard_rounded,     'Bono'),
-    ];
-    final tieneCredito = (_clienteSeleccionado?.limiteCredito ?? 0) > 0;
-
-    return Row(children: metodos.indexed.map((e) {
-      final (idx, (value, icon, label)) = e;
-      final esFiado    = value == 'credito';
-      final disabled   = esFiado && !tieneCredito;
-      final selected   = pos.metodoPago == value && !disabled;
-      final activeClr  = esFiado ? const Color(0xFF7C3AED) : _kGreen;
-      final activeDark = esFiado ? const Color(0xFF5B21B6) : _kGreenDark;
-      final iconColor  = disabled
-          ? _kTextMuted.withValues(alpha: 0.4)
-          : selected ? activeDark : _kTextMuted;
-      final textColor  = disabled
-          ? _kTextMuted.withValues(alpha: 0.4)
-          : selected ? activeDark : _kTextMuted;
-
-      Widget chip = AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        decoration: BoxDecoration(
-          color: selected
-              ? activeClr.withValues(alpha: 0.08)
-              : disabled ? _kSurfaceLow.withValues(alpha: 0.5) : _kSurfaceLow,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected ? activeClr : _kBorder.withValues(alpha: disabled ? 0.5 : 1),
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Column(children: [
-          Icon(icon, size: 17, color: iconColor),
-          const SizedBox(height: 3),
-          Text(label, style: GoogleFonts.inter(
-              fontSize: 10, fontWeight: FontWeight.w600,
-              color: textColor)),
-        ]),
-      );
-
-      if (disabled) {
-        chip = Tooltip(
-          message: 'Selecciona un cliente\ncon crédito habilitado',
-          preferBelow: false,
-          child: chip,
-        );
-      }
-
-      return Expanded(
-        child: Padding(
-          padding: EdgeInsets.only(right: idx < metodos.length - 1 ? 6 : 0),
-          child: GestureDetector(
-            onTap: disabled ? null : () {
-              pos.setMetodoPago(value);
-              _autoCuenta(pos, value);
-              if (value != 'efectivo') {
-                _montoCtrl.clear();
-                pos.setMontoRecibido(pos.totalConDescuento);
-              }
-              if (value != 'mixto') _mixtoEfectivoCtrl.clear();
-              if (value != 'bono') { _bonoCtrl.clear(); _bonoEfectivoCtrl.clear(); }
-              setState(() {});
-            },
-            child: chip,
-          ),
-        ),
-      );
-    }).toList());
-  }
-
-  // ── Selector de cuenta destino (Nequi, DaviPlata, Datáfono…) ──
-
-  /// Cuentas que aplican a un método de pago. Mismo criterio que usa el
-  /// selector, para que lo que se valida sea exactamente lo que se muestra.
-  List<dynamic> _cuentasDeMetodo(String metodo) {
+  /// Cuentas que aplican a un método de pago. En «Dos formas» son las del
+  /// otro método (transferencia o tarjeta).
+  List<CuentaBancaria> _cuentasDeMetodo(String metodo) {
+    final m = metodo == 'mixto' ? context.read<PosProvider>().mixtoOtroMetodo : metodo;
     return context.read<ConfigProvider>().cuentas.where((c) {
-      if (metodo == 'tarjeta')       return c.tipo == 'tarjeta';
-      if (metodo == 'transferencia') return c.tipo != 'tarjeta';
-      return metodo == 'mixto'; // mixto ve todas
+      if (m == 'tarjeta')       return c.tipo == 'tarjeta';
+      if (m == 'transferencia') return c.tipo != 'tarjeta';
+      return false;
     }).toList();
   }
 
   /// Si para ese método hay UNA sola cuenta, se elige sola: el cajero no
-  /// toca nada. Con dos cuentas del mismo tipo no dispara, y entonces la
-  /// validación obliga a elegir.
+  /// toca nada. Con dos cuentas del mismo tipo hay que elegir.
   void _autoCuenta(PosProvider pos, String metodo) {
     final cs = _cuentasDeMetodo(metodo);
     if (cs.length == 1) pos.setCuentaDestino(cs.first.id);
   }
 
-  /// Un pago que no es efectivo tiene que decir a qué cuenta entró, o el
-  /// formato diario no puede separarlo (Nequi, DaviPlata, Bancolombia).
-  bool _faltaCuentaPos(PosProvider pos) {
-    final m = pos.metodoPago;
-    if (m == 'efectivo' || m == 'credito' || m == 'bono') return false;
-    if (pos.cuentaDestinoId != null) return false;
-    return _cuentasDeMetodo(m).isNotEmpty;
-  }
-
-  Widget _buildCuentaSelector(PosProvider pos) {
-    final todasCuentas = context.watch<ConfigProvider>().cuentas;
-    final metodo = pos.metodoPago;
-
-    // Filtrar por método de pago
-    final cuentas = todasCuentas.where((c) {
-      if (metodo == 'tarjeta')        return c.tipo == 'tarjeta';
-      if (metodo == 'transferencia')  return c.tipo != 'tarjeta';
-      return true; // mixto: muestra todas
-    }).toList();
-
-    if (cuentas.isEmpty) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(children: [
-          const Icon(Icons.account_balance_wallet_outlined, size: 13, color: _kTextMuted),
-          const SizedBox(width: 5),
-          Text(
-            pos.cuentaDestinoId == null
-                ? '¿A qué cuenta llega el pago?  ·  Elige una'
-                : '¿A qué cuenta llega el pago?',
-            style: GoogleFonts.inter(
-                fontSize: 11,
-                color: pos.cuentaDestinoId == null
-                    ? const Color(0xFFBA1A1A)
-                    : _kTextMuted,
-                fontWeight: FontWeight.w500)),
-        ]),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            ...cuentas.map((c) {
-              final sel = pos.cuentaDestinoId == c.id;
-              return GestureDetector(
-                onTap: () => pos.setCuentaDestino(sel ? null : c.id),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 120),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: sel
-                        ? _kGreen.withValues(alpha: 0.10)
-                        : _kSurfaceLow,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: sel ? _kGreen : _kBorder,
-                      width: sel ? 1.5 : 1,
-                    ),
-                  ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(_iconoCuenta(c.tipo), size: 13,
-                        color: sel ? _kGreenDark : _kTextMuted),
-                    const SizedBox(width: 5),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(c.nombre,
-                          style: GoogleFonts.inter(
-                              fontSize: 11,
-                              fontWeight: sel ? FontWeight.w700 : FontWeight.w600,
-                              color: sel ? _kGreenDark : _kText)),
-                        Text(c.tipoDisplay,
-                          style: GoogleFonts.inter(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w400,
-                              color: sel ? _kGreenDark : _kTextMuted)),
-                      ],
-                    ),
-                  ]),
-                ),
-              );
-            }),
-          ],
-        ),
-      ],
-    );
-  }
 
   static IconData _iconoCuenta(String tipo) {
     switch (tipo) {
@@ -2242,35 +3243,6 @@ class _PosScreenState extends State<PosScreen> {
       case 'transferencia': return Icons.account_balance_rounded;
       default:              return Icons.payments_rounded;
     }
-  }
-
-  // ── Info crédito ──────────────────────────────────────────
-
-  Widget _buildCreditoInfo() {
-    final cliente = _clienteSeleccionado;
-    if (cliente == null) return const SizedBox.shrink();
-    final fmt = (double v) => '\$${v.toStringAsFixed(0).replaceAllMapped(
-        RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},')}';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF5F3FF),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF7C3AED).withValues(alpha: 0.3)),
-      ),
-      child: Row(children: [
-        const Icon(Icons.handshake_rounded, size: 16, color: Color(0xFF5B21B6)),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            '${cliente.nombre} · Límite ${fmt(cliente.limiteCredito)}',
-            style: GoogleFonts.inter(
-                fontSize: 11, fontWeight: FontWeight.w600,
-                color: const Color(0xFF5B21B6)),
-          ),
-        ),
-      ]),
-    );
   }
 
   // ── Sección bono ─────────────────────────────────────────
@@ -2585,162 +3557,6 @@ class _PosScreenState extends State<PosScreen> {
           }),
         ],
       ],
-    );
-  }
-
-  // ── Sección efectivo ─────────────────────────────────────
-
-  Widget _buildEfectivoSection(PosProvider pos) => Column(children: [
-    TextField(
-      controller: _montoCtrl,
-      keyboardType: TextInputType.number,
-      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700, color: _kText),
-      decoration: InputDecoration(
-        labelText: 'Monto recibido',
-        labelStyle: GoogleFonts.inter(fontSize: 12, color: _kTextMuted),
-        prefixText: '\$ ',
-        filled: true, fillColor: _kSurfaceLow,
-        border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: _kBorder)),
-        enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: _kBorder)),
-        focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: _kGreen, width: 2)),
-      ),
-      onChanged: (v) => pos.setMontoRecibido(double.tryParse(v) ?? 0),
-    ),
-    if (pos.montoRecibido > 0) ...[
-      const SizedBox(height: 8),
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: pos.vuelto >= 0 ? _kGreenLight : _kErrorBg,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: pos.vuelto >= 0
-                ? _kGreenDark.withValues(alpha: 0.3)
-                : _kError.withValues(alpha: 0.3)),
-        ),
-        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text('Cambio',
-              style: GoogleFonts.inter(
-                  color: pos.vuelto >= 0 ? _kGreenDark : _kError,
-                  fontWeight: FontWeight.w700, fontSize: 13)),
-          Text('\$${pos.vuelto.toStringAsFixed(0)}',
-              style: GoogleFonts.inter(
-                  color: pos.vuelto >= 0 ? _kGreenDark : _kError,
-                  fontWeight: FontWeight.w800, fontSize: 18)),
-        ]),
-      ),
-    ],
-  ]);
-
-  // ── Sección mixto (efectivo + otro método) ───────────────
-
-  Widget _buildMixtoSection(PosProvider pos) {
-    final fmt = (double v) =>
-        '\$${v.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},')}';
-
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      // Selector: tarjeta vs transferencia
-      Row(children: [
-        Text('Otro método:',
-            style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, color: _kTextMuted)),
-        const SizedBox(width: 8),
-        _mixtoChip(pos, 'transferencia', 'Transferencia'),
-        const SizedBox(width: 6),
-        _mixtoChip(pos, 'tarjeta', 'Tarjeta'),
-      ]),
-      const SizedBox(height: 8),
-
-      // Campo efectivo
-      TextField(
-        controller: _mixtoEfectivoCtrl,
-        keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700, color: _kText),
-        decoration: InputDecoration(
-          labelText: 'Monto en efectivo',
-          labelStyle: GoogleFonts.inter(fontSize: 12, color: _kTextMuted),
-          prefixText: '\$ ',
-          filled: true, fillColor: _kSurfaceLow,
-          border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: _kBorder)),
-          enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: _kBorder)),
-          focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: _kGreen, width: 2)),
-        ),
-        onChanged: (v) {
-          pos.setMixtoEfectivo(double.tryParse(v) ?? 0);
-          setState(() {});
-        },
-      ),
-
-      // Desglose automático
-      if (pos.mixtoEfectivo > 0 && pos.mixtoEfectivo < pos.totalConDescuento) ...[
-        const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: _kGreenLight,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: _kGreenDark.withValues(alpha: 0.3)),
-          ),
-          child: Column(children: [
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text('Efectivo',
-                  style: GoogleFonts.inter(fontSize: 12, color: _kTextSub, fontWeight: FontWeight.w600)),
-              Text(fmt(pos.mixtoEfectivo),
-                  style: GoogleFonts.inter(fontSize: 13, color: _kGreenDark, fontWeight: FontWeight.w700)),
-            ]),
-            const SizedBox(height: 4),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text(pos.mixtoOtroMetodo == 'tarjeta' ? 'Tarjeta' : 'Transferencia',
-                  style: GoogleFonts.inter(fontSize: 12, color: _kTextSub, fontWeight: FontWeight.w600)),
-              Text(fmt(pos.mixtoOtroMonto),
-                  style: GoogleFonts.inter(fontSize: 13, color: _kGreenDark, fontWeight: FontWeight.w700)),
-            ]),
-          ]),
-        ),
-      ],
-
-      // Advertencia si efectivo >= total
-      if (pos.mixtoEfectivo >= pos.totalConDescuento && pos.mixtoEfectivo > 0)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            'El efectivo cubre el total completo — usa "Efectivo" directamente',
-            style: GoogleFonts.inter(fontSize: 11, color: _kError),
-          ),
-        ),
-    ]);
-  }
-
-  Widget _mixtoChip(PosProvider pos, String metodo, String label) {
-    final selected = pos.mixtoOtroMetodo == metodo;
-    return GestureDetector(
-      onTap: () => pos.setMixtoOtroMetodo(metodo),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: selected ? _kGreenDark.withValues(alpha: 0.1) : _kSurfaceLow,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: selected ? _kGreenDark : _kBorder, width: selected ? 1.5 : 1),
-        ),
-        child: Text(label,
-            style: GoogleFonts.inter(
-                fontSize: 11, fontWeight: FontWeight.w600,
-                color: selected ? _kGreenDark : _kTextMuted)),
-      ),
     );
   }
 
@@ -3229,162 +4045,6 @@ class _PosScreenState extends State<PosScreen> {
     }
   }
 
-  Future<void> _cobrarEImprimir(PosProvider pos, AuthProvider auth) async {
-    // Snapshot antes de cobrar — pos limpia el carrito en caso de éxito
-    final items           = List<ItemCarrito>.from(pos.carrito);
-    final descuento       = pos.descuento;
-    final total           = pos.totalConDescuento;
-    final montoRecibido   = pos.montoRecibido;
-    final vuelto          = pos.vuelto;
-    final metodoPago      = pos.metodoPago;
-    final montoEfectivo      = pos.mixtoEfectivo;
-    final montoTarjeta       = pos.mixtoOtroMonto;
-    final montoBono          = pos.bonoMontoUsado;
-    final faltanteBono       = pos.bonoFaltante;
-    final bonoEfectivoRec    = pos.bonoEfectivoRecibido;
-    final bonoVueltoVal      = pos.bonoVuelto;
-    // Para bono_efectivo: el recibido y vuelto son los del efectivo del faltante
-    final montoRecibidoRec   = metodoPago == 'bono_efectivo' ? bonoEfectivoRec : montoRecibido;
-    final vueltoRec          = metodoPago == 'bono_efectivo' ? bonoVueltoVal    : vuelto;
-    final clienteAntes       = _clienteSeleccionado;
-    final clienteNombre      = clienteAntes?.nombre ?? '';
-    final clienteId          = clienteAntes?.id;
-    final tierAnteriorNombre = clienteAntes?.tierInfo?.nombre;
-
-    _montoCtrl.clear();
-    _descuentoCtrl.clear();
-    _bonoEfectivoCtrl.clear();
-
-    final ok = await pos.cobrar(auth.tiendaId, clienteId: clienteId);
-    if (mounted) setState(() => _clienteSeleccionado = null);
-    if (!ok || !mounted) return;
-
-    // Feedback de fidelización (no bloqueante — no afecta el flujo de impresión)
-    if (clienteAntes != null) {
-      final feedback = pos.ultimaVenta?['tier_feedback'] as Map<String, dynamic>?;
-      if (feedback != null) {
-        final tierData   = feedback['tier_actual']    as Map<String, dynamic>?;
-        final siguienteT = feedback['siguiente_tier'] as Map<String, dynamic>?;
-        if (tierData != null || siguienteT != null) {
-          _mostrarTierFeedback(clienteAntes, feedback, tierAnteriorNombre);
-        }
-      }
-    }
-
-    final factura    = pos.ultimaVenta?['numero_factura']?.toString() ?? '-';
-    final config     = context.read<ConfigProvider>();
-    final tipoPapel  = config.tipoPapel;
-    final esCash     = metodoPago == 'efectivo' || metodoPago == 'mixto' || metodoPago == 'bono_efectivo';
-
-    try {
-      final paperSize = tipoPapel == '58mm' ? PaperSize.mm58 : PaperSize.mm80;
-
-      if (tipoPapel != 'pdf' && ThermalPrinterService.isWebUsbSupported) {
-        // Web: WebUSB ESC/POS
-        final device = await ThermalPrinterService.getOrRequestDevice();
-        if (device != null) {
-          final bytes = await ThermalPrinterService.buildRecibo(
-            items: items, numeroFactura: factura,
-            tiendaNombre: auth.tiendaNombre,
-            cajeroNombre: auth.nombre, metodoPago: metodoPago,
-            descuento: descuento, total: total,
-            montoRecibido: montoRecibidoRec, vuelto: vueltoRec,
-            montoEfectivo: montoEfectivo, montoTarjeta: montoTarjeta,
-            mensajePie: config.mensajePie,
-            nit: config.nit, direccion: config.direccion, telefono: config.telefono,
-            clienteNombre: clienteNombre, paperSize: paperSize,
-            montoBono: montoBono, faltanteBono: faltanteBono,
-          );
-          await ThermalPrinterService.printBytes(device, bytes);
-          if (esCash && await ThermalPrinterService.hasCashDrawer()) {
-            await ThermalPrinterService.kickDrawer(device);
-          }
-          unawaited(ReciboPdfService.imprimirRecibo(
-            items: items, numeroFactura: factura,
-            tiendaNombre: auth.tiendaNombre,
-            cajeroNombre: auth.nombre, metodoPago: metodoPago,
-            descuento: descuento, total: total,
-            montoRecibido: montoRecibidoRec, vuelto: vueltoRec,
-            montoEfectivo: montoEfectivo, montoTarjeta: montoTarjeta,
-            montoBono: montoBono, faltanteBono: faltanteBono,
-            mensajePie: config.mensajePie,
-            nit: config.nit, direccion: config.direccion, telefono: config.telefono,
-            clienteNombre: clienteNombre, soloGuardar: true,
-            venta: pos.ultimaVenta,
-          ));
-          return;
-        }
-      } else if (tipoPapel != 'pdf' && !kIsWeb &&
-                 await WindowsPrinterService.hasSavedPrinter()) {
-        // Exe: ESC/POS RAW via WritePrinter (COM, USB, red — cualquier puerto)
-        final bytes = await ThermalPrinterService.buildRecibo(
-          items: items, numeroFactura: factura,
-          tiendaNombre: auth.tiendaNombre,
-          cajeroNombre: auth.nombre, metodoPago: metodoPago,
-          descuento: descuento, total: total,
-          montoRecibido: montoRecibidoRec, vuelto: vueltoRec,
-          montoEfectivo: montoEfectivo, montoTarjeta: montoTarjeta,
-          mensajePie: config.mensajePie,
-          nit: config.nit, direccion: config.direccion, telefono: config.telefono,
-          clienteNombre: clienteNombre, paperSize: paperSize,
-          montoBono: montoBono, faltanteBono: faltanteBono,
-        );
-        await WindowsPrinterService.printRaw(bytes);
-        if (esCash && await ThermalPrinterService.hasCashDrawer()) {
-          final drawerBytes = await ThermalPrinterService.buildDrawerBytes();
-          await WindowsPrinterService.printRaw(drawerBytes);
-        }
-        unawaited(ReciboPdfService.imprimirRecibo(
-          items: items, numeroFactura: factura,
-          tiendaNombre: auth.tiendaNombre,
-          cajeroNombre: auth.nombre, metodoPago: metodoPago,
-          descuento: descuento, total: total,
-          montoRecibido: montoRecibidoRec, vuelto: vueltoRec,
-          montoEfectivo: montoEfectivo, montoTarjeta: montoTarjeta,
-          montoBono: montoBono, faltanteBono: faltanteBono,
-          mensajePie: config.mensajePie,
-          nit: config.nit, direccion: config.direccion, telefono: config.telefono,
-          clienteNombre: clienteNombre, soloGuardar: true,
-          venta: pos.ultimaVenta,
-        ));
-        return;
-      }
-      // Fallback: PDF (abre en Edge o visor del sistema)
-      await ReciboPdfService.imprimirRecibo(
-        items:          items,
-        numeroFactura:  factura,
-        tiendaNombre:   auth.tiendaNombre,
-        cajeroNombre:   auth.nombre,
-        metodoPago:     metodoPago,
-        descuento:      descuento,
-        total:          total,
-        montoRecibido:  montoRecibidoRec,
-        vuelto:         vueltoRec,
-        montoEfectivo:  montoEfectivo,
-        montoTarjeta:   montoTarjeta,
-        montoBono:      montoBono,
-        faltanteBono:   faltanteBono,
-        mensajePie:     config.mensajePie,
-        nit:            config.nit,
-        direccion:      config.direccion,
-        telefono:       config.telefono,
-        clienteNombre:  clienteNombre,
-        venta:          pos.ultimaVenta,
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Error al imprimir: $e'),
-        backgroundColor: const Color(0xFFBE123C),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ));
-    }
-
-    // Fallback: PDF mode — intentar abrir cajón silenciosamente si aplica.
-    if (esCash) unawaited(_kickCajon());
-  }
-
   Future<void> _kickCajon() async {
     try {
       if (ThermalPrinterService.isWebUsbSupported) {
@@ -3523,6 +4183,10 @@ class _PosScreenState extends State<PosScreen> {
             onPressed: () {
               pos.limpiarCarrito();
               _descuentoCtrl.clear();
+              _montoCtrl.clear();
+              _mixtoEfectivoCtrl.clear();
+              _refCtrl.clear();
+              setState(() => _paso = _Paso.vender);
               Navigator.pop(context);
             },
             child: Text('Vaciar',
@@ -3536,12 +4200,6 @@ class _PosScreenState extends State<PosScreen> {
   // ══════════════════════════════════════════════════════════
   // HELPERS
   // ══════════════════════════════════════════════════════════
-
-  Widget _qtyBtn(IconData icon, VoidCallback onTap) => GestureDetector(
-    onTap: onTap,
-    child: SizedBox(width: 26, height: 26,
-        child: Icon(icon, size: 14, color: _kTextSub)),
-  );
 
   Widget _msgBanner(String msg, {required bool isError}) {
     final bgColor   = isError ? _kError   : _kGreen;
@@ -3809,5 +4467,16 @@ class _TierFeedbackSheet extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Plata escrita con puntos de miles mientras se teclea: «250.000».
+class _MilesFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    var d = newValue.text.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^0+'), '');
+    if (d.length > 10) d = d.substring(0, 10);
+    final t = d.replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]}.');
+    return TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
   }
 }

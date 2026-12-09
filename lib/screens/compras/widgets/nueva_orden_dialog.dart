@@ -16,6 +16,7 @@ import '../compras_theme.dart'; // solo fmt(), esAdmin()
 import 'fila_producto_widget.dart';
 import 'pdf_preview_dialog.dart';
 import '../../../widgets/common/escaneo_productos.dart';
+import '../../../widgets/common/revisar_nuevos.dart';
 
 class NuevaOrdenDialog extends StatefulWidget {
   const NuevaOrdenDialog({super.key});
@@ -792,6 +793,40 @@ class _NuevaOrdenDialogState extends State<NuevaOrdenDialog> {
         false;
   }
 
+  /// Productos nuevos de la orden: que lleven código propio y que no se
+  /// dupliquen («¿es el mismo diseño?»). false si el usuario quiere volver.
+  Future<bool> _revisarNuevos() async {
+    final idx = [
+      for (var i = 0; i < _detalles.length; i++)
+        if (_detalles[i]['producto'] == null) i,
+    ];
+    if (idx.isEmpty) return true;
+    final dec = await revisarProductosNuevos(context, [
+      for (final i in idx)
+        NuevoARevisar(
+          nombre:      '${_detalles[i]['nombre'] ?? ''}',
+          codigo:      '${_detalles[i]['codigo_barras_input'] ?? ''}',
+          precioVenta: double.tryParse('${_detalles[i]['precio_venta'] ?? ''}'),
+        ),
+    ]);
+    if (dec == null || !mounted) return false;
+    setState(() {
+      for (var k = 0; k < idx.length; k++) {
+        final d = _detalles[idx[k]];
+        final x = dec[k];
+        d['nombre'] = x.nombre;
+        if (x.existente != null) {
+          // Es el mismo diseño: se pide ese producto, no se crea otro.
+          d['producto']            = x.existente!['id'];
+          d['codigo_barras_input'] = '';
+        } else {
+          d['codigo_barras_input'] = x.codigo;
+        }
+      }
+    });
+    return true;
+  }
+
   static String _capitalize(String s) =>
       s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
@@ -799,6 +834,8 @@ class _NuevaOrdenDialogState extends State<NuevaOrdenDialog> {
     if (!_formKey.currentState!.validate()) return;
     if (_proveedorId == null) return;
     if (!await _chequearDuplicado()) return;
+    if (!mounted) return;
+    if (!await _revisarNuevos()) return;
     if (!mounted) return;
 
     final compra = await context

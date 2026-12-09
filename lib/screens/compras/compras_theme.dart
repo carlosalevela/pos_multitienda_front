@@ -16,6 +16,7 @@ class ComprasTheme {
   static Color colorEstado(String e) {
     switch (e) {
       case 'pendiente': return Colors.orange.shade600;
+      case 'parcial':   return Colors.blue.shade600;
       case 'recibida':  return Colors.green.shade600;
       case 'cancelada': return Colors.red.shade600;
       default:          return Colors.grey.shade600;
@@ -25,6 +26,7 @@ class ComprasTheme {
   static IconData iconEstado(String e) {
     switch (e) {
       case 'pendiente': return Icons.pending_actions_rounded;
+      case 'parcial':   return Icons.inventory_2_outlined;
       case 'recibida':  return Icons.check_circle_rounded;
       case 'cancelada': return Icons.cancel_rounded;
       default:          return Icons.help_rounded;
@@ -34,6 +36,7 @@ class ComprasTheme {
   static String labelEstado(String e) {
     switch (e) {
       case 'pendiente': return 'Pendiente';
+      case 'parcial':   return 'Llegó en parte';
       case 'recibida':  return 'Recibida';
       case 'cancelada': return 'Cancelada';
       default:          return e;

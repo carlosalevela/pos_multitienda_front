@@ -1,5 +1,104 @@
 # Cambios
 
+## 1.6.5
+
+### Pantalla de vender, nueva (computador y celular)
+- **Tres pasos claros:** ① Vender → ② Cobrar → ③ Venta lista. F2 avanza y Esc vuelve.
+- **Lo que lleva el cliente** (computador): panel ancho a la derecha con cantidades grandes. El último producto que entra queda arriba con la etiqueta «Nuevo». Si son más de los que caben, «Ver los N productos» abre la lista completa con buscador.
+- **Celular:** abajo se ve el último producto agregado y «Ver lista» con cuántos lleva; desde ahí se cambia cantidad, se quita o se pone por mayor.
+- **Por mayor a mano:** botón «MAYOR» en cada producto que tenga precio por mayor. Verde = llegó al mínimo solo; ámbar = puesto a mano por el cajero. Solo sale en tiendas que manejan mayoreo. La venta guarda qué productos fueron a mano y en el detalle de la venta dice «mayor a mano».
+- **Cobrar en efectivo:** se escribe cuánto entregó el cliente y sale en grande cuánto se devuelve, o en rojo cuánto falta. Botón «Pagó exacto».
+- **Transferencia y tarjeta:** se ven las cuentas o datáfonos con su número y el monto a enviar o digitar, una referencia opcional (queda en la venta) y la casilla «Ya vi el comprobante» o «Salió aprobada». «Confirmar» queda gris hasta que el pago esté completo.
+- **Venta lista:** el cambio en grande, imprimir, enviar por WhatsApp y «Nueva venta» (Enter). En el computador se ve el recibo al lado; en el celular, plegado. Si pasan un código con la pistola, empieza la venta siguiente.
+
+### La sesión dura todo el día
+- **Ya no saca a cada rato.** El servidor cambia la llave de la sesión cada vez que la renueva y la app guardaba la vieja: la siguiente renovación fallaba y tocaba volver a entrar.
+- Cuando vencía el acceso y varias pantallas pedían datos a la vez, todas renovaban con la misma llave y las que perdían cerraban la sesión. Ahora renuevan una sola vez y las demás esperan.
+- Un error del servidor o la falta de internet ya no cierran la sesión; solo se cierra si el servidor la rechaza de verdad. Al abrir la app sin internet, la sesión se conserva.
+
+### Cierre de caja: el recibo sale siempre
+- **Imprime primero**, antes del PDF y de WhatsApp. Antes esperaba a todo eso (hasta un minuto con internet lento) y si se cerraba la app el recibo no salía.
+- Si la impresora no responde, avisa con el botón **«Reintentar»**, sin ir a reimprimir.
+- También imprime en el navegador (impresora por USB), que antes no imprimía al terminar el cierre.
+- El aviso de actualización espera a que termine de imprimir.
+
+### Cobro más seguro
+- **Sin ventas dobles con internet lento:** si la venta salía y no llegaba la respuesta, la app la reenviaba sola hasta 3 veces. Ahora no la reenvía y dice que se revise en Ventas antes de cobrar otra vez.
+- El botón «Confirmar» ya no se queda girando después de un error.
+- Si se marca «Ya vi el comprobante» y luego cambia el descuento o el efectivo del pago mixto, la casilla se desmarca para revisar el monto nuevo.
+
+### Proveedores: crear desde el celular
+- **No dejaba crear un segundo proveedor sin NIT** en la misma empresa: el servidor fallaba y la app solo decía "No se pudo guardar". Ahora sin NIT se crean los que se necesiten.
+- **NIT repetido:** dice cuál proveedor ya lo tiene ("Ya hay un proveedor con el NIT 900123: Accesorios Mía").
+- **Formulario nuevo para el celular** (antes era el del computador, con dos campos por fila): una hoja desde abajo con un campo por fila, teclado de números para el teléfono y de correo para el correo, y el botón siempre a la vista con el teclado abierto. El superadmin elige solo la empresa (la tienda no se usaba).
+- Si no se puede guardar, en el celular y en el computador **se dice por qué** y el formulario queda abierto para corregir.
+
+### Recibir mercancía (celular), en 5 pasos
+- **① Factura del proveedor (PDF):** se sube y queda guardada con la orden. Si se puede leer, se compara sola con la orden y dice qué cambió («Collar perla: cuesta $9.000 (la orden decía $8.500)», «llegan 30 de 36»). Es opcional: se puede seguir sin ella, con aviso.
+- **② Lo que llegó:** lo que cuadra queda cerrado; lo distinto se marca («Subió el costo», «Faltan 6») y se puede corregir. Si llegó menos, se elige si lo que falta **llega después** o **ya no va a llegar**.
+- **③ Precios con % de ganancia:** costo, ganancia y precio de venta van unidos (cambias uno y se ajusta el otro). Botones para poner 30/50/80/100 % a todos. Si subió el costo, propone el precio para ganar lo mismo que antes. También el precio por mayor.
+- **④ Bodega o tiendas:** cuánto va a cada tienda y cuánto a la **bodega central** (cada empresa tiene una; se crea sola la primera vez). Botones «Como en la orden» y «Todo a bodega». Lo de la bodega se pasa luego a las tiendas con Transferir, en Inventario.
+- **⑤ Confirmar:** cuánto pagas, cuánto vendes y cuánto ganas. Si es de contado se paga solo lo que llegó.
+- **Recibir en partes:** si llegó una parte, la orden queda «Llegó en parte» y luego se recibe lo que falta. A crédito, se paga cuando llega todo.
+- La bodega central no vende ni tiene caja: no sale en ventas, cierres ni reportes por tienda.
+
+### Recibir mercancía en el computador
+- **Una sola pantalla completa** en vez de la ventanita de precios: a la izquierda la **factura PDF abierta**, para compararla con lo que llegó; a la derecha una **tarjeta por producto** con 3 preguntas: ① ¿cuántos llegaron? ② ¿a cuánto lo vendes? ③ ¿a dónde va? (tiendas o bodega central). Lo que se puede cambiar va en recuadro; lo demás es solo para ver.
+- **Las tarjetas se pliegan:** las que cuadran con la factura empiezan cerradas, con un resumen en una línea. Botones «Ver solo lo que hay que revisar», «Abrir todos» y «Cerrar todos», y un buscador para órdenes largas.
+- Arriba, una lista de revisión (factura, diferencias, precios, reparto); abajo, siempre a la vista, cuánto pagas, vendes y ganas, lo que va a cada tienda y a la bodega, el pago si es de contado y «Confirmar recepción», que solo se activa cuando todo cuadra.
+- Las órdenes que llegaron en parte salen como «Llegó en parte» y tienen «Recibir lo que falta». En el resumen de la orden se ve su factura PDF (Ver o Subir).
+
+### Mercancía nueva con código propio
+- **Antes de crear productos nuevos** (en una orden de compra, en el computador o el celular, y en Inventario › Nuevo producto) se revisa:
+  - **Si el código ya lo tiene otro producto** (por ejemplo el código por precio que comparten todos los de $44.900): avisa cuáles lo usan y propone **darle su propio código**. También se puede «Usar el código igual».
+  - **Si ya existe un producto con ese nombre** (sin importar tildes ni mayúsculas): pregunta **«¿es el mismo diseño?»** y muestra precio, código y unidades de cada uno. Si es el mismo, la orden pide ese producto en vez de crear otro (y si ya estaba en la orden, se juntan las cantidades); en Inventario no se crea otro. Si es otro diseño, se puede escribir qué lo hace distinto y se agrega al nombre.
+- **El campo de código se puede dejar vacío:** el sistema le pone uno propio de la serie interna (10000001, 10000002…), que no se repite.
+- La serie interna ya no salta si hay un código de fábrica de 13 dígitos que empieza por 1.
+- Al recibir, si un código de la serie interna lo tomó otro producto entre tanto, se le pone uno libre.
+- Si no hay conexión para revisar, se sigue sin preguntar.
+
+### Reorganizar inventario con plantilla de Excel (admin)
+- **Inventario › Reorganizar** (computador y celular): pantalla en 3 pasos para corregir los códigos por precio que venían de Eleventa. La regla: un producto = mismo tipo + mismo diseño + mismo precio.
+- **① Descargar la plantilla** de la tienda. Sale con:
+  - **Separar por diseño:** cada producto con unidades (gris) y filas amarillas para escribir los diseños y cuántos hay. Dice si lo contado cuadra con el sistema y qué código queda.
+  - **Agotados:** los que están en 0, primero los que más se vendían (últimos 90 días, última venta). Se marca si sí hay (y cuántos), si se vuelve a pedir o si ya no se vende.
+  - **Productos nuevos:** mercancía que no está en el sistema, con costo, precio, precio por mayor y la ganancia.
+- **② Subirla llena:** antes de guardar muestra lo que va a cambiar: productos que se separan y en qué diseños, cuáles quedan con código nuevo, lo que no cuadra, agotados que sí había, productos nuevos. Si hay errores (falta una cantidad, un precio, dos diseños con el mismo nombre, la plantilla es de otra tienda) dice la fila y no deja guardar.
+- **③ Guardar:** las unidades quedan como las contaron (movimiento «ajuste» de tipo reorganizar, se ve en el kardex y en el cuadre). Al final sale la lista de **etiquetas nuevas** que hay que poner, con código, precio y cuántas.
+- **Qué código queda:** de los productos que comparten un código, se lo queda el que tiene más unidades en la tienda; los demás que se llenen reciben código propio. Lo que no se llena queda igual, para que una etiqueta vieja no lea otro producto.
+- **Productos con unidades en otra tienda:** allá quedan igual; en esta tienda quedan en 0 y los diseños salen como productos nuevos.
+- «Ya no se vende» solo da de baja si no hay unidades en ninguna tienda.
+- **Corregir aquí** (otra pestaña de la misma pantalla): lo mismo sin Excel, desde la app.
+  - Arriba, recuadros con cuántos hay de cada problema; al tocarlos se filtra la lista: códigos repetidos, productos duplicados, agotados, sin código y ya con código propio. Buscador y orden.
+  - Los productos salen agrupados por código, plegables, con las unidades por tienda y cuál se queda con el código.
+  - **Separar por diseño:** se escriben los diseños, el color y cuántos hay en cada tienda; abajo dice cuántos contaron contra lo que tenía el sistema. El primer diseño se queda con el producto.
+  - **Código propio:** a uno o a todos los del grupo menos al que se queda con el código.
+  - **Unir duplicados:** solo si tienen el mismo nombre y precio; se suman las unidades por tienda y los demás se desactivan.
+  - **Dar de baja** agotados que no tienen unidades en ninguna tienda.
+  - Arriba se va armando **Etiquetas por imprimir** con todo lo que recibió código nuevo.
+- **Imprimir las etiquetas nuevas** desde «Etiquetas por imprimir» (vale para Corregir aquí y para la plantilla):
+  - Se elige en qué tienda se van a pegar y la cantidad sale según las unidades que hay allá; se puede subir o bajar con − y +.
+  - «Imprimir N etiquetas» las manda todas juntas con el diseño, la impresora y el rollo guardados en Etiquetas (3 por fila con su espacio).
+  - Si la impresora falla lo dice y no se pierde la lista; lo ya impreso queda marcado.
+
+### Etiquetas: diseño centrado y rollo de varias por fila
+- **Diseño centrado** (el nuevo por defecto): nombre arriba, código de barras al medio y «código · precio» abajo, con 1,5 mm de margen para que no salga cortado. El diseño **Libre** (arrastrar cada cosa) sigue estando.
+- En el editor se ve el mismo PDF que se manda a la impresora.
+- Las barras se ajustan a los puntos de la impresora (203 ppp) para que salgan parejas y el lector las lea.
+- **Rollo de 2, 3 o 4 por fila:** antes las etiquetas se ponían pegadas una a la otra y la 2.ª y la 3.ª salían corridas y cortadas. Ahora se deja el **espacio entre etiquetas** y el **borde del rollo** (por defecto 2 mm y 0,8 mm, se pueden cambiar) y hay un botón **Imprimir prueba** que dibuja el borde de cada sticker.
+- «Imprimir lote» usa el mismo rollo.
+- Los precios salen con punto: $44.900.
+
+### Proveedores: acciones
+- La hoja del proveedor ahora tiene **Nueva orden** (ya con el proveedor elegido), **Pagar lo que le debemos**, las órdenes **por recibir** con su botón Recibir, y **órdenes y facturas**: ver el PDF o subirlo después.
+- El admin puede **desactivar o activar** el proveedor desde el menú ⋮.
+- En el detalle de la orden se ve su factura PDF, «Llegaron X de Y» y lo que cambió contra la orden.
+
+### Para actualizar el servidor
+Archivos: `bonos/views.py`, `configuracion/views.py`, `contabilidad/views.py`, `productos/cuadre.py`, `productos/models.py`, `productos/urls.py`, `productos/views.py`, `productos/plantilla_reorg.py` (nuevo), `productos/reorganizar_views.py` (nuevo), `proveedores/models.py`, `proveedores/serializers.py`, `proveedores/urls.py`, `proveedores/views.py`, `tiendas/models.py`, `tiendas/serializers.py`, `tiendas/urls.py`, `tiendas/views.py`, `ventas/models.py`, `ventas/serializers.py`, `ventas/views.py`.
+
+**Lleva tres migraciones:** `proveedores/0010` (lo pedido y lo recibido de cada producto, la factura PDF de la orden y el estado «Llegó en parte»), `tiendas/0004` (la bodega central, una por empresa) y `ventas/0013` (qué productos se cobraron por mayor a mano). Railway las aplica solo al desplegar. **Subir el servidor antes que la app.**
+
 ## 1.6.4
 
 ### Aviso de versión nueva
@@ -50,7 +149,8 @@
 ### Inventario: entradas que no quedaban registradas
 - **Al crear un producto con stock, ese stock no salía como entrada** ni en el kardex: subía el número pero no había registro. Ahora queda como "Stock inicial · producto nuevo".
 - Lo mismo al **importar productos desde Excel** ("Stock inicial · importado de Excel").
-- **Cambiar el stock desde Editar producto** tampoco dejaba rastro. Ahora queda como ajuste, con lo que había antes.
+- **Cambiar el stock desde Editar producto** tampoco dejaba rastro. Ahora, si el stock **sube**, queda como **entrada** por lo que se agregó ("Agregado al editar el producto · antes X, ahora Y") y cuenta en Entradas del mes. Si **baja**, queda como ajuste con lo que había antes. En los dos casos sale en el cuadre para revisar.
+- **Las tarjetas de arriba de Inventario** (Valor inventario, Entradas del mes, movimientos recientes) no se actualizaban después de crear o editar un producto: seguían con el número viejo hasta volver a entrar. Ahora se recargan solas.
 - Los productos creados antes de este arreglo siguen sin esa entrada (no se corrige lo viejo).
 - **Nuevo orden "Más recientes"** en Inventario (en el computador, botón "Orden" junto a Filtros; en el celular, en Filtros → Ordenar): arriba sale lo último que se creó o importó.
 
@@ -81,6 +181,10 @@ Devoluciones: `configuracion/models.py`, `configuracion/serializers.py`, `config
 Cuadre de inventario: `productos/cuadre.py` (nuevo), `productos/cuadre_views.py` (nuevo), `productos/urls.py`. Sin migración. Con el servidor viejo, la pantalla del cuadre dice que no se pudo hacer.
 
 Cuentas: `configuracion/models.py`, `configuracion/migrations/0006_saldo_cuenta.py` (nueva), `configuracion/cuentas_extracto.py` (nuevo), `configuracion/cuentas_views.py` (nuevo), `configuracion/urls.py`, `ventas/models.py`, `ventas/migrations/0012_abono_credito_cuenta.py` (nueva), `ventas/views.py`, `clientes/views.py`. **Lleva dos migraciones:** la tabla de saldos iniciales y, en los pagos de las ventas, la cuenta, quién y cuándo (vacíos en los pagos viejos). Los abonos a crédito anteriores no tienen cuenta, así que no salen en ningún extracto. **Subir el servidor antes que la app:** con el servidor viejo la pestaña Cuentas dice que no pudo cargar.
+
+Proveedores: `proveedores/serializers.py`, `proveedores/views.py`. Sin migración.
+
+Inventario (stock al editar): `productos/views.py`, `productos/cuadre.py`. Sin migración.
 
 ## 1.6.3
 

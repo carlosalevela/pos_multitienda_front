@@ -109,8 +109,12 @@ class AuthService {
     try {
       await ApiClient.instance.get('/auth/perfil/');
       return true;
+    } on DioException catch (e) {
+      // Solo un 401 (ya intentó renovar) significa sesión vencida.
+      // Sin internet o con el servidor lento, la sesión se conserva.
+      return e.response?.statusCode != 401;
     } catch (_) {
-      return false;
+      return true;
     }
   }
 

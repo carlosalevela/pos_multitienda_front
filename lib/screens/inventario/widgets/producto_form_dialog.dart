@@ -8,12 +8,16 @@ import 'camera_scanner_sheet.dart';
 import 'inventario_movil.dart' show InventarioMovil;
 import '../../../core/constants.dart';
 import '../../../models/producto.dart';
+import '../../../widgets/common/revisar_nuevos.dart';
 
 class ProductoFormDialog extends StatefulWidget {
   final Producto?                                    producto;
   final Future<void> Function(Map<String, dynamic>) onGuardar;
   final int                                          tiendaId;
   final int?                                         empresaId;
+  /// Para pruebas: reemplaza la consulta al servidor de código en uso y
+  /// productos con el mismo nombre.
+  final Future<List<RevisionNuevo>> Function(List<NuevoARevisar>)? consultarNuevos;
 
   const ProductoFormDialog({
     super.key,
@@ -21,6 +25,7 @@ class ProductoFormDialog extends StatefulWidget {
     required this.onGuardar,
     required this.tiendaId,
     this.empresaId,
+    this.consultarNuevos,
   });
 
   @override
@@ -267,8 +272,8 @@ class _ProductoFormDialogState extends State<ProductoFormDialog> {
                   label: 'Código de barras',
                   ctrl: _codigoCtrl,
                   hint: Platform.isAndroid
-                      ? 'Escanéalo o escríbelo'
-                      : 'Escríbelo',
+                      ? 'Escanéalo, o déjalo vacío y se pone uno propio'
+                      : 'Vacío = el sistema le pone uno propio',
                   sufijo: Platform.isAndroid
                       ? IconButton(
                           onPressed: _escanearCodigo,
@@ -621,7 +626,7 @@ class _ProductoFormDialogState extends State<ProductoFormDialog> {
           child: _campo(
             label: 'Código de barras',
             ctrl:  _codigoCtrl,
-            hint:  'ZWH-99201',
+            hint:  'Vacío = el sistema le pone uno propio',
           ),
         ),
         const SizedBox(width: 14),
@@ -973,7 +978,47 @@ class _ProductoFormDialogState extends State<ProductoFormDialog> {
       if (continuar != true) return;
     }
 
+    if (!await _revisarCodigo()) return;
     await _guardar();
+  }
+
+  /// Producto nuevo (o código cambiado): que no repita un código que ya
+  /// tiene otro producto y que no se cree otra vez uno que ya existe.
+  Future<bool> _revisarCodigo() async {
+    final nuevo  = widget.producto == null;
+    final codigo = _codigoCtrl.text.trim();
+    if (!nuevo && codigo == widget.producto!.referencia.trim()) return true;
+    final dec = await revisarProductosNuevos(
+      context,
+      [
+        NuevoARevisar(
+          // Al editar solo se revisa el código.
+          nombre:      nuevo ? _nombreCtrl.text.trim() : '',
+          codigo:      codigo,
+          precioVenta: nuevo && _venta > 0 ? _venta : null,
+          excluir:     widget.producto?.id,
+        ),
+      ],
+      crea:      true,
+      consultar: widget.consultarNuevos,
+    );
+    if (dec == null || !mounted) return false;
+    final x = dec.first;
+    if (x.existente != null) {
+      // Es el mismo diseño: no se crea otro.
+      final m = ScaffoldMessenger.maybeOf(context);
+      Navigator.pop(context);
+      m?.showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 5),
+        content: Text('No se creó otro: «${x.nombre}» ya existe. '
+            'Para sumar unidades, ajusta su inventario.'),
+      ));
+      return false;
+    }
+    if (nuevo) _nombreCtrl.text = x.nombre;
+    _codigoCtrl.text = x.codigo;
+    return true;
   }
 
   Future<void> _guardar() async {

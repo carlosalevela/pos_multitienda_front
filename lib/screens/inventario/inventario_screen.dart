@@ -29,6 +29,8 @@ import 'widgets/camera_scanner_sheet.dart';
 import 'widgets/inventario_movil.dart';
 import 'widgets/codigos_repetidos.dart';
 import 'cuadre/cuadre_inventario.dart';
+import 'reorganizar/reorganizar_inventario.dart';
+import 'package:file_picker/file_picker.dart';
 
 class InventarioScreen extends StatefulWidget {
   const InventarioScreen({super.key});
@@ -135,7 +137,8 @@ class _InventarioScreenState extends State<InventarioScreen>
       final inv  = context.read<InventarioProvider>();
 
       if (auth.rol == 'admin' || auth.rol == 'superadmin') {
-        final tiendas = await _empleadoService.getTiendas();
+        // Con la bodega central: aquí se ve lo que hay y se transfiere a las tiendas.
+        final tiendas = await _empleadoService.getTiendas(conBodega: true);
         if (!mounted) return;
         setState(() {
           _tiendas      = tiendas;
@@ -588,9 +591,12 @@ class _InventarioScreenState extends State<InventarioScreen>
         tiendaId:  _tiendaActiva ?? 0,
         empresaId: _empresaActiva,
         onGuardar: (data) async {
-          producto == null
+          final ok = producto == null
               ? await inv.crearProducto(data)
               : await inv.editarProducto(producto.id, data);
+          // El stock pudo cambiar: valor del inventario, entradas del mes
+          // y movimientos recientes se vuelven a pedir.
+          if (ok && mounted) _cargarInsights();
         },
       ),
     );
@@ -780,6 +786,53 @@ class _InventarioScreenState extends State<InventarioScreen>
 
   /// Cuadre de inventario contra ventas (admin y superadmin). Es por
   /// tienda: si está en "Todas", arranca con la primera.
+  /// Plantilla para separar por diseño (solo admin).
+  Future<void> _abrirReorganizar() async {
+    final auth = context.read<AuthProvider>();
+    final tiendas = [
+      for (final t in _tiendas)
+        if (t['id'] is int)
+          TiendaMovil(t['id'] as int, (t['nombre'] ?? 'Tienda').toString()),
+    ];
+    if (tiendas.isEmpty && auth.tiendaId > 0) {
+      tiendas.add(TiendaMovil(auth.tiendaId, auth.tiendaNombre));
+    }
+    if (tiendas.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('No hay tiendas para reorganizar.'),
+        backgroundColor: _danger,
+      ));
+      return;
+    }
+    final inicial = tiendas.any((t) => t.id == _tiendaFiltro)
+        ? _tiendaFiltro!
+        : tiendas.first.id!;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ReorganizarInventarioScreen(
+        tiendas: tiendas,
+        tiendaInicial: inicial,
+        descargar: _service.descargarPlantillaReorganizar,
+        subir: (t, bytes, nombre, aplicar) => _service.subirPlantillaReorganizar(
+            tiendaId: t, fileBytes: bytes, fileName: nombre, aplicar: aplicar),
+        elegirArchivo: () async {
+          final r = await FilePicker.pickFiles(
+            type: FileType.custom,
+            allowedExtensions: ['xlsx'],
+            withData: true,
+          );
+          final f = r?.files.single;
+          if (f == null || f.bytes == null) return null;
+          return (bytes: f.bytes!.toList(), nombre: f.name);
+        },
+        guardarArchivo: guardarArchivoExcel,
+        cargar: _service.cargarReorganizar,
+        accion: _service.accionReorganizar,
+      ),
+    ));
+    // Pudo crear productos o cambiar unidades: se vuelve a cargar.
+    if (mounted) _aplicarFiltros();
+  }
+
   Future<void> _abrirCuadre() async {
     final auth = context.read<AuthProvider>();
     final tiendas = [
@@ -875,6 +928,12 @@ class _InventarioScreenState extends State<InventarioScreen>
             icono: Icons.fact_check_rounded,
             tono: TonoMovil.verde,
             onTap: _abrirCuadre),
+      if (esAdmin)
+        AccionMovil(
+            etiqueta: 'Reorganizar (plantilla)',
+            icono: Icons.call_split_rounded,
+            tono: TonoMovil.turquesa,
+            onTap: _abrirReorganizar),
     ];
 
     return InventarioMovil(
@@ -1195,8 +1254,18 @@ class _InventarioScreenState extends State<InventarioScreen>
                 if (v == 'importar' && _tiendaActiva != null) _abrirImportarExcel(inv);
                 if (v == 'averias') _abrirAverias();
                 if (v == 'nuevo') _abrirFormulario(context, inv);
+                if (v == 'reorganizar') _abrirReorganizar();
               },
               itemBuilder: (_) => [
+                if (esAdmin)
+                  const PopupMenuItem(
+                    value: 'reorganizar',
+                    child: Row(children: [
+                      Icon(Icons.call_split_rounded, size: 16),
+                      SizedBox(width: 8),
+                      Text('Reorganizar (plantilla)'),
+                    ]),
+                  ),
                 PopupMenuItem(
                   value: 'exportar',
                   child: Row(children: [
@@ -1248,6 +1317,12 @@ class _InventarioScreenState extends State<InventarioScreen>
               icon:  Icons.fact_check_rounded,
               label: 'Cuadre',
               onTap: _abrirCuadre,
+            ),
+            const SizedBox(width: 10),
+            _btnSecundario(
+              icon:  Icons.call_split_rounded,
+              label: 'Reorganizar',
+              onTap: _abrirReorganizar,
             ),
             const SizedBox(width: 10),
           ],
@@ -3664,6 +3739,7 @@ class _InventarioScreenState extends State<InventarioScreen>
       'producto_nuevo' => 'Stock inicial (producto nuevo)',
       'importacion' => 'Stock inicial (importado de Excel)',
       'edicion'     => 'Cambiado al editar el producto',
+      'reorganizar' => 'Reorganizado con la plantilla',
       'transferencia' => 'Transferencia',
       'devolucion'  => 'Devolución',
       ''            => '',

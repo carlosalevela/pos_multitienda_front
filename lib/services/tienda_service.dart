@@ -50,12 +50,14 @@ class TiendaService {
     }
   }
 
-  Future<List<Map<String, dynamic>>> getTiendasSimple({int? empresaId}) async {
+  /// [conBodega]: también la bodega central (va de última, con es_bodega).
+  Future<List<Map<String, dynamic>>> getTiendasSimple({int? empresaId, bool conBodega = false}) async {
     try {
       final params = <String, dynamic>{};
       if (empresaId != null) {
         params['empresa'] = empresaId;
       }
+      if (conBodega) params['con_bodega'] = 1;
 
       final r = await ApiClient.instance.get(
         '/tiendas/simple/',

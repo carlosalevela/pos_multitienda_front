@@ -18,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_multitienda_app/models/producto.dart';
 import 'package:pos_multitienda_app/screens/inventario/widgets/inventario_movil.dart';
 import 'package:pos_multitienda_app/screens/inventario/widgets/producto_form_dialog.dart';
+import 'package:pos_multitienda_app/widgets/common/revisar_nuevos.dart';
 
 const _shotDir = String.fromEnvironment('SHOT_DIR');
 const _iconos =
@@ -437,6 +438,8 @@ void main() {
                     producto: producto,
                     tiendaId: 1,
                     onGuardar: (data) async => alGuardar?.call(data),
+                    // Sin servidor: nada repetido.
+                    consultarNuevos: (items) async => [for (final _ in items) const RevisionNuevo()],
                   ),
                 ),
                 child: const Text('abrir'),

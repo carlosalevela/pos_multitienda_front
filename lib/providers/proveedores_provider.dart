@@ -333,14 +333,14 @@ class ProveedoresProvider extends ChangeNotifier {
 
   // ── Tiendas ───────────────────────────────────────────
 
-  Future<void> cargarTiendasSimple({int? empresaId}) async {
+  Future<void> cargarTiendasSimple({int? empresaId, bool conBodega = false}) async {
     if (cargandoTiendas) return;
     cargandoTiendas = true;
     tiendasSimple   = [];
     notifyListeners();
     try {
       tiendasSimple = await _tiendaService.getTiendasSimple(
-          empresaId: empresaId);
+          empresaId: empresaId, conBodega: conBodega);
     } catch (_) {
       tiendasSimple = [];
     } finally {

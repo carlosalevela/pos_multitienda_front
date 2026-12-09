@@ -9,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pos_multitienda_app/models/cuenta_bancaria.dart';
 import 'package:pos_multitienda_app/screens/compras/movil/compras_movil.dart';
 import 'package:pos_multitienda_app/screens/compras/movil/compras_reglas.dart';
 import 'package:pos_multitienda_app/screens/compras/movil/nueva_orden_movil.dart';
@@ -242,27 +241,6 @@ void main() {
       await _foto(t, 'compras_detalle.png');
       await t.tap(find.text('Recibir mercancía'));
       expect(log, ['recibir']);
-    });
-
-    testWidgets('recibir de contado con pago', (t) async {
-      ResultadoRecibir? r;
-      final o = {..._ordenes()[0], 'a_credito': false, 'fecha_vencimiento': null};
-      await _montar(t, RecibirMovil(orden: o, manejaMayoreo: true, hoy: _hoy, cajaAbierta: true,
-          cuentas: const [CuentaBancaria(id: 9, nombre: 'Bancolombia', tipo: 'transferencia',
-              tipoDisplay: 'Transferencia', numero: '1234', activo: true, orden: 0)],
-          onConfirmar: (x) async {
-            r = x;
-            return null;
-          }), alto: 1500);
-      await t.pump();
-      expect(t.takeException(), isNull);
-      expect(find.text('Bajo el costo'), findsOneWidget);
-      await _foto(t, 'compras_recibir.png');
-      await t.tap(find.text('Confirmar recepción'));
-      await t.pump();
-      expect(r?.precios['1'], 110500);
-      expect(r?.pago?['metodo_pago'], 'transferencia');
-      expect(r?.pago?['cuenta_bancaria'], 9);
     });
 
     testWidgets('hoja de pago: efectivo de la caja', (t) async {

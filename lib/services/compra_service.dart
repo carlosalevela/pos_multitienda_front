@@ -113,6 +113,62 @@ class CompraService {
     }
   }
 
+  /// Recibe lo que llegó de verdad: {lineas: {detalleId: {cantidad, costo,
+  /// precio_venta, precio_mayoreo, faltante, reparto}}, ...pago}.
+  /// (respuesta, error).
+  Future<(Map<String, dynamic>?, String?)> recibirLineas(int id, Map<String, dynamic> cuerpo) async {
+    try {
+      final res = await ApiClient.instance.post('/proveedores/compras/$id/recibir/', data: cuerpo);
+      return (Map<String, dynamic>.from(res.data as Map), null);
+    } on DioException catch (e) {
+      return (null, _extractError(e, 'No se pudo recibir la orden'));
+    } catch (_) {
+      return (null, 'No se pudo recibir la orden');
+    }
+  }
+
+  // ── Factura PDF del proveedor ──────────────────────────
+  /// Sube el PDF y lo guarda con la orden. (comparación con la orden, error).
+  Future<(Map<String, dynamic>?, String?)> subirFactura(int id, File archivo) async {
+    try {
+      final formData = FormData.fromMap({
+        'archivo': await MultipartFile.fromFile(
+          archivo.path,
+          filename: archivo.path.split(Platform.pathSeparator).last,
+        ),
+      });
+      final res = await ApiClient.instance.post('/proveedores/compras/$id/factura/', data: formData);
+      return (Map<String, dynamic>.from(res.data as Map), null);
+    } on DioException catch (e) {
+      return (null, _extractError(e, 'No se pudo subir la factura'));
+    } catch (_) {
+      return (null, 'No se pudo subir la factura');
+    }
+  }
+
+  /// Compara la factura que ya tiene la orden con lo que falta por recibir.
+  Future<Map<String, dynamic>?> compararFactura(int id) async {
+    try {
+      final res = await ApiClient.instance.get('/proveedores/compras/$id/factura/comparar/');
+      return Map<String, dynamic>.from(res.data as Map);
+    } catch (e) {
+      debugPrint('❌ compararFactura error: $e');
+      return null;
+    }
+  }
+
+  /// Los bytes del PDF de la factura, o null.
+  Future<List<int>?> bytesFactura(int id) async {
+    try {
+      final res = await ApiClient.instance.get('/proveedores/compras/$id/factura/',
+          options: Options(responseType: ResponseType.bytes, receiveTimeout: const Duration(seconds: 60)));
+      return res.data as List<int>;
+    } catch (e) {
+      debugPrint('❌ bytesFactura error: $e');
+      return null;
+    }
+  }
+
   // ── Cancelar (solo admin) ──────────────────────────────
   Future<Map<String, dynamic>> cancelar(int id) async {
     try {

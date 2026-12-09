@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/auth_provider.dart';
@@ -178,10 +179,17 @@ class _LoteDialogState extends State<LoteDialog> {
   Future<void> _imprimir() async {
     if (_items.isEmpty) return;
     final nombre  = 'Lote etiquetas — $_totalEtiquetas etiqueta(s)';
+    // El rollo se arma igual que en «Imprimir»: etiquetas por fila,
+    // espacio entre ellas y borde del papel, como quedaron guardados ahí.
+    final prefs  = await SharedPreferences.getInstance();
+    final cols   = prefs.getInt('etiqueta_driver_cols_v1') ?? 1;
+    final sep    = prefs.getDouble('etiqueta_rollo_sep_v1') ?? 2.0;
+    final margen = prefs.getDouble('etiqueta_rollo_margen_v1') ?? 0.8;
     final formato = _modoHoja
         ? (_papelHoja == 'letter' ? PdfPageFormat.letter : PdfPageFormat.a4)
         : PdfPageFormat(
-            _plantillaActual.anchoMm * PdfPageFormat.mm,
+            EtiquetaService.anchoRolloMm(_plantillaActual,
+                cols: cols, separacionMm: sep, margenMm: margen) * PdfPageFormat.mm,
             _plantillaActual.altoMm  * PdfPageFormat.mm,
             marginAll: 0,
           );
@@ -194,7 +202,8 @@ class _LoteDialogState extends State<LoteDialog> {
         onLayout: (_) => _modoHoja
             ? widget.etiquetaService.generarPdfHoja(
                 _plantillaActual, _items, papel: _papelHoja)
-            : widget.etiquetaService.generarPdfLote(_plantillaActual, _items),
+            : widget.etiquetaService.generarPdfRolloFilas(_plantillaActual, _items,
+                cols: cols, separacionMm: sep, margenMm: margen),
       );
     } finally {
       if (mounted) setState(() => _imprimiendo = false);

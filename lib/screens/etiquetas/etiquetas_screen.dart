@@ -20,6 +20,7 @@ import '../../services/raw_label_printer.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import 'lote_dialog.dart';
+import 'vista_etiqueta_pdf.dart';
 import '../../widgets/common/escaneo_productos.dart';
 import '../compras/movil/nueva_orden_movil.dart' show escanearConCamara;
 import 'package:flutter/foundation.dart';
@@ -467,6 +468,44 @@ class _EtiquetasScreenState extends State<EtiquetasScreen> {
 
   static const _kPrefsPgAncho = 'etiqueta_driver_pg_ancho_v1';
   static const _kPrefsPgAlto  = 'etiqueta_driver_pg_alto_v1';
+  static const _kPrefsSepRollo    = 'etiqueta_rollo_sep_v1';
+  static const _kPrefsMargenRollo = 'etiqueta_rollo_margen_v1';
+
+  static String _mmTxt(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+
+  Widget _campoMmDialogo({
+    required Key key,
+    required String titulo,
+    required TextEditingController ctrl,
+    required ValueChanged<double> onChanged,
+    bool enabled = true,
+  }) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(titulo, style: AppTextStyles.labelSm.copyWith(
+            color: enabled ? _kText : _kMuted, fontSize: 11,
+            fontWeight: FontWeight.w600)),
+        const SizedBox(height: 4),
+        TextField(
+          key: key,
+          controller: ctrl,
+          enabled: enabled,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor: Colors.white,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+            suffixText: 'mm',
+          ),
+          style: const TextStyle(fontSize: 13),
+          onChanged: (v) {
+            final val = double.tryParse(v.replaceAll(',', '.'));
+            if (val != null && val >= 0 && val <= 20) onChanged(val);
+          },
+        ),
+      ]);
 
   Future<(double, double)> _cargarPaginaDriver() async {
     final prefs = await SharedPreferences.getInstance();
@@ -494,6 +533,11 @@ class _EtiquetasScreenState extends State<EtiquetasScreen> {
     int    numCols        = dlgPrefs.getInt('etiqueta_driver_cols_v1')
         ?? (pgAncho0 / _plantilla.anchoMm).round().clamp(1, 4);
     bool   negritaForzada = dlgPrefs.getBool('etiqueta_negrita_v1') ?? true;
+    // Espacio entre las etiquetas del rollo y borde del papel (mm).
+    double sepRollo    = dlgPrefs.getDouble(_kPrefsSepRollo)    ?? 2.0;
+    double margenRollo = dlgPrefs.getDouble(_kPrefsMargenRollo) ?? 0.8;
+    final sepCtrl    = TextEditingController(text: _mmTxt(sepRollo));
+    final margenCtrl = TextEditingController(text: _mmTxt(margenRollo));
     String protocolo = RawLabelPrinter.printerLanguage;
     final pgAnchoCtrl = TextEditingController(
         text: pgAncho.toStringAsFixed(1));
@@ -648,18 +692,64 @@ class _EtiquetasScreenState extends State<EtiquetasScreen> {
                             ),
                           const Spacer(),
                           Text(
-                            'Página: ${(numCols * _plantilla.anchoMm).toStringAsFixed(0)}×${_plantilla.altoMm.toStringAsFixed(0)} mm',
+                            'Rollo de ${_mmTxt(EtiquetaService.anchoRolloMm(_plantilla, cols: numCols, separacionMm: sepRollo, margenMm: margenRollo))} mm',
                             style: AppTextStyles.labelSm.copyWith(
                                 color: _kPurple, fontSize: 11,
                                 fontWeight: FontWeight.w700),
                           ),
                         ]),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 10),
+                        Row(children: [
+                          Expanded(child: _campoMmDialogo(
+                            key: const Key('sep_rollo'),
+                            titulo: 'Espacio entre etiquetas',
+                            ctrl: sepCtrl,
+                            enabled: numCols > 1,
+                            onChanged: (v) {
+                              setSt(() => sepRollo = v);
+                              dlgPrefs.setDouble(_kPrefsSepRollo, v);
+                            },
+                          )),
+                          const SizedBox(width: 10),
+                          Expanded(child: _campoMmDialogo(
+                            key: const Key('margen_rollo'),
+                            titulo: 'Borde del rollo',
+                            ctrl: margenCtrl,
+                            onChanged: (v) {
+                              setSt(() => margenRollo = v);
+                              dlgPrefs.setDouble(_kPrefsMargenRollo, v);
+                            },
+                          )),
+                        ]),
+                        const SizedBox(height: 6),
                         Text(
-                          '$numCols etiqueta${numCols != 1 ? 's' : ''} por fila  ·  '
-                          'Ancho total: ${(numCols * _plantilla.anchoMm).toStringAsFixed(0)} mm',
+                          'Mide con una regla el espacio entre dos stickers y el '
+                          'papel que sobra a la izquierda del primero. Si sale '
+                          'corrido, imprime la prueba: dibuja el borde de cada sticker.',
                           style: AppTextStyles.labelSm.copyWith(
-                              color: _kMuted, fontSize: 10),
+                              color: _kMuted, fontSize: 10, height: 1.3),
+                        ),
+                        const SizedBox(height: 6),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: OutlinedButton.icon(
+                            key: const Key('imprimir_prueba'),
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              _imprimir(numCols, cols: numCols,
+                                  separacionMm: sepRollo, margenMm: margenRollo,
+                                  negritaForzada: negritaForzada, prueba: true);
+                            },
+                            icon: const Icon(Icons.crop_free_rounded, size: 15),
+                            label: Text('Imprimir prueba (1 fila con borde)',
+                                style: AppTextStyles.labelSm.copyWith(fontSize: 11)),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: _kPurple,
+                              side: BorderSide(color: _kPurple.withOpacity(0.4)),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -945,10 +1035,11 @@ class _EtiquetasScreenState extends State<EtiquetasScreen> {
                 onPressed: () {
                   Navigator.pop(ctx);
                   _imprimir(cantidad, modoHoja: modoHoja, papelHoja: papelHoja,
-                      pgAncho: protocolo == 'Driver'
-                          ? numCols * _plantilla.anchoMm
-                          : pgAncho,
+                      pgAncho: pgAncho,
                       pgAlto: pgAlto,
+                      cols: protocolo == 'Driver' ? numCols : 1,
+                      separacionMm: sepRollo,
+                      margenMm: margenRollo,
                       negritaForzada: protocolo == 'Driver' ? negritaForzada : false);
                 },
                 icon: const Icon(Icons.print_rounded, size: 16),
@@ -969,12 +1060,14 @@ class _EtiquetasScreenState extends State<EtiquetasScreen> {
   }
 
   Widget _modoSegBtn({
+    Key?              key,
     required String   label,
     required IconData icon,
     required bool     active,
     required VoidCallback onTap,
   }) =>
       GestureDetector(
+        key: key,
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1110,9 +1203,17 @@ class _EtiquetasScreenState extends State<EtiquetasScreen> {
     double pgAncho        = 32.0,   // mm — tamaño de página configurado en el driver
     double pgAlto         = 15.0,
     bool   negritaForzada = false,
+    int    cols           = 1,      // etiquetas por fila del rollo
+    double separacionMm   = 0,      // espacio entre etiquetas del rollo
+    double margenMm       = 0,      // papel antes de la primera etiqueta
+    bool   prueba         = false,  // 1 fila con el borde de cada sticker
   }) async {
     final producto = _producto ?? _placeholderProducto();
-    final nombre   = 'Etiqueta — ${producto['nombre'] ?? ''}';
+    final nombre   = prueba
+        ? 'Prueba de etiquetas'
+        : 'Etiqueta — ${producto['nombre'] ?? ''}';
+    final anchoRollo = EtiquetaService.anchoRolloMm(_plantilla,
+        cols: cols, separacionMm: separacionMm, margenMm: margenMm);
 
     // Modo rollo en Windows: TSPL directo, bypasa Windows GDI por completo.
     // El tamaño lo controla el comando SIZE en TSPL, no el driver.
@@ -1126,7 +1227,7 @@ class _EtiquetasScreenState extends State<EtiquetasScreen> {
           // Alto  = alto de UNA etiqueta (altoMm), no el alto total del rollo.
           // Así el driver avanza exactamente 1 fila por página.
           RawLabelPrinter.setDriverPaperSize(
-              _nombreImpresora!, pgAncho, _plantilla.altoMm);
+              _nombreImpresora!, anchoRollo, _plantilla.altoMm);
         } catch (e) {
           debugPrint('setDriverPaperSize falló: $e');
           if (mounted) {
@@ -1205,7 +1306,7 @@ class _EtiquetasScreenState extends State<EtiquetasScreen> {
     final esDriver = !modoHoja &&
         Platform.isWindows &&
         RawLabelPrinter.printerLanguage == 'Driver';
-    final pdfAncho = pgAncho;                                 // ancho del rollo
+    final pdfAncho = esDriver ? anchoRollo : pgAncho;         // ancho del rollo
     final pdfAlto  = esDriver ? _plantilla.altoMm : pgAlto;  // 1 fila en modo driver
 
     // Modo hoja (A4/Carta) o primera vez sin impresora → PDF con diálogo.
@@ -1217,10 +1318,15 @@ class _EtiquetasScreenState extends State<EtiquetasScreen> {
     Future<Uint8List> buildPdf(PdfPageFormat _) => modoHoja
         ? _etiquetaService.generarPdfHojaSingle(
             _plantilla, producto, cantidad, papel: papelHoja)
-        : _etiquetaService.generarPdfPaginaDriver(
-            _plantilla, producto, cantidad,
-            pgAncho: pdfAncho, pgAlto: pdfAlto,
-            negritaForzada: negritaForzada);
+        : esDriver
+            ? _etiquetaService.generarPdfRolloFilas(
+                _plantilla, [LoteItem(producto: producto, cantidad: cantidad)],
+                cols: cols, separacionMm: separacionMm, margenMm: margenMm,
+                negritaForzada: negritaForzada, marco: prueba)
+            : _etiquetaService.generarPdfPaginaDriver(
+                _plantilla, producto, cantidad,
+                pgAncho: pdfAncho, pgAlto: pdfAlto,
+                negritaForzada: negritaForzada);
 
     final printer = await _getImpresora();
     if (printer != null) {
@@ -1415,6 +1521,42 @@ class _EtiquetasScreenState extends State<EtiquetasScreen> {
             Expanded(child: _buildMmField('Alto', _altoCtrl,
                 _applyAltoChange, focusNode: _altoFocus)),
           ]),
+          const SizedBox(height: 20),
+
+          _sec('Diseño'),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF3F4F6),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(children: [
+            Expanded(child: _modoSegBtn(
+              key: const Key('estilo_centrado'),
+              label: 'Centrado',
+              icon: Icons.format_align_center_rounded,
+              active: _plantilla.estilo == 'centrado',
+              onTap: () => _upd(_plantilla.copyWith(estilo: 'centrado')),
+            )),
+            const SizedBox(width: 6),
+            Expanded(child: _modoSegBtn(
+              key: const Key('estilo_libre'),
+              label: 'Libre',
+              icon: Icons.open_with_rounded,
+              active: _plantilla.estilo != 'centrado',
+              onTap: () => _upd(_plantilla.copyWith(estilo: 'libre')),
+            )),
+          ])),
+          const SizedBox(height: 6),
+          Text(
+            _plantilla.estilo == 'centrado'
+                ? 'Nombre arriba, código de barras al medio y código · precio '
+                  'abajo, con margen para que no salga cortado.'
+                : 'Arrastra cada elemento en la etiqueta para ponerlo donde quieras.',
+            style: AppTextStyles.bodySm.copyWith(fontSize: 11, color: _kMuted),
+          ),
+          if (_plantilla.estilo != 'centrado') ...[
           const SizedBox(height: 8),
           GestureDetector(
             onTap: () => _upd(_plantilla.copyWith(
@@ -1428,6 +1570,7 @@ class _EtiquetasScreenState extends State<EtiquetasScreen> {
                       color: _kPurple, fontSize: 11)),
             ]),
           ),
+          ],
           const SizedBox(height: 16),
 
           _sec('Elementos visibles'),
@@ -1472,6 +1615,7 @@ class _EtiquetasScreenState extends State<EtiquetasScreen> {
           else
             ..._plantillasGuardadas.map((pg) => _buildPlantillaGuardadaRow(pg)),
 
+          if (_plantilla.estilo != 'centrado') ...[
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(10),
@@ -1491,6 +1635,7 @@ class _EtiquetasScreenState extends State<EtiquetasScreen> {
               )),
             ]),
           ),
+          ],
         ]),
       ),
     );
@@ -1979,18 +2124,27 @@ class _EtiquetasScreenState extends State<EtiquetasScreen> {
                     ),
                 ],
 
+                // ── Diseño centrado: se ve el PDF tal cual se imprime ──
+                if (_plantilla.estilo == 'centrado')
+                  Positioned.fill(child: IgnorePointer(child: VistaEtiquetaPdf(
+                    key: const Key('vista_centrada'),
+                    plantilla: _plantilla,
+                    producto: _producto ?? _placeholderProducto(),
+                    servicio: _etiquetaService,
+                  ))),
+
                 // ── Elementos ────────────────────────────────
-                if (_plantilla.mostrarNombre)
+                if (_plantilla.estilo != 'centrado' && _plantilla.mostrarNombre)
                   _elemCanvas('nombre', scale, labelW, labelH),
-                if (_plantilla.mostrarPrecio)
+                if (_plantilla.estilo != 'centrado' && _plantilla.mostrarPrecio)
                   _elemCanvas('precio', scale, labelW, labelH),
-                if (_plantilla.mostrarPrecioMayoreo)
+                if (_plantilla.estilo != 'centrado' && _plantilla.mostrarPrecioMayoreo)
                   _elemCanvas('precio_mayoreo', scale, labelW, labelH),
-                if (_plantilla.mostrarBarcode)
+                if (_plantilla.estilo != 'centrado' && _plantilla.mostrarBarcode)
                   _elemCanvas('barcode', scale, labelW, labelH),
-                if (_plantilla.mostrarTienda)
+                if (_plantilla.estilo != 'centrado' && _plantilla.mostrarTienda)
                   _elemCanvas('tienda', scale, labelW, labelH),
-                if (_plantilla.mostrarCategoria)
+                if (_plantilla.estilo != 'centrado' && _plantilla.mostrarCategoria)
                   _elemCanvas('categoria', scale, labelW, labelH),
               ]),
             ),

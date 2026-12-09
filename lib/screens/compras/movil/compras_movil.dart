@@ -33,6 +33,7 @@ Widget etiquetaCompra(String t, Color c, Color bg) => Container(
 
 (String, Color, Color) estadoOrden(Map c) => switch (c['estado']) {
       'pendiente' => ('Por recibir', const Color(0xFF92400E), const Color(0xFFFEF3C7)),
+      'parcial'   => ('Llegó en parte', const Color(0xFF92400E), const Color(0xFFFEF3C7)),
       'recibida'  => ('Recibida', CM.verdeOs, CM.borde),
       _           => ('Cancelada', CM.gris, const Color(0xFFF1F5F9)),
     };

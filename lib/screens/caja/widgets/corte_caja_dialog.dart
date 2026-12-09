@@ -1325,88 +1325,153 @@ class _CorteCajaDialogState extends State<CorteCajaDialog>
     int                             tiendaId  = 0,
     ScaffoldMessengerState?         messenger,
   }) async {
-    SesionHistorial? sesion;
-
-    // Intento 1: datos post-cierre del servidor
+    // Mientras imprime, el aviso de actualización espera (no reinicia la app
+    // a mitad de la impresión).
+    UpdateService.marcarOcupado('cierre_impresion', true);
     try {
-      final detalle = await CajaService().getDetalleSesion(sesionId);
-      if (detalle['success'] == true && detalle['data'] != null) {
-        sesion = SesionHistorial.fromJson(
-          detalle['data'] as Map<String, dynamic>,
-        );
-      }
-    } catch (e) {
-      debugPrint('[Cierre] Error obteniendo detalle post-cierre: $e');
-    }
+      SesionHistorial? sesion;
 
-    // Intento 2: fallback con datos pre-cierre
-    if (sesion == null && fallback != null) {
-      sesion = sesionDesdeResumen(fallback,
-          montoFinal: montoFinal, observaciones: obs,
-          cuentasResumen: _resumenCuentas);
-    }
-
-    if (sesion == null) return;
-
-    // Formato de Movimiento Diario: mismo constructor que Formatos Diarios,
-    // armado sobre el detalle real de la sesion ya cerrada.
-    unawaited(_guardarFormatoPdf(sesion, sesionId));
-
-    // PDF + WhatsApp + DocumentoService (sin imprimir térmica aquí)
-    try {
-      await exportarCierrePDF(sesion,
-          tipoPapel: tipoPapel, nit: nit, dir: dir, tel: tel,
-          messenger: messenger, skipThermal: true);
-    } catch (e) {
-      debugPrint('[Cierre] Error en PDF/WhatsApp: $e');
-      messenger?.showSnackBar(SnackBar(
-        content: Text('Error al generar cierre: $e'),
-        backgroundColor: const Color(0xFFBE123C),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ));
-    }
-
-    // Impresión térmica: usa buildCierreTurno = mismo ticket que la reimpresión manual
-    if (tipoPapel != 'pdf') {
+      // Intento 1: datos post-cierre del servidor. Máximo 10 s: con internet
+      // lento no se queda esperando y usa lo que ya tenía.
       try {
-        final ps = tipoPapel == '58mm' ? PaperSize.mm58 : PaperSize.mm80;
-        if (!kIsWeb && await WindowsPrinterService.hasSavedPrinter()) {
-          final ventasNorm = _normalizarVentas(sesion.ventasDetalle);
-
-          // Separados del turno (misma fecha de apertura)
-          final fechaSep = sesion.fechaApertura.length >= 10
-              ? sesion.fechaApertura.substring(0, 10)
-              : DateTime.now().toString().substring(0, 10);
-          List<Map<String, dynamic>> separadosDia = [];
-          if (tiendaId > 0) {
-            try {
-              separadosDia = await ContabilidadService()
-                  .getSeparadosDia(fechaSep, tiendaId);
-            } catch (_) {}
-          }
-
-          final bytes = await ThermalPrinterService.buildCierreTurno(
-            sesion:         _toSesionCaja(sesion),
-            empresaNombre:  sesion.tiendaNombre,
-            metodosPago:    _metodosPagoDesdeHistorial(sesion),
-            totalGastos:    sesion.gastosTotal,
-            nit: nit, direccion: dir, telefono: tel,
-            paperSize:      ps,
-            resumenCuentas: _resumenCuentas,
-            gastosSesion:   sesion.gastosDetalle,
-            ventasDia:      ventasNorm,
-            abonosDia:      sesion.abonosDetalle,
-            devolucionesDia: sesion.devolucionesDetalle,
-            separadosDia:   separadosDia,
-            topProductos:   _calcTopProductos(ventasNorm),
+        final detalle = await CajaService()
+            .getDetalleSesion(sesionId)
+            .timeout(const Duration(seconds: 10));
+        if (detalle['success'] == true && detalle['data'] != null) {
+          sesion = SesionHistorial.fromJson(
+            detalle['data'] as Map<String, dynamic>,
           );
-          await WindowsPrinterService.printRaw(bytes);
         }
       } catch (e) {
-        debugPrint('[Cierre] Error en impresión térmica: $e');
+        debugPrint('[Cierre] Error obteniendo detalle post-cierre: $e');
       }
+
+      // Intento 2: fallback con datos pre-cierre
+      if (sesion == null && fallback != null) {
+        sesion = sesionDesdeResumen(fallback,
+            montoFinal: montoFinal, observaciones: obs,
+            cuentasResumen: _resumenCuentas);
+      }
+
+      if (sesion == null) {
+        _avisarCierre(messenger,
+            'No se pudo armar el recibo del cierre. Reimprímelo desde Reportes.');
+        return;
+      }
+
+      // 1) Primero la impresora: es lo que el cajero espera ver salir.
+      //    Antes esperaba al PDF y a WhatsApp, y si se cerraba la app no salía.
+      if (tipoPapel != 'pdf') {
+        await _imprimirTicketCierre(sesion,
+            tipoPapel: tipoPapel, nit: nit, dir: dir, tel: tel,
+            tiendaId: tiendaId, messenger: messenger);
+      }
+
+      // 2) Después el PDF, WhatsApp y el formato diario.
+      unawaited(_guardarFormatoPdf(sesion, sesionId));
+      try {
+        await exportarCierrePDF(sesion,
+            tipoPapel: tipoPapel, nit: nit, dir: dir, tel: tel,
+            messenger: messenger, skipThermal: true);
+      } catch (e) {
+        debugPrint('[Cierre] Error en PDF/WhatsApp: $e');
+        _avisarCierre(messenger, 'Error al generar el PDF del cierre: $e');
+      }
+    } finally {
+      UpdateService.marcarOcupado('cierre_impresion', false);
     }
+  }
+
+  // Imprime el ticket del cierre (computador o navegador). Si no sale, avisa
+  // con «Reintentar» para no tener que ir a reimprimir.
+  Future<void> _imprimirTicketCierre(
+    SesionHistorial sesion, {
+    required dynamic tipoPapel,
+    required String nit,
+    required String dir,
+    required String tel,
+    required int tiendaId,
+    ScaffoldMessengerState? messenger,
+  }) async {
+    String? error;
+    try {
+      final ps = tipoPapel == '58mm' ? PaperSize.mm58 : PaperSize.mm80;
+      final usaWindows = !kIsWeb && await WindowsPrinterService.hasSavedPrinter();
+      final usaUsb = !usaWindows && ThermalPrinterService.isWebUsbSupported;
+      if (!usaWindows && !usaUsb) return; // sin impresora térmica configurada
+
+      final ventasNorm = _normalizarVentas(sesion.ventasDetalle);
+
+      // Separados del turno (misma fecha de apertura)
+      final fechaSep = sesion.fechaApertura.length >= 10
+          ? sesion.fechaApertura.substring(0, 10)
+          : DateTime.now().toString().substring(0, 10);
+      List<Map<String, dynamic>> separadosDia = [];
+      if (tiendaId > 0) {
+        try {
+          separadosDia = await ContabilidadService()
+              .getSeparadosDia(fechaSep, tiendaId)
+              .timeout(const Duration(seconds: 8));
+        } catch (_) {}
+      }
+
+      final bytes = await ThermalPrinterService.buildCierreTurno(
+        sesion:         _toSesionCaja(sesion),
+        empresaNombre:  sesion.tiendaNombre,
+        metodosPago:    _metodosPagoDesdeHistorial(sesion),
+        totalGastos:    sesion.gastosTotal,
+        nit: nit, direccion: dir, telefono: tel,
+        paperSize:      ps,
+        resumenCuentas: _resumenCuentas,
+        gastosSesion:   sesion.gastosDetalle,
+        ventasDia:      ventasNorm,
+        abonosDia:      sesion.abonosDetalle,
+        devolucionesDia: sesion.devolucionesDetalle,
+        separadosDia:   separadosDia,
+        topProductos:   _calcTopProductos(ventasNorm),
+      );
+
+      if (usaWindows) {
+        final ok = await WindowsPrinterService.printRaw(bytes);
+        if (!ok) {
+          error = 'La impresora no respondió. Revisa que esté prendida y con papel.';
+        }
+      } else {
+        final dev = await ThermalPrinterService.getOrRequestDevice();
+        if (dev == null) {
+          error = 'No se encontró la impresora. Revisa el cable USB.';
+        } else {
+          await ThermalPrinterService.printBytes(dev, bytes);
+        }
+      }
+    } catch (e) {
+      debugPrint('[Cierre] Error en impresión térmica: $e');
+      error = 'No se pudo imprimir el cierre: $e';
+    }
+
+    if (error != null) {
+      _avisarCierre(messenger, error,
+          reintentar: () => _imprimirTicketCierre(sesion,
+              tipoPapel: tipoPapel, nit: nit, dir: dir, tel: tel,
+              tiendaId: tiendaId, messenger: messenger));
+    }
+  }
+
+  void _avisarCierre(ScaffoldMessengerState? messenger, String msg,
+      {VoidCallback? reintentar}) {
+    messenger?.showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: const Color(0xFFBE123C),
+      behavior: SnackBarBehavior.floating,
+      duration: Duration(seconds: reintentar != null ? 20 : 6),
+      action: reintentar == null
+          ? null
+          : SnackBarAction(
+              label: 'Reintentar',
+              textColor: Colors.white,
+              onPressed: reintentar),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+    ));
   }
 
   // Construye un SesionCaja provisional a partir de SesionHistorial para buildCierreTurno.

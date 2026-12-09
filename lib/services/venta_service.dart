@@ -38,6 +38,7 @@ class VentaService {
     List<Map<String, dynamic>>          pagos = const [],
     int?            cuentaDestinoId,
     String?         codigoBono,
+    String?         observaciones,
   }) async {
     try {
       final response = await ApiClient.instance.post(
@@ -53,10 +54,22 @@ class VentaService {
           if (pagos.isNotEmpty) 'pagos': pagos,
           if (cuentaDestinoId != null) 'cuenta_destino': cuentaDestinoId,
           if (codigoBono != null && codigoBono.isNotEmpty) 'codigo_bono': codigoBono,
+          if (observaciones != null && observaciones.isNotEmpty) 'observaciones': observaciones,
         },
       );
       return {'success': true, 'data': response.data};
     } on DioException catch (e) {
+      // La venta salió pero no llegó la respuesta: pudo quedar guardada.
+      final sinRespuesta = e.response == null &&
+          e.type != DioExceptionType.connectionTimeout;
+      if (sinRespuesta) {
+        return {
+          'success': false,
+          'sin_respuesta': true,
+          'error': 'No llegó la respuesta del servidor. Antes de cobrar otra '
+              'vez, revisa en Ventas si esta venta quedó guardada.',
+        };
+      }
       return {'success': false, 'error': _extractError(e, 'Error al registrar la venta')};
     } catch (e) {
       return {'success': false, 'error': 'Error inesperado'};

@@ -1,6 +1,8 @@
 // lib/screens/compras/compras_modulo_screen.dart
 
 import 'dart:async';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -15,8 +17,8 @@ import '../../theme/app_text_styles.dart';
 import 'compras_theme.dart';
 import 'widgets/nueva_orden_dialog.dart';
 import 'widgets/detalle_compra_dialog.dart';
-import 'widgets/modal_precios_recibir.dart';
-import 'widgets/recepcion_resultado_dialog.dart';
+import 'recibir_pc.dart';
+import '../../services/pdf/carta_pdf.dart' show abrirPdfCarta;
 import '../proveedores/widgets/proveedor_form_dialog.dart';
 import 'movil/compras_movil_screen.dart';
 import 'movil/orden_movil.dart' show HojaPagoProveedor;
@@ -274,36 +276,87 @@ class _ComprasModuloScreenState extends State<ComprasModuloScreen>
     );
   }
 
+  /// Recibir en pantalla completa: factura PDF al lado, una tarjeta por
+  /// producto (cuántos llegaron, precio con % de ganancia, tiendas o bodega).
   Future<void> _recibirOrden(Map<String, dynamic> c) async {
     final prov = context.read<ProveedoresProvider>();
-    final result = await showModalPreciosRecibir(
-      context: context,
-      compra: _ordDetalle ?? c,
-      manejaM: prov.manejaM,
-      cantidadM: prov.cantidadM,
-    );
-    if (result == null || !mounted) return;
-    final data = await prov.recibirCompra(
-      c['id'],
-      precios: result.precios,
-      preciosMayoreo: result.preciosMayoreo,
-    );
-    if (!mounted) return;
-    if (data != null) {
-      // Genera y guarda el recibo de recepción en segundo plano
-      ComprasPDFService.instance.abrirRecepcion(
-        compra: c,
-        resultado: data,
-      ).ignore();
-      setState(() {
-        _ordSel = null;
-        _ordDetalle = null;
-      });
-      _cargarTodo();
-      showDialog(context: context, builder: (_) => ResultadoRecepcionDialog(data: data));
-    } else {
-      _showSnack(prov.errorMsg ?? 'Error al recibir la orden', false);
+    final id = c['id'] as int;
+    final orden = await CompraService().obtener(id) ?? _ordDetalle ?? c;
+    final tienda = await _tiendaDePago(orden);
+    var cuentas = const <CuentaBancaria>[];
+    var caja = false;
+    if (tienda != null) {
+      final r = await Future.wait([
+        CuentaBancariaService().listar(tienda),
+        GastosService().cajaAbierta(tienda),
+      ]);
+      cuentas = (r[0] as List<CuentaBancaria>).where((c) => c.activo).toList();
+      caja = r[1] as bool;
     }
+    if (!mounted) return;
+    final data = await Navigator.of(context).push<Map<String, dynamic>>(MaterialPageRoute(
+      builder: (ctx) => RecibirPc(
+        orden: orden,
+        manejaMayoreo: prov.manejaM,
+        cuentas: cuentas,
+        cajaAbierta: caja,
+        hoy: DateTime.now(),
+        onSubirFactura: () async {
+          final archivo = await _elegirPdf();
+          if (archivo == null) return (null, null);
+          return CompraService().subirFactura(id, archivo);
+        },
+        onCompararFactura: () => CompraService().compararFactura(id),
+        onBytesFactura: () => CompraService().bytesFactura(id),
+        onAbrirFactura: () => _verFactura(orden),
+        onConfirmar: (cuerpo) async {
+          final (r, e) = await CompraService().recibirLineas(id, cuerpo);
+          if (r == null) return e;
+          ComprasPDFService.instance.abrirRecepcion(compra: orden, resultado: r).ignore();
+          if (ctx.mounted) Navigator.pop(ctx, r);
+          return null;
+        },
+      ),
+    ));
+    if (data == null || !mounted) return;
+    setState(() {
+      _ordSel = null;
+      _ordDetalle = null;
+    });
+    _cargarTodo();
+    _showSnack(
+        data['estado'] == 'parcial'
+            ? '${data['detail'] ?? 'Llegó una parte.'} Lo que llegó ya está en el inventario.'
+            : 'Mercancía recibida: ya está en el inventario.',
+        true);
+  }
+
+  Future<File?> _elegirPdf() async {
+    final r = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['pdf']);
+    final path = r?.files.single.path;
+    return path == null ? null : File(path);
+  }
+
+  Future<void> _verFactura(Map<String, dynamic> orden) async {
+    final bytes = await CompraService().bytesFactura(orden['id'] as int);
+    if (!mounted) return;
+    if (bytes == null) return _showSnack('No se pudo abrir la factura.', false);
+    final f = orden['factura'];
+    final nombre = f is Map && '${f['nombre'] ?? ''}'.isNotEmpty
+        ? '${f['nombre']}'
+        : 'factura_${orden['numero_orden']}.pdf';
+    await abrirPdfCarta(bytes, nombre);
+  }
+
+  /// Subir la factura a una orden sin recibirla (o ya recibida).
+  Future<void> _subirFactura(Map<String, dynamic> orden) async {
+    final archivo = await _elegirPdf();
+    if (archivo == null || !mounted) return;
+    final (r, e) = await CompraService().subirFactura(orden['id'] as int, archivo);
+    if (!mounted) return;
+    if (r == null) return _showSnack(e ?? 'No se pudo subir la factura.', false);
+    _showSnack('Factura guardada con ${orden['numero_orden']}.', true);
+    _selOrden(_ordSel ?? orden);
   }
 
   Future<void> _cancelarOrden(Map<String, dynamic> c) async {
@@ -517,7 +570,8 @@ class _ComprasModuloScreenState extends State<ComprasModuloScreen>
   // ── KPI row ───────────────────────────────────────────────
 
   Widget _buildKpiRow(ProveedoresProvider prov) {
-    final pendientes = prov.compras.where((c) => c['estado'] == 'pendiente').length;
+    final pendientes = prov.compras
+        .where((c) => c['estado'] == 'pendiente' || c['estado'] == 'parcial').length;
     final total = prov.compras.length;
 
     return Container(
@@ -1171,7 +1225,7 @@ class _ComprasModuloScreenState extends State<ComprasModuloScreen>
                                   .copyWith(fontSize: 12),
                             ),
                           ),
-                          ...['pendiente', 'recibida', 'cancelada']
+                          ...['pendiente', 'parcial', 'recibida', 'cancelada']
                               .map(
                             (e) => DropdownMenuItem(
                               value: e,
@@ -1492,6 +1546,7 @@ class _ComprasModuloScreenState extends State<ComprasModuloScreen>
                     const SizedBox(height: 8),
                     _infoRow('Sucursal', _valOrDash(c['tienda_nombre'])),
                     _infoRow('Empleado', _valOrDash(c['empleado_nombre'])),
+                    if (_ordDetalle != null) _filaFactura(_ordDetalle!),
                     const SizedBox(height: 10),
                     const Divider(color: AppColors.outlineVariant),
                     const SizedBox(height: 6),
@@ -1560,9 +1615,10 @@ class _ComprasModuloScreenState extends State<ComprasModuloScreen>
                     ],
                   ),
                   const SizedBox(height: 10),
-                  if (estado == 'pendiente') ...[
+                  if (estado == 'pendiente' || estado == 'parcial') ...[
                     Row(
                       children: [
+                        if (estado == 'pendiente') ...[
                         Expanded(
                           child: OutlinedButton.icon(
                             onPressed: () => _cancelarOrden(c),
@@ -1584,13 +1640,14 @@ class _ComprasModuloScreenState extends State<ComprasModuloScreen>
                           ),
                         ),
                         const SizedBox(width: 8),
+                        ],
                         Expanded(
                           child: ElevatedButton.icon(
                             onPressed: () => _recibirOrden(c),
                             icon: const Icon(
                                 Icons.check_circle_outline_rounded,
                                 size: 13),
-                            label: const Text('Recibir'),
+                            label: Text(estado == 'parcial' ? 'Recibir lo que falta' : 'Recibir'),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.secondary,
                               foregroundColor: AppColors.onSecondary,
@@ -1635,6 +1692,43 @@ class _ComprasModuloScreenState extends State<ComprasModuloScreen>
           ],
         ),
       ),
+    );
+  }
+
+  Widget _filaFactura(Map<String, dynamic> o) {
+    final f = o['factura'];
+    final tiene = f is Map;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          decoration: BoxDecoration(
+            color: tiene ? const Color(0xFFFEE2E2) : AppColors.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(5),
+          ),
+          child: Text('PDF', style: AppTextStyles.labelSm.copyWith(
+              fontSize: 9, fontWeight: FontWeight.w800,
+              color: tiene ? const Color(0xFFB91C1C) : AppColors.outline)),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(tiene ? '${f['nombre'] ?? 'Factura'}' : 'Sin factura del proveedor',
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.bodyMd.copyWith(fontSize: 12,
+                  color: tiene ? AppColors.onSurface : AppColors.outline)),
+        ),
+        TextButton(
+          onPressed: () => tiene ? _verFactura(o) : _subirFactura(o),
+          style: TextButton.styleFrom(
+            foregroundColor: AppColors.secondary,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            minimumSize: const Size(0, 28),
+            textStyle: AppTextStyles.labelMd.copyWith(fontSize: 11),
+          ),
+          child: Text(tiene ? 'Ver' : 'Subir'),
+        ),
+      ]),
     );
   }
 
@@ -1712,6 +1806,10 @@ class _ComprasModuloScreenState extends State<ComprasModuloScreen>
       case 'pendiente':
         bg = const Color(0xFFDAE2FD);
         fg = const Color(0xFF3B4BA0);
+        break;
+      case 'parcial':
+        bg = const Color(0xFFE0F2FE);
+        fg = const Color(0xFF075985);
         break;
       case 'recibida':
         bg = AppColors.secondaryContainer;

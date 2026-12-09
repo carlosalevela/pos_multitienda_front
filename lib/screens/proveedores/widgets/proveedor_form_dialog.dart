@@ -49,6 +49,10 @@ class _ProveedorFormDialogState extends State<ProveedorFormDialog> {
 
   bool get _esEdicion => widget.proveedor != null;
 
+  /// Lo que dijo el servidor si no se pudo guardar (NIT repetido, correo
+  /// no válido…). El diálogo queda abierto para corregirlo.
+  String? _error;
+
   @override
   void initState() {
     super.initState();
@@ -124,6 +128,10 @@ class _ProveedorFormDialogState extends State<ProveedorFormDialog> {
         : await prov.crearProveedor(data);
 
     if (!mounted) return;
+    if (!ok) {
+      setState(() => _error = prov.errorMsg ?? 'No se pudo guardar el proveedor.');
+      return;
+    }
     Navigator.pop(context);
     widget.onGuardado(ok, _esEdicion);
   }
@@ -228,6 +236,24 @@ class _ProveedorFormDialogState extends State<ProveedorFormDialog> {
                   label: 'Dirección',
                   icon:  Icons.map_rounded,
                 ),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.error.withValues(alpha: 0.08),
+                      borderRadius: AppRadius.xl,
+                    ),
+                    child: Row(children: [
+                      const Icon(Icons.error_outline_rounded, size: 18, color: AppColors.error),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(_error!,
+                          style: AppTextStyles.bodySm.copyWith(
+                              color: AppColors.error, fontWeight: FontWeight.w600))),
+                    ]),
+                  ),
+                ],
               ],
             ),
           ),

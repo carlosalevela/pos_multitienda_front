@@ -15,6 +15,7 @@ import '../../clientes/widgets/clientes_movil.dart' show CM, cf;
 import 'compras_reglas.dart';
 import 'orden_movil.dart' show botonVerde;
 import '../../../widgets/common/escaneo_productos.dart';
+import '../../../widgets/common/revisar_nuevos.dart';
 import '../../../models/producto.dart';
 
 String _miles(num v) => v.round().toString()
@@ -110,11 +111,17 @@ class NuevaOrdenMovil extends StatefulWidget {
   /// precio_unitario, precio_venta, categoria_nombre, codigo_barras_input.
   final Future<List<Map<String, dynamic>>?> Function()? factura;
   final Future<String?> Function(Map<String, dynamic> cuerpo) onCrear;
+  /// Revisa los productos nuevos al pasar al resumen (código propio y
+  /// «¿es el mismo diseño?»). null = no se revisa. Devuelve null si el
+  /// usuario quiere volver.
+  final Future<List<DecisionNuevo>?> Function(BuildContext, List<NuevoARevisar>)? revisar;
   final DateTime hoy;
+  /// Viene ya elegido (desde la hoja del proveedor).
+  final int? proveedorInicial;
 
   const NuevaOrdenMovil({super.key, required this.proveedores, required this.tiendas,
       required this.buscar, required this.onCrear, required this.hoy, this.categorias = const [],
-      this.tiendaFija, this.escanear, this.factura});
+      this.tiendaFija, this.escanear, this.factura, this.proveedorInicial, this.revisar});
 
   @override
   State<NuevaOrdenMovil> createState() => _NuevaOrdenMovilState();
@@ -122,7 +129,7 @@ class NuevaOrdenMovil extends StatefulWidget {
 
 class _NuevaOrdenMovilState extends State<NuevaOrdenMovil> {
   int _paso = 1;
-  int? _proveedor;
+  late int? _proveedor = widget.proveedorInicial;
   late final Set<int> _tiendas = {
     if (widget.tiendaFija != null) widget.tiendaFija!
     else if (widget.tiendas.length == 1) widget.tiendas.first['id'] as int,
@@ -148,10 +155,12 @@ class _NuevaOrdenMovilState extends State<NuevaOrdenMovil> {
   List<int> get _tiendasOrden => [for (final t in widget.tiendas) if (_tiendas.contains(t['id'])) t['id'] as int];
   double get _total => _filas.fold(0, (a, f) => a + f.subtotal);
 
-  void _siguiente() {
+  Future<void> _siguiente() async {
     final p = problemaPaso(_paso, proveedor: _proveedor, tiendas: _tiendas, filas: _filas,
         credito: _credito, vence: _vence);
     if (p != null) return setState(() => _error = p);
+    if (_paso == 2 && !await _revisarNuevos()) return;
+    if (!mounted) return;
     if (_paso < 3) {
       setState(() {
         _paso++;
@@ -175,6 +184,47 @@ class _NuevaOrdenMovilState extends State<NuevaOrdenMovil> {
         _error = e;
       });
     }
+  }
+
+  /// Productos nuevos: código propio y «¿es el mismo diseño?». Si es el
+  /// mismo, la fila pasa a ser de ese producto (y se junta si ya estaba).
+  Future<bool> _revisarNuevos() async {
+    final idx = [for (var i = 0; i < _filas.length; i++) if (_filas[i].nueva) i];
+    if (idx.isEmpty || widget.revisar == null) return true;
+    final dec = await widget.revisar!(context, [
+      for (final i in idx)
+        NuevoARevisar(nombre: _filas[i].nombre, codigo: _filas[i].codigo, precioVenta: _filas[i].precioVenta),
+    ]);
+    if (dec == null || !mounted) return false;
+    setState(() {
+      for (var k = 0; k < idx.length; k++) {
+        final f = _filas[idx[k]];
+        final x = dec[k];
+        if (x.existente == null) {
+          f.nombre = x.nombre;
+          f.codigo = x.codigo;
+          continue;
+        }
+        _filas[idx[k]] = FilaOrden(
+          producto: x.existente!['id'] as int?, nombre: x.nombre, codigo: x.codigo,
+          categoria: f.categoria, costo: f.costo, precioVenta: f.precioVenta, reparto: Map.of(f.reparto),
+        );
+      }
+      // Si ese producto ya estaba en la orden, se juntan las cantidades.
+      final juntas = <FilaOrden>[];
+      for (final f in _filas) {
+        final ya = f.producto == null ? null : juntas.where((x) => x.producto == f.producto).firstOrNull;
+        if (ya == null) {
+          juntas.add(f);
+        } else {
+          f.reparto.forEach((t, q) => ya.reparto[t] = (ya.reparto[t] ?? 0) + q);
+        }
+      }
+      _filas
+        ..clear()
+        ..addAll(juntas);
+    });
+    return true;
   }
 
   void _agregar(FilaOrden f) {
@@ -849,7 +899,7 @@ class _HojaProductoNuevoState extends State<_HojaProductoNuevo> {
               const SizedBox(height: 10),
               Row(children: [
                 Expanded(child: TextField(controller: _codigo, style: cf(size: 13.5),
-                    decoration: _deco('Código de barras'))),
+                    decoration: _deco('Código (vacío = propio)'))),
                 const SizedBox(width: 8),
                 Expanded(child: Autocomplete<String>(
                   optionsBuilder: (v) => widget.categorias

@@ -14,6 +14,10 @@ enum FiltroOrdenes { todas, pendientes, recibidas, canceladas, credito }
 
 bool esCredito(Map c) => c['a_credito'] == true;
 bool esPendiente(Map c) => c['estado'] == 'pendiente';
+/// Llegó una parte y el resto llega después.
+bool esParcial(Map c) => c['estado'] == 'parcial';
+/// Falta recibir algo: sin recibir o recibida en parte.
+bool porRecibir(Map c) => esPendiente(c) || esParcial(c);
 bool esRecibida(Map c) => c['estado'] == 'recibida';
 
 /// A crédito, recibida y sin pagar: se le debe al proveedor.
@@ -41,7 +45,7 @@ String textoPago(int dias) {
 
 bool cumpleFiltroOrden(Map c, FiltroOrdenes f) => switch (f) {
       FiltroOrdenes.todas      => true,
-      FiltroOrdenes.pendientes => esPendiente(c),
+      FiltroOrdenes.pendientes => porRecibir(c),
       FiltroOrdenes.recibidas  => esRecibida(c),
       FiltroOrdenes.canceladas => c['estado'] == 'cancelada',
       FiltroOrdenes.credito    => esCredito(c) && c['estado'] != 'cancelada',
@@ -99,7 +103,7 @@ ResumenOrdenes resumirOrdenes(List<Map<String, dynamic>> l, DateTime hoy) {
   var tpr = 0.0, trm = 0.0, tpp = 0.0, tve = 0.0;
   for (final c in l) {
     final total = numDe(c['total']);
-    if (esPendiente(c)) {
+    if (porRecibir(c)) {
       pr++;
       tpr += total;
     }
