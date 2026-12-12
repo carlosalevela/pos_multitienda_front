@@ -21,6 +21,7 @@ import '../../clientes/widgets/clientes_movil.dart' show CM, cf;
 import '../../compras/movil/orden_movil.dart' show botonVerde;
 import 'devolucion_detalle_movil.dart' show filaKV, tarjetaDev;
 import 'devoluciones_reglas.dart';
+import '../../separados/calendario_sep.dart' show ModoCal, elegirFechaSep;
 
 /// Lo que se manda a registrar.
 class PedidoDev {
@@ -622,12 +623,7 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
           Expanded(child: Text(esHoy ? 'VENTAS DE HOY' : 'VENTAS DEL ${_diaTexto(_dia).toUpperCase()}',
               style: cf(size: 11, w: FontWeight.w800, color: CM.verdeOs, ls: .5))),
           _chipChico(Icons.calendar_today_outlined, esHoy ? 'Hoy' : _diaTexto(_dia), () async {
-            final f = await showDatePicker(
-              context: context,
-              initialDate: _dia,
-              firstDate: _hoy.subtract(const Duration(days: 365)),
-              lastDate: _hoy,
-            );
+            final f = await elegirFechaSep(context, hoy: _hoy, inicial: _dia, modo: ModoCal.pasado);
             if (f != null && mounted) {
               setState(() => _dia = f);
               _cargarVentas();

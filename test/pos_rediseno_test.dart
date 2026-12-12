@@ -311,6 +311,63 @@ void main() {
     await _cerrar(t);
   });
 
+  testWidgets('computador: todo con el teclado (F2, Esc, Enter) aunque el foco no esté en un campo', (t) async {
+    final pos = await _abrir(t, const Size(1440, 900));
+    await t.tap(find.text('PULSERA TEJIDA AZUL').first);
+    await t.pump();
+    // Como al hacer clic afuera: nadie tiene el foco.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await t.pump();
+
+    await t.sendKeyEvent(LogicalKeyboardKey.f2);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('¿Cómo paga?'), findsOneWidget, reason: 'F2 lleva a Cobrar');
+
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('¿Cómo paga?'), findsNothing, reason: 'Esc vuelve a Vender');
+
+    await t.sendKeyEvent(LogicalKeyboardKey.f2);
+    await t.pump(const Duration(milliseconds: 300));
+    await t.enterText(find.byKey(const Key('pos_recibe')), '${pos.total.toInt()}');
+    await t.pump();
+    await t.testTextInput.receiveAction(TextInputAction.done); // Enter en «Recibe»
+    await _esperar(t);
+    expect(_ventas, hasLength(1));
+    expect(find.text('Venta guardada'), findsOneWidget);
+
+    // Enter en el teléfono del WhatsApp no empieza otra venta.
+    await _tocar(t, find.byKey(const Key('venta_whatsapp')));
+    await t.tap(find.byKey(const Key('venta_tel')));
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Venta guardada'), findsOneWidget);
+
+    // Fuera del campo, Enter sí: venta nueva.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Venta guardada'), findsNothing);
+    expect(find.text('Todavía no hay productos'), findsOneWidget);
+
+    // Y F2 en «Venta lista» también.
+    await t.tap(find.text('PULSERA TEJIDA AZUL').first);
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.f2);
+    await t.pump(const Duration(milliseconds: 300));
+    await t.enterText(find.byKey(const Key('pos_recibe')), '${pos.total.toInt()}');
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.f2); // F2 confirma
+    await _esperar(t);
+    expect(find.text('Venta guardada'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.f2);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Todavía no hay productos'), findsOneWidget);
+    await _cerrar(t);
+  });
+
   testWidgets('computador: muchos productos → «Ver los N productos» con la lista editable', (t) async {
     final pos = await _abrir(t, const Size(1366, 768));
     // Vista de tarjetas pequeñas: caben todos los productos.

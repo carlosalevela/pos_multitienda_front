@@ -1,5 +1,6 @@
 package com.sis.pos_multitienda
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// La ventana de huella de Android necesita una FragmentActivity.
+class MainActivity : FlutterFragmentActivity()

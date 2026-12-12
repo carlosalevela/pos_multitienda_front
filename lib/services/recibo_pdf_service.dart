@@ -217,6 +217,29 @@ class _R {
         child: pw.Text('COPIA', style: s(7, f: xbold, c: _gris, ls: 1.4)),
       ));
 
+  pw.Widget firma(String titulo, String texto) => pw.Padding(
+        padding: const pw.EdgeInsets.only(top: 26),
+        child: pw.Column(children: [
+          pw.Container(height: .8, color: _texto, margin: const pw.EdgeInsets.symmetric(horizontal: 14)),
+          pw.SizedBox(height: 3),
+          pw.Text(titulo, textAlign: pw.TextAlign.center, style: s(8.5, f: xbold, c: _texto)),
+          pw.Text(texto, textAlign: pw.TextAlign.center, style: s(7, c: _gris)),
+          pw.SizedBox(height: 8),
+          pw.Text('SIS POS', style: s(6.5, c: _gris2, ls: 1)),
+        ]),
+      );
+
+  Future<Uint8List> documentoVarias(List<List<pw.Widget>> hojas) async {
+    final doc = pw.Document();
+    for (final hijos in hojas) {
+      doc.addPage(pw.Page(
+        pageFormat: _rollo,
+        build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: hijos),
+      ));
+    }
+    return doc.save();
+  }
+
   Future<Uint8List> documento(List<pw.Widget> hijos) async {
     final doc = pw.Document();
     doc.addPage(pw.Page(
@@ -521,26 +544,41 @@ class ReciboPdfService {
   //  SEPARADO
   // ══════════════════════════════════════════════════════════════
 
+  /// [copias]: vacío = recibo de siempre; si no, una hoja por copia
+  /// ('cliente' / 'comercio').
   static Future<Uint8List> separadoBytes({
     required Separado separado,
     String nit = '', String direccion = '', String telefono = '',
+    List<String> copias = const [],
   }) async {
     final r = await _R.cargar();
+    final hojas = [
+      for (final c in (copias.isEmpty ? const <String?>[null] : copias))
+        _hojaSeparado(r, separado, c, nit: nit, direccion: direccion, telefono: telefono),
+    ];
+    return r.documentoVarias(hojas);
+  }
+
+  static List<pw.Widget> _hojaSeparado(_R r, Separado separado, String? copia,
+      {String nit = '', String direccion = '', String telefono = ''}) {
     final s = separado;
+    final comercio = copia == 'comercio';
     final sepId = 'SEP-${s.id}';
     final limite = DateTime.tryParse(s.fechaLimite ?? '');
     final frac = s.total > 0 ? s.abonoAcumulado / s.total : 0.0;
     final entregado = s.entregadoAt != null;
-    return r.documento([
+    return [
       r.encabezado(s.tiendaNombre, nit: nit, direccion: direccion, telefono: telefono, iva: false),
-      r.etiqueta('SEPARADO'),
+      r.etiqueta(copia == null ? 'SEPARADO' : comercio ? 'SEPARADO · COPIA COMERCIO' : 'SEPARADO · COPIA CLIENTE'),
       r.numero(sepId, [_fechaHora(s.createdAt.toLocal()),
         if ((s.empleadoNombre ?? '').isNotEmpty) 'Atendió: ${_corto(s.empleadoNombre)}']),
       r.lbl('Cliente'),
       r.item(s.clienteNombre, fuerte: true, detalle: [
         if ((s.clienteCedulaNit ?? '').isNotEmpty) 'C.C. ${s.clienteCedulaNit}',
-        if ((s.clienteTelefono ?? '').isNotEmpty) s.clienteTelefono!,
+        if (!comercio && (s.clienteTelefono ?? '').isNotEmpty) s.clienteTelefono!,
       ].join(' · ')),
+      if (comercio && (s.clienteTelefono ?? '').isNotEmpty)
+        r.par('Cel', s.clienteTelefono!),
       r.lbl('Productos'),
       for (final d in s.detalles)
         r.item(d.productoNombre, detalle: '${_cant(d.cantidad)} × ${_p(d.precioUnitario)}', valor: _p(d.subtotal)),
@@ -563,8 +601,11 @@ class ReciboPdfService {
         r.par('Paga antes del', _fecha(limite)),
       ],
       r.codigo(sepId),
-      r.pie('Guarda este comprobante', 'Lo necesitas para abonar y para recoger tus productos.'),
-    ]);
+      if (comercio)
+        r.firma('Firma del cliente', 'Acepto la fecha límite de este separado')
+      else
+        r.pie('Guarda este comprobante', 'Lo necesitas para abonar y para recoger tus productos.'),
+    ];
   }
 
   static Future<void> imprimirSeparado({
@@ -574,8 +615,10 @@ class ReciboPdfService {
     String            direccion = '',
     String            telefono  = '',
     bool              soloGuardar = false,
+    List<String>      copias = const [],
   }) async {
-    final bytes = await separadoBytes(separado: separado, nit: nit, direccion: direccion, telefono: telefono);
+    final bytes = await separadoBytes(separado: separado, nit: nit, direccion: direccion, telefono: telefono,
+        copias: copias);
     final sepId = 'SEP-${separado.id}';
     unawaited(DocumentoService.instance.guardarSeparado(bytes: bytes, numeroSeparado: sepId));
     if (soloGuardar) return;

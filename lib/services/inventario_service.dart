@@ -1,5 +1,7 @@
 // lib/services/inventario_service.dart
 
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../core/api_client.dart';
@@ -424,7 +426,7 @@ class InventarioService {
   /// Cuántos productos entrarían en el Excel con cada opción
   /// (`todos`, `bajo`, `agotado`), con los mismos filtros que la descarga.
   /// Cada opción trae `{productos, valor, averias}`, y `hojas` trae
-  /// `{danos, ajustes}`: los movimientos de esas hojas.
+  /// `{danos, ajustes, llegadas}`: los movimientos de esas hojas.
   Future<Map<String, dynamic>> contarExportacion({
     int?   tiendaId,
     String activo = 'true',
@@ -459,7 +461,7 @@ class InventarioService {
     int?    empresaId,
     String? alerta,      // null | 'bajo' | 'agotado'
     int?    categoriaId,
-    /// Hojas extra además de Inventario: 'averias', 'danos', 'ajustes'.
+    /// Hojas extra además de Inventario: 'averias', 'danos', 'ajustes', 'llegadas'.
     /// null = todas (como siempre).
     Set<String>? hojas,
   }) async {
@@ -649,6 +651,7 @@ class InventarioService {
     required List<int> fileBytes,
     required String    fileName,
     required bool      aplicar,
+    Map<String, int>   unir = const {},
   }) async {
     try {
       final r = await ApiClient.instance.post(
@@ -656,6 +659,7 @@ class InventarioService {
         data: FormData.fromMap({
           'tienda_id': tiendaId.toString(),
           'aplicar':   aplicar ? '1' : '0',
+          if (unir.isNotEmpty) 'unir': jsonEncode(unir),
           'archivo':   MultipartFile.fromBytes(fileBytes, filename: fileName),
         }),
         options: Options(receiveTimeout: const Duration(seconds: 120)),

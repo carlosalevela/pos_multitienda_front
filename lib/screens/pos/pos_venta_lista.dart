@@ -189,15 +189,9 @@ class _PosVentaListaState extends State<PosVentaLista> {
 
   @override
   Widget build(BuildContext context) {
-    final teclas = CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter): widget.onNuevaVenta,
-        const SingleActivator(LogicalKeyboardKey.numpadEnter): widget.onNuevaVenta,
-        const SingleActivator(LogicalKeyboardKey.f2): widget.onNuevaVenta,
-      },
-      child: widget.movil ? _movil() : _pc(),
-    );
-    return Focus(autofocus: true, child: teclas);
+    // Enter y F2 («Nueva venta») los atiende PosScreen para toda la pantalla,
+    // sin depender de dónde esté el foco.
+    return widget.movil ? _movil() : _pc();
   }
 
   // ── Piezas ───────────────────────────────────────────────

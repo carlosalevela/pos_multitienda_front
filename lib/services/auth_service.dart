@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/api_client.dart';
+import '../core/token_store.dart';
 
 class AuthService {
 
@@ -24,10 +25,10 @@ class AuthService {
         return {'success': false, 'error': 'Respuesta inválida del servidor'};
       }
 
-      final prefs = await SharedPreferences.getInstance();
+      // Las llaves van cifradas en Android (TokenStore).
+      await TokenStore.instance.guardar(acceso: accessToken, renovacion: refreshToken);
 
-      await prefs.setString('access_token',  accessToken);
-      await prefs.setString('refresh_token', refreshToken);
+      final prefs = await SharedPreferences.getInstance();
 
       await prefs.setInt   ('empleado_id',      empleado['id']       ?? 0);
       await prefs.setString('empleado_nombre',  '${empleado['nombre'] ?? ''} ${empleado['apellido'] ?? ''}'.trim());
@@ -81,15 +82,14 @@ class AuthService {
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
 
-    final refresh = prefs.getString('refresh_token') ?? '';
+    final refresh = await TokenStore.instance.renovacion ?? '';
     if (refresh.isNotEmpty) {
       try {
         await ApiClient.instance.post('/auth/logout/', data: {'refresh': refresh});
       } catch (_) {}
     }
 
-    await prefs.remove('access_token');
-    await prefs.remove('refresh_token');
+    await TokenStore.instance.borrar();
     await prefs.remove('empleado_id');
     await prefs.remove('empleado_nombre');
     await prefs.remove('empleado_rol');
@@ -101,8 +101,7 @@ class AuthService {
   }
 
   Future<bool> isLoggedIn() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('access_token') != null;
+    return await TokenStore.instance.acceso != null;
   }
 
   Future<bool> verificarTokenBackend() async {

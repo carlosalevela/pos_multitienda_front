@@ -1,9 +1,80 @@
 # Cambios
 
+## 1.6.6
+
+### Entrar con huella (celular Android)
+- **Después de entrar con contraseña** la app pregunta una vez: «¿Entrar con tu huella la próxima vez?». Para activarla se pide el dedo una vez.
+- **Con la huella activa**, al abrir la app sale «Hola, Ana» y la ventana de huella del celular se abre sola. También la pide si la app estuvo más de 5 minutos fuera. Siempre queda «Entrar con contraseña» y «¿No eres Ana? Cambiar de usuario».
+- **La huella no sale del celular** y la contraseña no se guarda: la huella solo abre la sesión que ya estaba guardada. Si pasan más de 7 días sin abrir la app, pide la contraseña una vez y la huella sigue activa.
+- **Mi cuenta:** interruptor «Entrar con huella». «Cerrar sesión» ofrece «Bloquear» (vuelves con la huella) o «Cerrar sesión del todo» (quita la huella).
+- **La sesión queda cifrada en el celular** (antes quedaba sin cifrar); la que ya estaba guardada se pasa sola, sin pedir entrar de nuevo.
+
+### Cliente y separado en el POS (computador)
+- **«¿A nombre de quién?»** reemplaza «Asociar cliente»: al abrir ya muestra los últimos clientes atendidos. Busca por nombre, apellido, cédula o celular, sin importar las tildes («maria» encuentra a «María»). Cada cliente dice si tiene separados abiertos, cuánto debe a crédito o su nivel. Se maneja con flechas y Enter.
+- **Cliente nuevo en la misma ventana:** solo nombre y celular (lo que se buscó ya llega puesto). Cédula y límite de crédito en «Más datos». Si el celular ya es de otro cliente, avisa y deja elegirlo en vez de crear uno repetido.
+- **Nuevo separado en una ventana ancha:** a la izquierda los productos (llegan del carrito; se busca o escanea más, sin pasar del stock); a la derecha el cliente (se puede cambiar), plazo de 15, 30 o 45 días u otra fecha, el abono con botones rápidos, el método de pago con la cuenta, y lo que le queda por pagar. El botón dice qué falta («Falta el abono inicial», «No hay caja abierta…»). El precio es el del carrito y ya no se edita a mano.
+- **Calendario verde** para «Otra fecha» (también en el celular): pinta de hoy a la fecha límite, dice «en 7 días», no deja días pasados y se elige con un clic.
+- **El cliente en el carrito:** una sola franja debajo de «Lo que lleva el cliente». Sin cliente, «＋ Agregar cliente · opcional»; con cliente, franja verde con el nombre bien escrito, el celular, los separados abiertos, lo que debe y el descuento por nivel, más «Cambiar» y ✕. Ya no sale el aviso naranja aparte.
+- **Recibo del separado: No imprimir · Solo cliente · Cliente + comercio.** Se recuerda la última opción. Cada copia dice de quién es: la del cliente recuerda hasta cuándo recoger y pagar; la del comercio trae el celular en grande y la firma del cliente («Acepto la fecha límite de este separado»). Sin impresora térmica sale un PDF con una hoja por copia.
+- **Las tarjetas de producto del POS muestran siempre cuántas unidades hay** («12 und»); en ámbar «Quedan 3» cuando está en el mínimo.
+
+### Devolución o cambio en el computador
+- **Una ventana nueva y ancha** (en el POS y en Devoluciones). Primero la venta: se escanea el ticket, se escribe la factura o se elige de la lista del día (flechas y Enter). Chips «Hoy», «Ayer» y «Otro día»; si lo escrito no está en ese día, «Buscar en todas las fechas». Si la venta ya se devolvió completa, lo dice y la marca.
+- **Después, en dos columnas:** a la izquierda qué trae el cliente (cuántas, sin pasar de lo vendido, y si viene Bien o Dañado con una nota); a la derecha Devolución o Cambio, qué hacer con lo que se le debe (devolver la plata o bono, según lo que permita la tienda), el método con la cuenta, «Entregó» y las vueltas, y la autorización (motivo, quién autoriza y contraseña) cuando la tienda la pide.
+- **En un cambio** se busca o escanea lo que se lleva (sin pasar del stock) y se ve «Trae − Se lleva = Paga / Le sobra». Si a la tienda solo le sirven cambios por igual o más, lo avisa.
+- **El botón de abajo dice qué falta** o lo que va a pasar («Registrar devolución · entrega $24.000», «Hacer el cambio · cobra $40.000»). Comprobante: No imprimir · Imprimir.
+- **Calendario verde para fechas pasadas** al buscar ventas (devoluciones, contabilidad y resumen del día): atajos Hoy, Ayer y Hace una semana; no deja días futuros.
+
+### Vaciar el carrito
+- **«¿Vaciar el carrito?»** muestra qué se va a borrar (hasta 3 productos y «y N más»), las unidades, el cliente y el total.
+- **«Dejar en espera»** guarda la venta en una pestaña para atender a otro cliente; «Vaciar» borra todo, también el cliente. Esc cancela.
+- Al traer una venta en espera, el cliente vuelve con lo que debe.
+
+### Inventario: productos nuevos que ya existen y llegadas en el Excel
+- **Plantilla de inventario:** cada fila de «Productos nuevos» que se parezca a un producto que ya tienes pregunta «Es este» (las unidades se suman a ese, con su código y su precio) o «Es otro: crear nuevo». No deja guardar hasta decidir. Solo avisa cuando tiene las mismas palabras que el otro o es casi igual letra por letra: «BAMBAS SATIN» y «BAMBAS PANA» son diseños distintos.
+- **Excel de inventario: hoja nueva «Llegadas de mercancía»** con lo que entró: productos creados uno por uno, importados de Excel, compras recibidas (con el proveedor), productos nuevos de la plantilla y entradas «Llegó mercancía». Trae cantidad, costo y valor. Esas entradas ya no salen en «Ajustes y Transferencias».
+- Los productos nuevos de la plantilla quedan en el historial como **entrada** (llegada), no como ajuste.
+
+### Órdenes y Cuentas por pagar (computador)
+- **Órdenes:** arriba, lo que falta por recibir, lo que llegó a medias, lo recibido este mes y lo que se debe a crédito. Buscador por proveedor, número o producto, y filtros Por recibir · Llegó una parte · Recibidas · Canceladas · Todas.
+- Cada orden dice **a dónde va** (o «Se decide al recibir»), **cómo se paga** y si tiene la factura. Las que llegaron a medias muestran cuánto llegó; las que llevan más de 15 días sin recibir se marcan en rojo.
+- Al elegir una orden: lo que se pidió y lo que llegó por producto, la factura (verla o subirla), «Recibir mercancía», PDF de la orden y Cancelar (solo si no ha llegado nada).
+- **Cuentas por pagar** agrupada por proveedor y plegable: lo vencido primero y en rojo («hace 12 días»), lo que vence en 7 días en amarillo, a dónde fue la mercancía y «Pagar». Aparte, lo pedido a crédito que todavía no llega. La pestaña avisa cuántas hay vencidas.
+- **Corregido:** quien tiene una tienda asignada no veía las órdenes nuevas (sin tienda); ahora ve también esas y las que se repartieron a su tienda.
+
+### Nueva orden de compra (computador)
+- **Solo el pedido:** pantalla completa con la factura PDF a la izquierda y, a la derecha, proveedor, contado o crédito (con fecha para pagar), notas y los productos leídos. Solo se cambia la cantidad; precios de venta, categorías y reparto se deciden al recibir.
+- Cada producto dice **«Ya lo tienes»** (lo reconoce el código del proveedor) o **«Por revisar»**. Al cambiar de proveedor se vuelve a revisar sin perder las cantidades.
+- **Agregar producto** a mano si no venía en la factura. El PDF queda guardado con la orden para compararlo al recibir.
+
+### Recibir mercancía en 5 pasos (computador)
+- **① Lo que llegó · ② Productos · ③ Precios · ④ A dónde va · ⑤ Confirmar.** El botón verde solo avanza cuando el paso está completo y dice qué falta.
+- **Lo que no llegó:** en cada producto se elige «Llega después» o «Ya no llega». Si ya no llega, la orden se cierra y solo se debe lo que llegó.
+- **Productos parecidos:** la app busca en el inventario los que se parecen y pregunta «Es el mismo: unir» o «Es otro: nuevo». Los nuevos traen la categoría sugerida.
+- **Libreta de códigos del proveedor:** al recibir se guarda el código del proveedor de cada producto; en la próxima orden se reconoce solo.
+- **Con qué se paga:** si la orden es de contado se elige al confirmar (efectivo de caja o cuenta). Si es a crédito va a Cuentas por pagar.
+- **Por mayor** solo aparece si la empresa o alguna tienda maneja mayoreo. Al terminar se pueden imprimir las etiquetas de los nuevos y de los que cambiaron de precio, repartidas por tienda.
+- **Leer la factura PDF:** ya no se pierden las líneas con código numérico o de barras, el código ya no se pega al nombre ("500ML" sí queda) y las líneas repetidas se suman.
+- **Servidor:** falta aplicar la migración `proveedores 0011` en Railway.
+
+### Caja del cajero (computador)
+- **Caja cerrada:** saludo con los 3 pasos para empezar, el efectivo con que se abre y la base del turno anterior con «Usar ese valor». Al lado revisa la impresora de recibos, el cajón y el lector de códigos, y muestra «Mis últimos cierres» (si cuadró, faltó o sobró). Ya no deja abrir sin escribir la base (si no hay nada, se escribe 0).
+- **Caja abierta:** arriba «Debe haber en el cajón» con de dónde sale (base, ventas en efectivo, abonos, cambios cobrados, gastos). Al lado lo vendido, lo que entró en efectivo, tarjeta y transferencia, y si algo se pagó con bono. Debajo, la tabla de gastos del turno con «Registrar gasto», y «Abrir cajón» arriba.
+- **Antes de cerrar, «Primero cuenta el efectivo»:** no deja seguir hasta marcar «Ya saqué y conté todo el efectivo del cajón». Recuerda que si sobra o falta no pasa nada malo; lo que sí es un problema es esconderlo.
+- **Cerrar caja en 3 pasos: Contar · Revisar · Listo.** Al contar se ve el resumen del turno (cuántas ventas y cuánto por efectivo, tarjeta y transferencia) y una ayuda opcional para contar billete por billete. Al revisar dice «Cuadra exacto», «Faltan» o «Sobran»; si no cuadra, la nota es obligatoria (con opciones rápidas). Al final, imprimir, guardar el PDF y avisar por WhatsApp.
+- **Corregido:** los valores con puntos («200.000») se leían mal en la base, los gastos y el conteo; ahora los puntos salen solos al escribir.
+- **Corregido:** el cierre se quedaba cargando si no llegaba el resumen del turno; ahora lo dice y deja reintentar.
+- **Corregido:** si el cierre fallaba no salía ningún mensaje; ahora sale. Si la caja ya había quedado cerrada, sigue al paso final en vez de dar error.
+- **Corregido:** «Debe haber» no se actualizaba después de registrar un gasto y justo al abrir mostraba $0.
+- **Corregido:** «Mis últimos cierres» del cajero nunca cargaba.
+
+### Ventana de actualización
+- En el computador, el logo, el título y las versiones quedaban corridos a la izquierda; ahora van centrados.
+
 ## 1.6.5
 
 ### Pantalla de vender, nueva (computador y celular)
-- **Tres pasos claros:** ① Vender → ② Cobrar → ③ Venta lista. F2 avanza y Esc vuelve.
+- **Tres pasos claros:** ① Vender → ② Cobrar → ③ Venta lista. F2 avanza, Esc vuelve y en «Venta lista» Enter empieza la siguiente. Los atajos funcionan en toda la pantalla, aunque se haya hecho clic en un producto (no con una ventana abierta encima, y Enter no cuenta mientras se escribe el teléfono del WhatsApp).
 - **Lo que lleva el cliente** (computador): panel ancho a la derecha con cantidades grandes. El último producto que entra queda arriba con la etiqueta «Nuevo». Si son más de los que caben, «Ver los N productos» abre la lista completa con buscador.
 - **Celular:** abajo se ve el último producto agregado y «Ver lista» con cuántos lleva; desde ahí se cambia cantidad, se quita o se pone por mayor.
 - **Por mayor a mano:** botón «MAYOR» en cada producto que tenga precio por mayor. Verde = llegó al mínimo solo; ámbar = puesto a mano por el cajero. Solo sale en tiendas que manejan mayoreo. La venta guarda qué productos fueron a mano y en el detalle de la venta dice «mayor a mano».

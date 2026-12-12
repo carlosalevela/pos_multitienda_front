@@ -9,6 +9,7 @@ import '../../../providers/auth_provider.dart';
 import '../../../providers/caja_provider.dart';
 import '../../../services/thermal_printer_service.dart';
 import '../../../services/windows_printer_service.dart';
+import 'caja_estilo.dart';
 import 'detalle_cierre_sheet.dart';
 
 // ── Paleta ─────────────────────────────────────────────────────
@@ -93,38 +94,6 @@ String _elapsed(DateTime ap) {
   return 'Hace ${m}m';
 }
 
-String _turnoBadgeLabel(String fechaApertura) {
-  try {
-    final h = DateTime.parse(fechaApertura).toLocal().hour;
-    if (h >= 6  && h < 14) return 'MAÑANA';
-    if (h >= 14 && h < 21) return 'TARDE';
-    return 'NOCHE';
-  } catch (_) {
-    return '—';
-  }
-}
-
-Color _turnoBadgeBg(String badge) {
-  switch (badge) {
-    case 'MAÑANA': return const Color(0xFFD5E3FD);
-    case 'TARDE':  return _C.greenContainer;
-    default:       return _C.surfaceHigh;
-  }
-}
-
-Color _turnoBadgeText(String badge) {
-  switch (badge) {
-    case 'MAÑANA': return const Color(0xFF0D1C2F);
-    case 'TARDE':  return _C.greenOn;
-    default:       return _C.textSecond;
-  }
-}
-
-const _meses = [
-  '', 'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
-  'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'
-];
-
 
 // ════════════════════════════════════════════════════════════════
 // Widget principal
@@ -145,6 +114,19 @@ class CajaAbiertaCard extends StatelessWidget {
     final sesion = caja.sesionActiva!;
     final isWide = MediaQuery.of(context).size.width >= 900;
 
+    return LayoutBuilder(builder: (context, c) {
+      // Computador: el diseño nuevo, con la barra para cerrar abajo.
+      if (c.maxWidth >= 900 && c.hasBoundedHeight) {
+        return ColoredBox(
+          color: CJ.fondo,
+          child: _AbiertaEscritorio(caja: caja, sesion: sesion, onCerrar: onCerrarCaja),
+        );
+      }
+      return _movil(context, sesion, isWide);
+    });
+  }
+
+  Widget _movil(BuildContext context, SesionCaja sesion, bool isWide) {
     return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: 32),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -567,35 +549,7 @@ class _CierrePanel extends StatelessWidget {
             icon: const Icon(Icons.shopping_bag_outlined, size: 16),
             label: Text('Abrir Cajón',
                 style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 13)),
-            onPressed: () async {
-              bool abierto = false;
-              try {
-                if (ThermalPrinterService.isWebUsbSupported) {
-                  final device = await ThermalPrinterService.getAutoDevice();
-                  if (device != null && await ThermalPrinterService.hasCashDrawer()) {
-                    await ThermalPrinterService.kickDrawer(device);
-                    abierto = true;
-                  }
-                } else if (!kIsWeb && await ThermalPrinterService.hasCashDrawer()) {
-                  final bytes = await ThermalPrinterService.buildDrawerBytes();
-                  await WindowsPrinterService.printRaw(bytes);
-                  abierto = true;
-                }
-              } catch (_) {}
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: Text(
-                    abierto ? 'Cajón abierto' : 'Sin impresora configurada',
-                    style: GoogleFonts.inter(color: Colors.white),
-                  ),
-                  backgroundColor: abierto ? _C.green : _C.textFaint,
-                  behavior: SnackBarBehavior.floating,
-                  duration: const Duration(seconds: 2),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  margin: const EdgeInsets.all(16),
-                ));
-              }
-            },
+            onPressed: () => abrirCajonManual(context),
             style: OutlinedButton.styleFrom(
               foregroundColor: _C.textSecond,
               side: BorderSide(color: _C.border),
@@ -651,65 +605,22 @@ class _HistorialSection extends StatelessWidget {
       const Divider(color: _C.divider),
       const SizedBox(height: 4),
 
-      if (caja.cargando)
-        const Center(
-          child: Padding(
-            padding: EdgeInsets.all(40),
-            child: CircularProgressIndicator(
-              color: _C.green, strokeWidth: 2),
-          ),
-        )
-      else if (caja.historial.isEmpty)
-        Container(
-          padding: const EdgeInsets.all(40),
-          alignment: Alignment.center,
-          child: Column(children: [
-            const Icon(Icons.history_rounded, size: 40, color: _C.border),
-            const SizedBox(height: 12),
-            Text('Sin cierres registrados aún',
-                style: GoogleFonts.inter(fontSize: 14, color: _C.textFaint)),
-          ]),
-        )
-      else
-        _HistorialTable(items: caja.historial, context: context),
-    ]);
-  }
-}
-
-class _HistorialTable extends StatelessWidget {
-  final List<SesionHistorial> items;
-  final BuildContext context;
-  const _HistorialTable({required this.items, required this.context});
-
-  @override
-  Widget build(BuildContext ctx) {
-    return Column(children: [
-      // Encabezados
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Row(children: [
-          Expanded(flex: 3, child: _th('FECHA Y HORA')),
-          Expanded(flex: 2, child: _th('TURNO', center: true)),
-          Expanded(flex: 2, child: _th('MONTO INICIAL')),
-          Expanded(flex: 2, child: _th('VENTAS TOTALES', right: true)),
-          Expanded(flex: 2, child: _th('DIFERENCIA', center: true)),
-          const SizedBox(width: 48),
-        ]),
+      // Antes leía caja.historial, que en el cajero nunca se cargaba:
+      // siempre decía "Sin cierres registrados aún".
+      Container(
+        decoration: BoxDecoration(
+          color: _C.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: _C.divider),
+        ),
+        child: ListaCierres(
+          cierres: caja.misCierres,
+          cargando: caja.cargandoCierres,
+          onTap: (s) => _verDetalleCierre(context, s),
+        ),
       ),
-      // Filas
-      ...items.take(8).map((s) => _HistorialRow(sesion: s)),
     ]);
   }
-
-  Widget _th(String t, {bool right = false, bool center = false}) => Text(t,
-      textAlign: center
-          ? TextAlign.center
-          : right
-              ? TextAlign.right
-              : TextAlign.left,
-      style: GoogleFonts.inter(
-          fontSize: 11, fontWeight: FontWeight.w600,
-          color: _C.textFaint, letterSpacing: 0.5));
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -1031,8 +942,8 @@ class _RegistrarGastoDialogState extends State<_RegistrarGastoDialog> {
     if (!_formKey.currentState!.validate()) return;
     setState(() { _guardando = true; _error = null; });
 
-    final monto = double.tryParse(
-        _montoCtrl.text.trim().replaceAll(',', '')) ?? 0;
+    // «46.500» es cuarenta y seis mil quinientos (antes se leía 46,5).
+    final monto = leerMonto(_montoCtrl.text) ?? 0;
 
     final tiendaId = context.read<AuthProvider>().tiendaId;
 
@@ -1127,12 +1038,13 @@ class _RegistrarGastoDialogState extends State<_RegistrarGastoDialog> {
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _montoCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: const [MontoFormatter()],
                   decoration: _deco('0', prefix: '\$ '),
                   style: GoogleFonts.inter(fontSize: 14),
                   validator: (v) {
                     if (v == null || v.trim().isEmpty) return 'Ingresa el monto';
-                    final n = double.tryParse(v.trim().replaceAll(',', ''));
+                    final n = leerMonto(v);
                     if (n == null || n <= 0) return 'Monto inválido';
                     return null;
                   },
@@ -1213,124 +1125,441 @@ class _RegistrarGastoDialogState extends State<_RegistrarGastoDialog> {
 
 
 // ════════════════════════════════════════════════════════════════
-// Historial de Cierres (tabla)
+// Computador: caja abierta (rediseño)
 // ════════════════════════════════════════════════════════════════
 
-class _HistorialRow extends StatelessWidget {
-  final SesionHistorial sesion;
-  const _HistorialRow({required this.sesion});
+/// Abre el cajón de la plata (impresora térmica) y avisa si salió.
+Future<void> abrirCajonManual(BuildContext context) async {
+  bool abierto = false;
+  try {
+    if (ThermalPrinterService.isWebUsbSupported) {
+      final device = await ThermalPrinterService.getAutoDevice();
+      if (device != null && await ThermalPrinterService.hasCashDrawer()) {
+        await ThermalPrinterService.kickDrawer(device);
+        abierto = true;
+      }
+    } else if (!kIsWeb && await ThermalPrinterService.hasCashDrawer()) {
+      final bytes = await ThermalPrinterService.buildDrawerBytes();
+      abierto = await WindowsPrinterService.printRaw(bytes);
+    }
+  } catch (_) {}
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(abierto ? 'Cajón abierto' : 'No hay cajón configurado en esta impresora',
+          style: GoogleFonts.inter(color: Colors.white)),
+      backgroundColor: abierto ? _C.green : _C.textFaint,
+      behavior: SnackBarBehavior.floating,
+      duration: const Duration(seconds: 2),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      margin: const EdgeInsets.all(16),
+    ));
+  }
+}
+
+/// Abre la ventana para registrar un gasto del turno.
+Future<void> mostrarRegistrarGasto(BuildContext context, CajaProvider caja, int sesionId) =>
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _RegistrarGastoDialog(caja: caja, sesionId: sesionId),
+    );
+
+void _verDetalleCierre(BuildContext context, SesionHistorial s) => showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => DetalleCierreSheet(sesion: s),
+    );
+
+/// Las piezas de lo que debe haber, con nombres que entiende el cajero.
+List<_Fila> _piezasDebeHaber(SesionCaja s) {
+  final d = s.desglose;
+  if (d == null) {
+    return [
+      ('Base al abrir', s.saldo_inicial, false),
+      if (s.gastosTotal != 0) ('− Gastos', s.gastosTotal, true),
+    ];
+  }
+  return [
+    ('Base al abrir', d.pieza('base'), false),
+    ('+ Ventas en efectivo', d.pieza('ventas'), false),
+    if (d.pieza('abonos') != 0) ('+ Abonos en efectivo', d.pieza('abonos'), false),
+    if (d.pieza('ingresos') != 0) ('+ Otros ingresos', d.pieza('ingresos'), false),
+    if (d.pieza('cambios') != 0) ('+ Cambios cobrados', d.pieza('cambios'), false),
+    if (d.pieza('gastos') != 0) ('− Gastos en efectivo', d.pieza('gastos'), true),
+    if (d.pieza('devuelto') != 0) ('− Devuelto en efectivo', d.pieza('devuelto'), true),
+    if (d.pieza('cancelaciones') != 0) ('− Separados cancelados', d.pieza('cancelaciones'), true),
+  ];
+}
+
+class _AbiertaEscritorio extends StatelessWidget {
+  final CajaProvider caja;
+  final SesionCaja sesion;
+  final VoidCallback onCerrar;
+  const _AbiertaEscritorio({required this.caja, required this.sesion, required this.onCerrar});
 
   @override
   Widget build(BuildContext context) {
-    final esPos      = sesion.diferencia >= 0;
-    final difColor   = esPos ? _C.green : _C.error;
-    final difBg      = esPos ? _C.greenContainer : _C.errorContainer;
-    final badge      = _turnoBadgeLabel(sesion.fechaApertura);
-    final badgeBg    = _turnoBadgeBg(badge);
-    final badgeColor = _turnoBadgeText(badge);
-
-    String fechaStr = '', horaStr = '';
-    try {
-      final ap = DateTime.parse(sesion.fechaApertura).toLocal();
-      final cl = sesion.fechaCierre.isNotEmpty
-          ? DateTime.parse(sesion.fechaCierre).toLocal()
-          : null;
-      fechaStr = '${ap.day} ${_meses[ap.month]}, ${ap.year}';
-      final from = '${ap.hour.toString().padLeft(2,'0')}:${ap.minute.toString().padLeft(2,'0')}';
-      final to   = cl != null
-          ? '${cl.hour.toString().padLeft(2,'0')}:${cl.minute.toString().padLeft(2,'0')}'
-          : '—';
-      horaStr = '$from - $to';
-    } catch (_) {}
-
-    return GestureDetector(
-      onTap: () => showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (_) => DetalleCierreSheet(sesion: sesion),
-      ),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          color: _C.surface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: _C.divider),
-        ),
-        child: Row(children: [
-          // Fecha y Hora
-          Expanded(flex: 3, child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(fechaStr,
-                  style: GoogleFonts.inter(
-                      fontWeight: FontWeight.w700, fontSize: 13,
-                      color: _C.textPrimary)),
-              Text(horaStr,
-                  style: GoogleFonts.inter(fontSize: 11, color: _C.textFaint)),
-            ],
-          )),
-          // Turno badge
-          Expanded(flex: 2, child: Center(child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: badgeBg,
-              borderRadius: BorderRadius.circular(6),
+    return Column(children: [
+      Expanded(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(26, 20, 26, 18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _CabeceraAbierta(sesion: sesion),
+            const SizedBox(height: 16),
+            IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                SizedBox(width: 420, child: _HeroDebeHaber(sesion: sesion)),
+                const SizedBox(width: 16),
+                Expanded(child: _TilesVentas(sesion: sesion)),
+              ]),
             ),
-            child: Text(badge,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.inter(
-                    fontSize: 10, fontWeight: FontWeight.w700,
-                    color: badgeColor, letterSpacing: 0.5)),
-          ))),
-          // Monto Inicial
-          Expanded(flex: 2, child: Text(
-            _cur(sesion.saldoInicial),
-            style: GoogleFonts.inter(
-                fontSize: 13, fontWeight: FontWeight.w500, color: _C.textPrimary),
-          )),
-          // Ventas Totales
-          Expanded(flex: 2, child: Text(
-            _cur(sesion.ventasTotal),
-            textAlign: TextAlign.right,
-            style: GoogleFonts.inter(
-                fontSize: 13, fontWeight: FontWeight.w500, color: _C.textPrimary),
-          )),
-          // Diferencia
-          Expanded(flex: 2, child: Center(child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: difBg, borderRadius: BorderRadius.circular(8)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(
-                esPos ? Icons.check_circle_rounded : Icons.error_rounded,
-                size: 14, color: difColor),
-              const SizedBox(width: 4),
-              Text(
-                '${esPos ? '' : '-'}\$${_fmt.format(sesion.diferencia.abs())}',
-                style: GoogleFonts.inter(
-                    fontSize: 12, fontWeight: FontWeight.w700, color: difColor)),
+            const SizedBox(height: 16),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: _GastosEscritorio(caja: caja, sesionId: sesion.id)),
+              const SizedBox(width: 16),
+              SizedBox(
+                width: 380,
+                child: SeccionCaja(
+                  icono: const IconoTile(Icons.schedule_rounded, fondo: CJ.azulFondo, color: CJ.azul),
+                  titulo: 'Mis últimos cierres',
+                  child: ListaCierres(
+                    cierres: caja.misCierres,
+                    cargando: caja.cargandoCierres,
+                    onTap: (s) => _verDetalleCierre(context, s),
+                  ),
+                ),
+              ),
             ]),
-          ))),
-          // Acción
-          SizedBox(width: 48, child: Center(child: IconButton(
-            icon: const Icon(Icons.open_in_new_rounded, size: 16, color: _C.green),
-            tooltip: 'Ver detalle',
-            style: IconButton.styleFrom(
-              backgroundColor: _C.greenContainer,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
-              minimumSize: const Size(34, 34),
+          ]),
+        ),
+      ),
+      BarraAbajo(children: [
+        Expanded(
+          child: Text.rich(
+            TextSpan(children: [
+              TextSpan(text: '¿Terminaste el turno? ', style: ct(14, w: FontWeight.w700, color: CJ.blanco)),
+              const TextSpan(text: 'Cuenta el efectivo del cajón y cierra la caja: la app te dice si cuadra.'),
+            ]),
+            style: ct(14, color: CJ.mentaTexto, h: 1.4),
+          ),
+        ),
+        const SizedBox(width: 18),
+        BotonMenta('Cerrar caja', key: const Key('caja_cerrar'),
+            icono: Icons.lock_outline_rounded, onTap: onCerrar),
+      ]),
+    ]);
+  }
+}
+
+class _CabeceraAbierta extends StatelessWidget {
+  final SesionCaja sesion;
+  const _CabeceraAbierta({required this.sesion});
+
+  @override
+  Widget build(BuildContext context) {
+    final ap = sesion.fecha_apertura.toLocal();
+    final ahora = DateTime.now();
+    final quien = sesion.empleadoNombre.isNotEmpty
+        ? 'Turno de ${primerNombre(sesion.empleadoNombre)} · ${fechaLarga(ahora)}'
+        : fechaLarga(ahora);
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 14, runSpacing: 10,
+      children: [
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          const IconoTile(Icons.point_of_sale_rounded, fondo: CJ.verde, color: CJ.blanco, lado: 42),
+          const SizedBox(width: 14),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(sesion.tiendaNombre.isNotEmpty ? 'Caja · ${sesion.tiendaNombre}' : 'Caja',
+                style: ct(21, w: FontWeight.w800, h: 1.1)),
+            Text(quien, style: ct(13, color: CJ.gris)),
+          ]),
+        ]),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: CJ.verdeFondo,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: CJ.mentaClara),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFF059669), shape: BoxShape.circle)),
+            const SizedBox(width: 8),
+            Text('Abierta desde ${desdeCuando(ap)} · ${duracion(ahora.difference(ap))}',
+                style: ct(13, w: FontWeight.w600, color: CJ.verde)),
+          ]),
+        ),
+        BotonBorde('Abrir cajón', icono: Icons.inbox_outlined, onTap: () => abrirCajonManual(context)),
+      ],
+    );
+  }
+}
+
+class _HeroDebeHaber extends StatelessWidget {
+  final SesionCaja sesion;
+  const _HeroDebeHaber({required this.sesion});
+
+  @override
+  Widget build(BuildContext context) {
+    final piezas = _piezasDebeHaber(sesion);
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: CJ.oscuro, borderRadius: BorderRadius.circular(16)),
+      child: Stack(children: [
+        Positioned(
+          right: -40, top: -40,
+          child: Container(
+            width: 180, height: 180,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: CJ.menta.withValues(alpha: .10), width: 28),
             ),
-            onPressed: () => showModalBottomSheet(
-              context: context,
-              isScrollControlled: true,
-              backgroundColor: Colors.transparent,
-              builder: (_) => DetalleCierreSheet(sesion: sesion),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.payments_outlined, size: 16, color: CJ.mentaClara),
+              const SizedBox(width: 8),
+              Text('DEBE HABER EN EL CAJÓN', style: ct(13, w: FontWeight.w700, color: CJ.mentaClara, ls: .3)),
+            ]),
+            const SizedBox(height: 12),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(plata(sesion.montoEsperado),
+                  key: const Key('caja_debe_haber'),
+                  style: ct(44, w: FontWeight.w800, color: CJ.blanco, ls: -1, h: 1)),
             ),
-          ))),
+            const SizedBox(height: 14),
+            // Ancho fijo (el recuadro mide 420): dentro de IntrinsicHeight
+            // no se puede usar LayoutBuilder.
+            Builder(builder: (_) {
+              const ancho = (420 - 44 - 8) / 2;
+              return Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final (t, v, resta) in piezas)
+                  Container(
+                    width: ancho,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: .08),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(t, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: ct(11.5, color: resta ? const Color(0xFFFECACA) : CJ.mentaClara)),
+                      Text(plata(v), style: ct(15, w: FontWeight.w700, color: CJ.blanco)),
+                    ]),
+                  ),
+              ]);
+            }),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _TilesVentas extends StatelessWidget {
+  final SesionCaja sesion;
+  const _TilesVentas({required this.sesion});
+
+  @override
+  Widget build(BuildContext context) {
+    final d = sesion.desglose;
+    final total = sesion.ventasTotal;
+    final ef = d?.venta('efectivo') ?? sesion.ventasEfectivo;
+    final tar = d?.venta('tarjeta') ?? sesion.ventasTarjeta;
+    final tra = d?.venta('transferencia') ?? sesion.ventasTransferencia;
+    final bono = d?.venta('bono') ?? sesion.ventasBono;
+    String pct(double v) => total <= 0 ? '0%' : '${(v / total * 100).round()}%';
+    double frac(double v) => total <= 0 ? 0 : (v / total).clamp(0, 1).toDouble();
+    final n = sesion.numTransacciones;
+
+    Widget tile(String nombre, double valor, String extra, double f, Color color, Color tinte,
+            IconData icono, {String? nota}) =>
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          decoration: BoxDecoration(
+            color: CJ.blanco,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: CJ.borde),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Row(children: [
+              IconoTile(icono, fondo: tinte, color: color, lado: 34),
+              const SizedBox(width: 10),
+              Expanded(child: Text(nombre, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: ct(13, w: FontWeight.w600, color: CJ.gris))),
+              Text(extra, style: ct(12, w: FontWeight.w700, color: color)),
+            ]),
+            const SizedBox(height: 8),
+            FittedBox(
+              fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+              child: Text(plata(valor), style: ct(24, w: FontWeight.w800, ls: -.4)),
+            ),
+            if (nota != null) Text(nota, style: ct(11.5, color: CJ.gris)),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: LinearProgressIndicator(
+                value: f, minHeight: 6,
+                backgroundColor: CJ.linea, color: color,
+              ),
+            ),
+          ]),
+        );
+
+    return Column(children: [
+      Expanded(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(child: tile('Vendido en el turno', total, '$n venta${n == 1 ? '' : 's'}', total > 0 ? 1 : 0,
+              CJ.verde, CJ.verdeFondo, Icons.trending_up_rounded,
+              nota: bono > 0 ? 'Incluye ${plata(bono)} pagados con bono' : null)),
+          const SizedBox(width: 12),
+          Expanded(child: tile('En efectivo', ef, pct(ef), frac(ef), CJ.verde2, CJ.mentaTexto, Icons.payments_outlined)),
         ]),
       ),
+      const SizedBox(height: 12),
+      Expanded(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(child: tile('Con tarjeta', tar, pct(tar), frac(tar), CJ.tarjeta, CJ.tarjetaF, Icons.credit_card_rounded)),
+          const SizedBox(width: 12),
+          Expanded(child: tile('Por transferencia', tra, pct(tra), frac(tra), CJ.transf, CJ.transfF, Icons.swap_horiz_rounded)),
+        ]),
+      ),
+    ]);
+  }
+}
+
+(Color, Color) _colorCategoria(String c) {
+  switch (c.toLowerCase()) {
+    case 'insumos':       return (CJ.ambarFondo, CJ.ambar);
+    case 'transporte':    return (CJ.tarjetaF, const Color(0xFF1E40AF));
+    case 'publicidad':    return (CJ.transfF, const Color(0xFF5B21B6));
+    case 'mantenimiento': return (CJ.azulFondo, CJ.azul);
+    default:              return (CJ.linea, CJ.gris);
+  }
+}
+
+String _capital(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
+class _GastosEscritorio extends StatefulWidget {
+  final CajaProvider caja;
+  final int sesionId;
+  const _GastosEscritorio({required this.caja, required this.sesionId});
+
+  @override
+  State<_GastosEscritorio> createState() => _GastosEscritorioState();
+}
+
+class _GastosEscritorioState extends State<_GastosEscritorio> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.caja.cargarGastosSesion(widget.sesionId);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gastos = widget.caja.gastosSesion;
+    double efectivo = 0, total = 0;
+    for (final g in gastos) {
+      final m = double.tryParse(g['monto']?.toString() ?? '0') ?? 0;
+      total += m;
+      if (g['metodo_pago']?.toString() == 'efectivo') efectivo += m;
+    }
+    const cols = [80.0, 0.0, 120.0, 110.0, 100.0];
+    Widget fila(List<Widget> celdas) => Row(children: [
+          for (var i = 0; i < celdas.length; i++) ...[
+            if (i > 0) const SizedBox(width: 10),
+            cols[i] == 0 ? Expanded(child: celdas[i]) : SizedBox(width: cols[i], child: celdas[i]),
+          ],
+        ]);
+
+    return SeccionCaja(
+      icono: const IconoTile(Icons.south_rounded, fondo: CJ.ambarFondo, color: CJ.ambar2),
+      titulo: 'Gastos del turno',
+      derecha: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (gastos.isNotEmpty) ...[
+          ChipCaja('${gastos.length}', fondo: CJ.linea, color: CJ.gris),
+          const SizedBox(width: 10),
+        ],
+        SizedBox(
+          height: 34,
+          child: ElevatedButton.icon(
+            key: const Key('caja_registrar_gasto'),
+            onPressed: () => mostrarRegistrarGasto(context, widget.caja, widget.sesionId),
+            icon: const Icon(Icons.add_rounded, size: 16),
+            label: Text('Registrar gasto', style: ct(13, w: FontWeight.w700, color: CJ.blanco)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: CJ.verde, foregroundColor: CJ.blanco, elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+            ),
+          ),
+        ),
+      ]),
+      pie: gastos.isEmpty
+          ? null
+          : Row(children: [
+              Expanded(
+                child: Text.rich(TextSpan(children: [
+                  const TextSpan(text: 'Del cajón salieron '),
+                  TextSpan(text: plata(efectivo), style: ct(13.5, w: FontWeight.w700)),
+                  const TextSpan(text: ' en efectivo'),
+                ]), style: ct(13.5, color: CJ.gris)),
+              ),
+              Text('Total  ', style: ct(13.5, w: FontWeight.w700)),
+              Text(plata(total), style: ct(15, w: FontWeight.w800)),
+            ]),
+      child: widget.caja.cargandoGastos && gastos.isEmpty
+          ? const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: SizedBox(width: 22, height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: CJ.verde))),
+            )
+          : gastos.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Text('No has registrado gastos. Si pagas algo con plata del cajón, regístralo aquí para que cuadre.',
+                      style: ct(13, color: CJ.gris)),
+                )
+              : Column(children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
+                    child: fila([
+                      for (final h in ['HORA', 'QUÉ SE PAGÓ', 'TIPO', 'CÓMO', 'VALOR'])
+                        Text(h, textAlign: h == 'VALOR' ? TextAlign.right : TextAlign.left,
+                            style: ct(11.5, w: FontWeight.w700, color: CJ.gris, ls: .3)),
+                    ]),
+                  ),
+                  for (final g in gastos)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                      decoration: const BoxDecoration(border: Border(top: BorderSide(color: CJ.linea))),
+                      child: Builder(builder: (_) {
+                        final cuando = fechaDe(g['created_at']?.toString() ?? '');
+                        final cat = g['categoria']?.toString() ?? '';
+                        final (fondo, color) = _colorCategoria(cat);
+                        final desc = (g['descripcion']?.toString() ?? '').trim();
+                        return fila([
+                          Text(cuando == null ? '—' : horaCorta(cuando), style: ct(13.5, color: CJ.gris)),
+                          Text(desc.isEmpty ? _capital(cat) : desc, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: ct(13.5, w: FontWeight.w600)),
+                          Align(alignment: Alignment.centerLeft,
+                              child: ChipCaja(_capital(cat.isEmpty ? 'otros' : cat), fondo: fondo, color: color)),
+                          Text(_capital(g['metodo_pago']?.toString() ?? ''), style: ct(13.5, color: CJ.gris)),
+                          Text(plata(double.tryParse(g['monto']?.toString() ?? '0') ?? 0),
+                              textAlign: TextAlign.right, style: ct(13.5, w: FontWeight.w700)),
+                        ]);
+                      }),
+                    ),
+                ]),
     );
   }
 }

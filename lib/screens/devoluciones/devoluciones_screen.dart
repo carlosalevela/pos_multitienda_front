@@ -1,3 +1,4 @@
+import 'pc/abrir_devolucion_pc.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -124,37 +125,10 @@ class _DevolucionesScreenState extends State<DevolucionesEscritorio> {
       );
       return;
     }
-    showDialog(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.3),
-      builder: (ctx) => Align(
-        alignment: Alignment.centerRight,
-        child: Material(
-          color: Colors.transparent,
-          child: Container(
-            width: 440,
-            height: double.infinity,
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.horizontal(left: Radius.circular(20)),
-              boxShadow: [
-                BoxShadow(color: Colors.black26, blurRadius: 24, offset: Offset(-4, 0)),
-              ],
-            ),
-            child: DevolucionFormSheet(
-              initialNumeroOrden: numeroOrden,
-              onCreada: (dev) {
-                _recargar();
-                if (dev != null && mounted) {
-                  WidgetsBinding.instance.addPostFrameCallback(
-                      (_) { if (mounted) _mostrarDialogoImprimir(dev); });
-                }
-              },
-            ),
-          ),
-        ),
-      ),
-    );
+    // Computador: la ventana grande (elige si imprime el comprobante).
+    abrirDevolucionPc(context, factura: numeroOrden).then((dev) {
+      if (dev != null && mounted) _recargar();
+    });
   }
 
   String _strFecha(DateTime d) =>
@@ -196,38 +170,9 @@ class _DevolucionesScreenState extends State<DevolucionesEscritorio> {
       });
       return;
     }
-    showDialog(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.3),
-      builder: (ctx) => Align(
-        alignment: Alignment.centerRight,
-        child: Material(
-          color: Colors.transparent,
-          child: Container(
-            width: 440,
-            height: double.infinity,
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.horizontal(left: Radius.circular(20)),
-              boxShadow: [
-                BoxShadow(color: Colors.black26, blurRadius: 24, offset: Offset(-4, 0)),
-              ],
-            ),
-            child: DevolucionFormSheet(
-              onCreada: (dev) {
-                // El sheet ya hizo Navigator.pop(context) y cerró el diálogo.
-                // Solo refrescar y mostrar el diálogo de impresión desde el screen padre.
-                _recargar();
-                if (dev != null && mounted) {
-                  WidgetsBinding.instance.addPostFrameCallback(
-                      (_) { if (mounted) _mostrarDialogoImprimir(dev); });
-                }
-              },
-            ),
-          ),
-        ),
-      ),
-    );
+    abrirDevolucionPc(context).then((dev) {
+      if (dev != null && mounted) _recargar();
+    });
   }
 
   void _mostrarDialogoImprimir(DevolucionModel dev) {

@@ -361,8 +361,9 @@ class _InventarioScreenState extends State<InventarioScreen>
   // ── Hojas del Excel: se recuerda lo último elegido ──────────
   // Celular: solo Inventario la primera vez (archivo liviano para
   // compartir). PC: las 4, como siempre fue.
-  static const _prefHojasMovil = 'export_hojas_movil';
-  static const _prefHojasPc    = 'export_hojas_pc';
+  // «_v2»: con la hoja Llegadas; así la primera vez salen todas marcadas.
+  static const _prefHojasMovil = 'export_hojas_movil_v2';
+  static const _prefHojasPc    = 'export_hojas_pc_v2';
 
   static Future<Set<String>> _leerHojas(String clave, Set<String> porDefecto) async {
     try {
@@ -389,6 +390,7 @@ class _InventarioScreenState extends State<InventarioScreen>
       'averias': ('Averías', 'Productos con unidades dañadas y su pérdida'),
       'danos':   ('Historial de daños', 'Últimos 500 reportes de avería'),
       'ajustes': ('Ajustes y transferencias', 'Últimos 500 movimientos manuales'),
+      'llegadas': ('Llegadas de mercancía', 'Productos nuevos, compras recibidas y «Llegó mercancía»'),
     };
     return showDialog<Set<String>>(
       context: context,
@@ -526,6 +528,7 @@ class _InventarioScreenState extends State<InventarioScreen>
               },
               danos: n(extra['danos']),
               ajustes: n(extra['ajustes']),
+              llegadas: n(extra['llegadas']),
             );
           },
           onExportar: (f) async {
@@ -812,8 +815,8 @@ class _InventarioScreenState extends State<InventarioScreen>
         tiendas: tiendas,
         tiendaInicial: inicial,
         descargar: _service.descargarPlantillaReorganizar,
-        subir: (t, bytes, nombre, aplicar) => _service.subirPlantillaReorganizar(
-            tiendaId: t, fileBytes: bytes, fileName: nombre, aplicar: aplicar),
+        subir: (t, bytes, nombre, aplicar, unir) => _service.subirPlantillaReorganizar(
+            tiendaId: t, fileBytes: bytes, fileName: nombre, aplicar: aplicar, unir: unir),
         elegirArchivo: () async {
           final r = await FilePicker.pickFiles(
             type: FileType.custom,
@@ -3740,6 +3743,7 @@ class _InventarioScreenState extends State<InventarioScreen>
       'importacion' => 'Stock inicial (importado de Excel)',
       'edicion'     => 'Cambiado al editar el producto',
       'reorganizar' => 'Reorganizado con la plantilla',
+      'reorganizar_nuevo' => 'Llegó (plantilla de inventario)',
       'transferencia' => 'Transferencia',
       'devolucion'  => 'Devolución',
       ''            => '',

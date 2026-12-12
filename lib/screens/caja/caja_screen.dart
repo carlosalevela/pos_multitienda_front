@@ -1,8 +1,11 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../providers/caja_provider.dart';
 import '../../providers/auth_provider.dart';
+import 'widgets/caja_estilo.dart';
 import 'widgets/caja_helpers.dart';
 import 'widgets/caja_cerrada_card.dart';
 import 'widgets/caja_abierta_card.dart';
@@ -43,6 +46,7 @@ class _CajaScreenState extends State<CajaScreen>
       if (!esAdmin) {
         final caja = context.read<CajaProvider>();
         await caja.verificarSesion(auth.tiendaId);
+        unawaited(caja.cargarMisCierres(auth.tiendaId));
       }
     });
   }
@@ -64,6 +68,35 @@ class _CajaScreenState extends State<CajaScreen>
     // caja abierta / cerrada muestran el estado.
     final movil = MediaQuery.sizeOf(context).width < 600;
 
+    return LayoutBuilder(builder: (context, c) {
+      // Cajero en el computador: pantalla completa con el diseño nuevo
+      // (trae su propio encabezado y la barra de abajo).
+      if (!esAdmin && c.maxWidth >= 900) {
+        return FadeTransition(
+          opacity: _fadeAnim,
+          child: ColoredBox(
+            color: CJ.fondo,
+            child: SizedBox.expand(child: caja.cargando && caja.sesionActiva == null
+                ? buildLoadingState()
+                : caja.cajaAbierta
+                    ? CajaAbiertaCard(caja: caja, onCerrarCaja: () => _abrirCorteCaja(caja))
+                    : CajaCerradaCard(
+                        caja: caja,
+                        auth: auth,
+                        saldoCtrl: _saldoCtrl,
+                        onCajaAbierta: () {},
+                        ultimoResumen: caja.ultimoResumenCierre,
+                        ultimoMontoFinal: caja.ultimoMontoFinalReal,
+                      )),
+          ),
+        );
+      }
+      return _general(context, caja, auth, rol, esAdmin, movil);
+    });
+  }
+
+  Widget _general(BuildContext context, CajaProvider caja, AuthProvider auth,
+      String rol, bool esAdmin, bool movil) {
     return FadeTransition(
       opacity: _fadeAnim,
       child: Container(
@@ -200,17 +233,23 @@ class _CajaScreenState extends State<CajaScreen>
   }
 
   // ── Abrir diálogo de corte ───────────────────────────────────
+  // Primero el aviso de «cuenta todo el efectivo»; después el cierre, que
+  // trae el resumen del turno él mismo (si no carga, lo dice y deja salir).
   Future<void> _abrirCorteCaja(CajaProvider caja) async {
     if (_cargandoCierre) return;
-    setState(() => _cargandoCierre = true);
-    final ok = await caja.cargarResumenCierre();
-    if (!mounted) { _cargandoCierre = false; return; }
-    setState(() => _cargandoCierre = false);
-    if (!ok) return;
-    await showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const CorteCajaDialog(),
-    );
+    _cargandoCierre = true;
+    try {
+      final listo = await mostrarAvisoAntesDeContar(context);
+      if (!listo || !mounted) return;
+      await showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const CorteCajaDialog(),
+      );
+      if (!mounted) return;
+      unawaited(caja.cargarMisCierres(context.read<AuthProvider>().tiendaId));
+    } finally {
+      _cargandoCierre = false;
+    }
   }
 }

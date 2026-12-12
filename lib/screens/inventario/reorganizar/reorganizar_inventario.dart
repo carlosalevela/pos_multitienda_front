@@ -34,7 +34,9 @@ class ReorganizarInventarioScreen extends StatefulWidget {
   final List<TiendaMovil> tiendas;
   final int tiendaInicial;
   final Future<Map<String, dynamic>> Function(int tienda) descargar;
-  final Future<Map<String, dynamic>> Function(int tienda, List<int> bytes, String nombre, bool aplicar) subir;
+  /// [unir]: {fila de «Productos nuevos»: id del producto} de los que son uno que ya existe.
+  final Future<Map<String, dynamic>> Function(int tienda, List<int> bytes, String nombre, bool aplicar,
+      Map<String, int> unir) subir;
   final Future<ArchivoElegido?> Function() elegirArchivo;
   final Future<String> Function(List<int> bytes, String nombre) guardarArchivo;
   /// GET reorganizar/ → {'success', 'data' | 'error'}
@@ -195,8 +197,9 @@ class PlantillaReorganizar extends StatefulWidget {
   final int tiendaInicial;
   /// {'success', 'bytes' | 'error'}
   final Future<Map<String, dynamic>> Function(int tienda) descargar;
-  /// {'success', 'data' (la revisión), 'error'}
-  final Future<Map<String, dynamic>> Function(int tienda, List<int> bytes, String nombre, bool aplicar) subir;
+  /// {'success', 'data' (la revisión), 'error'}. [unir]: {fila: id del producto}.
+  final Future<Map<String, dynamic>> Function(int tienda, List<int> bytes, String nombre, bool aplicar,
+      Map<String, int> unir) subir;
   final Future<ArchivoElegido?> Function() elegirArchivo;
   /// Guarda el Excel descargado; devuelve dónde quedó.
   final Future<String> Function(List<int> bytes, String nombre) guardarArchivo;
@@ -224,6 +227,10 @@ class _PlantillaReorganizarState extends State<PlantillaReorganizar> {
   Map<String, dynamic>? _rev;
   String? _error;
 
+  /// Nuevos que se parecen a uno que ya existe: fila → id del producto
+  /// (es ese: se suma) o null (es otro: se crea). Sin la fila = falta decidir.
+  final Map<int, int?> _decision = {};
+
   String get _nombreTienda =>
       widget.tiendas.where((t) => t.id == _tienda).firstOrNull?.nombre ?? 'la tienda';
 
@@ -242,6 +249,7 @@ class _PlantillaReorganizarState extends State<PlantillaReorganizar> {
       _rev = null;
       _error = null;
       _guardado = false;
+      _decision.clear();
     });
   }
 
@@ -269,6 +277,7 @@ class _PlantillaReorganizarState extends State<PlantillaReorganizar> {
     setState(() {
       _archivo = f;
       _guardado = false;
+      _decision.clear();
     });
     await _revisar(aplicar: false);
   }
@@ -285,7 +294,12 @@ class _PlantillaReorganizarState extends State<PlantillaReorganizar> {
       }
       _error = null;
     });
-    final r = await widget.subir(_tienda, f.bytes, f.nombre, aplicar);
+    final unir = <String, int>{
+      if (aplicar)
+        for (final e in _decision.entries)
+          if (e.value != null) '${e.key}': e.value!,
+    };
+    final r = await widget.subir(_tienda, f.bytes, f.nombre, aplicar, unir);
     if (!mounted) return;
     setState(() {
       _revisando = false;
@@ -304,9 +318,24 @@ class _PlantillaReorganizarState extends State<PlantillaReorganizar> {
     }
   }
 
+  List<Map<String, dynamic>> get _nuevosRev =>
+      [for (final e in (_rev?['nuevos'] as List? ?? const [])) Map<String, dynamic>.from(e as Map)];
+
+  int _filaExcel(Map<String, dynamic> x) => (x['fila'] as num?)?.toInt() ?? -1;
+  bool _tieneParecidos(Map<String, dynamic> x) => (x['parecidos'] as List? ?? const []).isNotEmpty;
+
+  /// Cuántos nuevos se parecen a otro y todavía no se dijo si es el mismo.
+  int get _porDecidir => _guardado ? 0 : _nuevosRev.where((x) => _tieneParecidos(x) && !_decision.containsKey(_filaExcel(x))).length;
+
+  /// Cuántos nuevos se van a sumar a uno que ya existe.
+  int get _unidos => _decision.values.where((v) => v != null).length;
+
   Future<void> _confirmarGuardar() async {
     final t = Map<String, dynamic>.from(_rev?['totales'] as Map? ?? {});
-    int n(String k) => (t[k] as num?)?.toInt() ?? 0;
+    int n(String k) {
+      final v = (t[k] as num?)?.toInt() ?? 0;
+      return k == 'nuevos' || k == 'codigos_nuevos' ? v - _unidos : v;
+    }
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -320,6 +349,7 @@ class _PlantillaReorganizarState extends State<PlantillaReorganizar> {
             if (n('encontrados') > 0) '• ${n('encontrados')} agotados vuelven a tener unidades.',
             if (n('baja') > 0) '• ${n('baja')} productos se dan de baja.',
             if (n('nuevos') > 0) '• Se crean ${n('nuevos')} productos nuevos.',
+            if (_unidos > 0) '• $_unidos ${_unidos == 1 ? 'producto de la hoja nueva es uno' : 'productos de la hoja nueva son'} que ya tienes: se suman a ese.',
             '',
             'Las unidades quedan como las contaron. No se puede deshacer con un botón.',
           ].join('\n'),
@@ -595,8 +625,20 @@ class _PlantillaReorganizarState extends State<PlantillaReorganizar> {
       if (nuevos.isNotEmpty) ...[
         const SizedBox(height: 10),
         _Plegable(
+          key: const Key('sec_nuevos'),
           titulo: 'Productos nuevos', conteo: nuevos.length, icono: Icons.add_box_outlined,
-          hijos: [for (final x in nuevos) _nuevo(x)],
+          abierto: nuevos.any(_tieneParecidos),
+          hijos: [
+            if (_porDecidir > 0)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                    '$_porDecidir ${_porDecidir == 1 ? 'se parece' : 'se parecen'} a productos que ya tienes. '
+                    'Dinos si es el mismo (se suman las unidades a ese, con su código) o es otro (se crea nuevo).',
+                    style: cf(size: 12.5, color: CM.ambar, h: 1.4)),
+              ),
+            for (final x in nuevos) _tieneParecidos(x) && !_guardado ? _nuevoParecido(x) : _nuevo(x),
+          ],
         ),
       ],
       if (baja.isNotEmpty) ...[
@@ -625,13 +667,18 @@ class _PlantillaReorganizarState extends State<PlantillaReorganizar> {
 
   Widget _totales(Map<String, dynamic> r) {
     final t = Map<String, dynamic>.from(r['totales'] as Map? ?? {});
-    int n(String k) => (t[k] as num?)?.toInt() ?? 0;
+    final unidos = _guardado ? 0 : _unidos;
+    int n(String k) {
+      final v = (t[k] as num?)?.toInt() ?? 0;
+      return k == 'nuevos' || k == 'codigos_nuevos' ? v - unidos : v;
+    }
     final chips = <(String, Color)>[
       if (n('separados') > 0) ('${n('separados')} productos → ${n('disenos')} diseños', CM.verdeOs),
       if (n('codigos_nuevos') > 0) ('${n('codigos_nuevos')} con código nuevo', CM.morado),
       if (n('con_diferencia') > 0) ('${n('con_diferencia')} no cuadran con el sistema', CM.ambar),
       if (n('encontrados') > 0) ('${n('encontrados')} agotados sí había', CM.turq),
       if (n('nuevos') > 0) ('${n('nuevos')} productos nuevos', CM.verdeOs),
+      if (unidos > 0) ('$unidos se suman a uno que ya tienes', CM.turq),
       if (n('baja') > 0) ('${n('baja')} de baja', CM.rojo),
       if (n('pedir') > 0) ('${n('pedir')} para pedir', CM.gris),
     ];
@@ -765,12 +812,81 @@ class _PlantillaReorganizarState extends State<PlantillaReorganizar> {
               if ('${x['categoria'] ?? ''}'.isNotEmpty) '${x['categoria']}',
               pesosCO(precio),
               if (gan != null) 'gana $gan %',
-              cod.isEmpty ? 'código nuevo' : 'código $cod',
+              if (x['unido_a'] is Map) 'se sumó a ${(x['unido_a'] as Map)['nombre']}'
+              else cod.isEmpty ? 'código nuevo' : 'código $cod',
             ].join(' · ')}',
             style: cf(size: 12, color: CM.gris2),
           ),
         ]))),
         Text('${_und(x['cantidad'] as num)} und', style: cf(size: 12.5, w: FontWeight.w800, color: CM.oscuro)),
+      ]),
+    );
+  }
+
+  /// Un nuevo que se parece a uno que ya existe: «Es este» o «Es otro».
+  Widget _nuevoParecido(Map<String, dynamic> x) {
+    final fila = _filaExcel(x);
+    final decidido = _decision.containsKey(fila);
+    final elegido = _decision[fila];
+    final precio = (x['precio'] as num).toDouble();
+    final parecidos = [for (final p in (x['parecidos'] as List)) Map<String, dynamic>.from(p as Map)];
+    Widget opcion(String texto, String detalle, bool sel, VoidCallback onTap, Key key) => InkWell(
+          key: key,
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            margin: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+            decoration: BoxDecoration(
+              color: sel ? const Color(0xFFECFDF5) : Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: sel ? CM.verdeOs : CM.borde, width: 1.5),
+            ),
+            child: Row(children: [
+              Icon(sel ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                  size: 18, color: sel ? CM.verdeOs : CM.gris2),
+              const SizedBox(width: 8),
+              Expanded(child: Text.rich(TextSpan(children: [
+                TextSpan(text: texto, style: cf(size: 13, w: FontWeight.w700)),
+                TextSpan(text: '  $detalle', style: cf(size: 12, color: CM.gris2)),
+              ]))),
+            ]),
+          ),
+        );
+    return Container(
+      key: Key('nuevo_parecido_$fila'),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: decidido ? Colors.white : const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: decidido ? CM.borde : const Color(0xFFFCD34D), width: 1.5),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Text.rich(TextSpan(children: [
+            TextSpan(text: '${x['nombre']}', style: cf(size: 13.5, w: FontWeight.w800)),
+            TextSpan(text: '  ${pesosCO(precio)} · ${_und(x['cantidad'] as num)} und',
+                style: cf(size: 12, color: CM.gris2)),
+          ]))),
+          if (!decidido) Text('¿Ya lo tienes?', style: cf(size: 12, w: FontWeight.w800, color: CM.ambar)),
+        ]),
+        for (final p in parecidos)
+          opcion(
+            'Es este: ${p['nombre']}',
+            [
+              pesosCO((p['precio'] as num).toDouble()),
+              if ('${p['codigo'] ?? ''}'.isNotEmpty) 'código ${p['codigo']}',
+              '${_und(p['en_tienda'] as num)} und aquí',
+              if ((p['en_otras'] as num) > 0) '${_und(p['en_otras'] as num)} en otras',
+              if ((p['precio'] as num).toDouble() != precio) 'se queda con su precio',
+            ].join(' · '),
+            elegido == p['id'],
+            () => setState(() => _decision[fila] = p['id'] as int),
+            Key('unir_${fila}_${p['id']}'),
+          ),
+        opcion('Es otro: crear nuevo', 'con código nuevo', decidido && elegido == null,
+            () => setState(() => _decision[fila] = null), Key('crear_$fila')),
       ]),
     );
   }
@@ -813,21 +929,26 @@ class _PlantillaReorganizarState extends State<PlantillaReorganizar> {
     if (r == null || _guardado) return null;
     final puede = r['puede_guardar'] == true;
     final errores = (r['errores'] as List? ?? const []).length;
+    final falta = _porDecidir;
     final motivo = errores > 0
         ? 'Hay $errores ${errores == 1 ? 'error' : 'errores'}: corrígelos en el Excel y vuelve a subirla.'
-        : !puede ? 'No hay cambios para guardar.' : 'Revisa la lista y guarda.';
+        : !puede
+            ? 'No hay cambios para guardar.'
+            : falta > 0
+                ? 'Falta decidir $falta ${falta == 1 ? 'producto que se parece' : 'productos que se parecen'} a otro (en «Productos nuevos»).'
+                : 'Revisa la lista y guarda.';
     return Container(
       decoration: const BoxDecoration(color: CM.oscuro),
       padding: const EdgeInsets.fromLTRB(18, 10, 18, 10),
       child: SafeArea(
         top: false,
         child: Row(children: [
-          Expanded(child: Text(motivo, style: cf(size: 13, w: FontWeight.w600,
-              color: errores > 0 ? const Color(0xFFFECDD3) : Colors.white))),
+          Expanded(child: Text(motivo, key: const Key('motivo_pie'), style: cf(size: 13, w: FontWeight.w600,
+              color: errores > 0 ? const Color(0xFFFECDD3) : falta > 0 ? const Color(0xFFFDE68A) : Colors.white))),
           const SizedBox(width: 12),
           FilledButton.icon(
             key: const Key('guardar'),
-            onPressed: puede && !_guardando ? _confirmarGuardar : null,
+            onPressed: puede && falta == 0 && !_guardando ? _confirmarGuardar : null,
             icon: _guardando
                 ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                 : const Icon(Icons.check_rounded, size: 18),

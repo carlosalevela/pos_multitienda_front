@@ -7,12 +7,12 @@ import 'package:flutter/material.dart';
 
 import '../../../core/api_client.dart';
 import '../../../services/venta_service.dart';
-import '../../../theme/app_colors.dart';
 import '../../../utils/range_picker.dart';
 import '../../clientes/widgets/clientes_movil.dart' show CM, cf;
 import 'comun_movil.dart' show alAparecer;
 import 'vendedores_movil.dart';
 import 'ventas_movil.dart';
+import '../../separados/calendario_sep.dart' show ModoCal, elegirFechaSep;
 
 enum PeriodoVendedores { semana, mes, rango }
 
@@ -128,18 +128,8 @@ class _VentasContaMovilState extends State<VentasContaMovil> {
   }
 
   Future<void> _elegirDia() async {
-    final d = await showDatePicker(
-      context: context,
-      initialDate: _dia,
-      firstDate: DateTime(_hoy.year - 3),
-      lastDate: _hoy,
-      locale: const Locale('es', 'CO'),
-      builder: (ctx, child) => Theme(
-        data: Theme.of(ctx).copyWith(colorScheme: const ColorScheme.light(
-            primary: AppColors.secondary, onPrimary: Colors.white)),
-        child: child!,
-      ),
-    );
+    final d = await elegirFechaSep(context, hoy: _hoy, inicial: _dia, modo: ModoCal.pasado,
+        maxDias: _hoy.difference(DateTime(_hoy.year - 3)).inDays);
     if (d != null && mounted) _irDia(d);
   }
 

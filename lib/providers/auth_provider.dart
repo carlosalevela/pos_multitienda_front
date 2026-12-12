@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
+import '../services/biometria_service.dart';
 import '../services/documento_service.dart';
 import '../core/dashboard_cache.dart';
 
@@ -18,6 +19,11 @@ class AuthProvider extends ChangeNotifier {
   String _tiendaNombre  = '';
   String _empresaId     = '';
   String _empresaNombre = '';
+  String _email         = '';
+  /// Sesión guardada pero la app pide la huella para seguir.
+  bool   _bloqueada     = false;
+  /// Acaba de entrar con contraseña (para ofrecer la huella una vez).
+  bool   _recienEntro   = false;
 
   bool   get isLoading     => _isLoading;
   bool   get isLoggedIn    => _isLoggedIn;
@@ -29,6 +35,8 @@ class AuthProvider extends ChangeNotifier {
   String get tiendaNombre  => _tiendaNombre;
   String get empresaId     => _empresaId;
   String get empresaNombre => _empresaNombre;
+  String get email         => _email;
+  bool   get bloqueada     => _bloqueada;
   
 
   // ── Helpers de rol ─────────────────────────────────────
@@ -62,6 +70,9 @@ class AuthProvider extends ChangeNotifier {
       _tiendaNombre  = emp['tienda_nombre']?.toString()  ?? '';
       _empresaId     = emp['empresa_id']?.toString()     ?? '';
       _empresaNombre = emp['empresa_nombre']?.toString() ?? '';
+      _email         = emp['email']?.toString() ?? email;
+      _bloqueada     = false;
+      _recienEntro   = true;
       _isLoggedIn    = true;
       _sincronizarDocumentoService();
     } else {
@@ -74,8 +85,10 @@ class AuthProvider extends ChangeNotifier {
 
   // ── Logout ─────────────────────────────────────────────
 
+  /// Cerrar sesión del todo: también quita la huella de este celular.
   Future<void> logout() async {
     clearAllDashboardCaches();
+    await BiometriaService.instance.desactivar();
     await _authService.logout();
     _isLoading     = false;
     _isLoggedIn    = false;
@@ -87,7 +100,44 @@ class AuthProvider extends ChangeNotifier {
     _tiendaNombre  = '';
     _empresaId     = '';
     _empresaNombre = '';
+    _email         = '';
+    _bloqueada     = false;
+    _recienEntro   = false;
     notifyListeners();
+  }
+
+  // ── Huella ─────────────────────────────────────────────
+
+  /// Bloquea la app (la sesión sigue guardada). Solo si tiene la huella activa.
+  Future<void> bloquear() async {
+    if (!_isLoggedIn || _bloqueada) return;
+    if (!await BiometriaService.instance.activadaPara(_email)) return;
+    _bloqueada = true;
+    notifyListeners();
+  }
+
+  /// La huella respondió que sí.
+  void desbloquear() {
+    if (!_bloqueada) return;
+    _bloqueada = false;
+    notifyListeners();
+  }
+
+  /// Desde el bloqueo, con la contraseña de este mismo usuario.
+  /// Devuelve el error, o null si entró.
+  Future<String?> entrarConContrasena(String password) async {
+    final r = await _authService.login(_email, password);
+    if (r['success'] != true) return r['error']?.toString() ?? 'No se pudo entrar';
+    _bloqueada = false;
+    notifyListeners();
+    return null;
+  }
+
+  /// true una sola vez después de entrar con contraseña.
+  bool consumirRecienEntro() {
+    final r = _recienEntro;
+    _recienEntro = false;
+    return r;
   }
 
   // ── Restaurar sesión al abrir el app ───────────────────
@@ -111,6 +161,9 @@ class AuthProvider extends ChangeNotifier {
     _tiendaNombre  = data['tienda_nombre']?.toString()  ?? '';
     _empresaId     = data['empresa_id']?.toString()     ?? '';
     _empresaNombre = data['empresa_nombre']?.toString() ?? '';
+    _email         = data['email']?.toString()          ?? '';
+    // Con la huella activa, al abrir la app se pide antes de mostrar nada.
+    _bloqueada     = await BiometriaService.instance.activadaPara(_email);
 
     _isLoggedIn = true;
     _sincronizarDocumentoService();
@@ -119,8 +172,12 @@ class AuthProvider extends ChangeNotifier {
 
   /// Solo para pruebas: entrar con un rol sin servidor.
   @visibleForTesting
-  void entrarDePrueba({required String rol, int tiendaId = 0, String tiendaNombre = '', String empresaId = ''}) {
+  void entrarDePrueba({required String rol, int tiendaId = 0, String tiendaNombre = '', String empresaId = '',
+      String email = '', bool bloqueada = false, String nombre = ''}) {
     _rol = rol;
+    _nombre = nombre;
+    _email = email;
+    _bloqueada = bloqueada;
     _tiendaId = tiendaId;
     _tiendaNombre = tiendaNombre;
     _empresaId = empresaId;

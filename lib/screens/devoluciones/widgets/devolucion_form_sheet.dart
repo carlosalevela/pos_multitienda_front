@@ -17,6 +17,7 @@ import '../../../services/cliente_service.dart';
 import '../../../services/thermal_printer_service.dart';
 import '../../../services/windows_printer_service.dart';
 import '../../../services/devoluciones_service.dart';
+import '../../separados/calendario_sep.dart' show ModoCal, elegirFechaSep;
 import '../movil/devoluciones_reglas.dart'
     show CuentasOp, Destino, Reparto, TipoOp, motivosPlata, problemaDestino, repartir;
 
@@ -2476,13 +2477,7 @@ class _BuscadorVentasSheetState extends State<_BuscadorVentasSheet> {
   }
 
   Future<void> _seleccionarFecha() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _fechaSel,
-      firstDate: DateTime.now().subtract(const Duration(days: 365)),
-      lastDate: DateTime.now(),
-      locale: const Locale('es', 'CO'),
-    );
+    final picked = await elegirFechaSep(context, hoy: DateTime.now(), inicial: _fechaSel, modo: ModoCal.pasado);
     if (picked == null || !mounted) return;
     setState(() { _fechaSel = picked; _ctrl.clear(); });
     _cargarVentas();

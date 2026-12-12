@@ -20,6 +20,7 @@ import '../../services/raw_label_printer.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import 'lote_dialog.dart';
+import 'movil/etiquetas_movil.dart';
 import 'vista_etiqueta_pdf.dart';
 import '../../widgets/common/escaneo_productos.dart';
 import '../compras/movil/nueva_orden_movil.dart' show escanearConCamara;
@@ -46,13 +47,22 @@ const _elemLabels = {
   'categoria':      'Categoría',
 };
 
-class EtiquetasScreen extends StatefulWidget {
+/// En el celular (menos de 600 de ancho) la lista para imprimir; en el
+/// computador el editor con el lienzo.
+class EtiquetasScreen extends StatelessWidget {
   const EtiquetasScreen({super.key});
   @override
-  State<EtiquetasScreen> createState() => _EtiquetasScreenState();
+  Widget build(BuildContext context) => LayoutBuilder(builder: (_, c) =>
+      c.maxWidth < 600 ? const EtiquetasMovil() : const _EtiquetasEditor());
 }
 
-class _EtiquetasScreenState extends State<EtiquetasScreen> {
+class _EtiquetasEditor extends StatefulWidget {
+  const _EtiquetasEditor();
+  @override
+  State<_EtiquetasEditor> createState() => _EtiquetasScreenState();
+}
+
+class _EtiquetasScreenState extends State<_EtiquetasEditor> {
   final _etiquetaService  = EtiquetaService();
   final _searchCtrl       = TextEditingController();
   final _anchoCtrl        = TextEditingController();

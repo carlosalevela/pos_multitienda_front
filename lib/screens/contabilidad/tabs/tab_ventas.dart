@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../theme/app_colors.dart';
 import '../../../services/venta_service.dart';
 import '../../../providers/auth_provider.dart';
+import '../../separados/calendario_sep.dart' show ModoCal, elegirFechaSep;
 
 class TabVentas extends StatefulWidget {
   final int?         tiendaId;
@@ -111,21 +112,9 @@ class _TabVentasState extends State<TabVentas> {
   }
 
   Future<void> _seleccionarFecha() async {
-    final picked = await showDatePicker(
-      context:      context,
-      initialDate:  DateTime.tryParse(_fecha) ?? DateTime.now(),
-      firstDate:    DateTime(2020),
-      lastDate:     DateTime.now(),
-      builder: (ctx, child) => Theme(
-        data: Theme.of(ctx).copyWith(
-          colorScheme: const ColorScheme.light(
-            primary:   AppColors.secondary,
-            onPrimary: Colors.white,
-          ),
-        ),
-        child: child!,
-      ),
-    );
+    final hoy = DateTime.now();
+    final picked = await elegirFechaSep(context, hoy: hoy, inicial: DateTime.tryParse(_fecha) ?? hoy,
+        modo: ModoCal.pasado, maxDias: hoy.difference(DateTime(2020)).inDays);
     if (picked == null) return;
     setState(() => _fecha = DateFormat('yyyy-MM-dd').format(picked));
     _cargar();

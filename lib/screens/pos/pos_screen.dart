@@ -19,7 +19,12 @@ import '../../models/cliente.dart';
 import '../../models/cuenta_bancaria.dart';
 import '../../services/inventario_service.dart';
 import '../../services/cliente_service.dart';
-import '../clientes/widgets/separado_form.dart';
+import '../../models/separado.dart';
+import '../../providers/caja_provider.dart';
+import '../separados/pc/nuevo_separado_pc.dart';
+import '../separados/recibo_separado.dart';
+import 'pc/cliente_pos_dialog.dart';
+import 'pc/franja_cliente_pos.dart';
 import '../../providers/notificaciones_provider.dart';
 import '../../services/recibo_pdf_service.dart';
 import '../../services/cotizacion_pdf_service.dart';
@@ -30,7 +35,8 @@ import '../../services/barcode_service.dart';
 import '../../services/bono_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
-import '../devoluciones/widgets/devolucion_form_sheet.dart';
+import '../devoluciones/pc/abrir_devolucion_pc.dart';
+import 'pc/vaciar_carrito_dialog.dart';
 import '../../widgets/common/escaneo_productos.dart';
 import '../clientes/widgets/cliente_contacto.dart' show pesosCO, abrirWhatsAppNumero;
 import 'pos_estilo.dart';
@@ -122,6 +128,7 @@ class _PosScreenState extends State<PosScreen> {
   void initState() {
     super.initState();
     _barcodeSub = BarcodeService.instance.onBarcode.listen(_onBarcode);
+    HardwareKeyboard.instance.addHandler(_alTeclear);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _notifProv = context.read<NotificacionesProvider>()..iniciarPolling();
       _cargarAlertas();
@@ -133,6 +140,7 @@ class _PosScreenState extends State<PosScreen> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_alTeclear);
     _barcodeSub?.cancel();
     _scanPulseTimer?.cancel();
     _notifProv?.detenerPolling();
@@ -345,24 +353,58 @@ class _PosScreenState extends State<PosScreen> {
           onPopInvokedWithResult: (hecho, _) {
             if (!hecho) _atras();
           },
-          child: CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.f2): () {
-                if (paso == _Paso.vender || paso == _Paso.carrito) {
-                  _irACobrar(pos);
-                } else if (paso == _Paso.cobrar) {
-                  _confirmar(pos, auth);
-                }
-              },
-              const SingleActivator(LogicalKeyboardKey.escape): () {
-                if (paso == _Paso.cobrar || paso == _Paso.carrito) _atras();
-              },
-            },
-            child: cuerpo,
-          ),
+          child: cuerpo,
         );
       }),
     );
+  }
+
+  /// Atajos de toda la pantalla: F2 cobra / confirma / nueva venta, Esc
+  /// vuelve y Enter en «Venta lista» empieza la siguiente. Se escuchan aquí y
+  /// no con el foco, porque al hacer clic en un producto el buscador suelta el
+  /// foco y los atajos dejaban de funcionar.
+  bool _alTeclear(KeyEvent e) {
+    if (e is! KeyDownEvent || !mounted) return false;
+    // Con una ventana encima (cliente, bono, separado…) no se hace nada.
+    if (ModalRoute.of(context)?.isCurrent == false) return false;
+    final k = e.logicalKey;
+    final esEnter = k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
+    if (k != LogicalKeyboardKey.f2 && k != LogicalKeyboardKey.escape && !esEnter) return false;
+
+    final pos  = context.read<PosProvider>();
+    final auth = context.read<AuthProvider>();
+    final paso = _pasoVisible(pos, MediaQuery.sizeOf(context).width < 600);
+
+    if (k == LogicalKeyboardKey.f2) {
+      switch (paso) {
+        case _Paso.vender:
+        case _Paso.carrito:
+          _irACobrar(pos);
+        case _Paso.cobrar:
+          _confirmar(pos, auth);
+        case _Paso.lista:
+          _nuevaVenta();
+      }
+      return true;
+    }
+    if (k == LogicalKeyboardKey.escape) {
+      if (paso == _Paso.cobrar || paso == _Paso.carrito) {
+        _atras();
+        return true;
+      }
+      return false;
+    }
+    // Enter: solo en «Venta lista» y si no está escribiendo (el teléfono del
+    // WhatsApp usa Enter para enviar). En «Cobrar», Enter lo maneja el campo.
+    final foco = FocusManager.instance.primaryFocus?.context;
+    final escribiendo = foco != null &&
+        (foco.widget is EditableText ||
+            foco.findAncestorWidgetOfExactType<EditableText>() != null);
+    if (paso == _Paso.lista && !escribiendo) {
+      _nuevaVenta();
+      return true;
+    }
+    return false;
   }
 
   /// El paso que se puede mostrar (sin productos no se cobra).
@@ -509,7 +551,6 @@ class _PosScreenState extends State<PosScreen> {
                 ),
               ]),
             ),
-            _botonCliente(),
           ]),
         ),
         if (pos.hayTicketsParkados)
@@ -517,8 +558,7 @@ class _PosScreenState extends State<PosScreen> {
             padding: const EdgeInsets.fromLTRB(20, 0, 16, 8),
             child: _tabsTickets(pos),
           ),
-        if (_clienteSeleccionado != null) _buildClienteCard(),
-        if (_separadosCliente > 0) _buildSeparadosBadge(),
+        _franjaCliente(),
         const SizedBox(height: 8),
         Expanded(
           child: carrito.isEmpty
@@ -663,7 +703,7 @@ class _PosScreenState extends State<PosScreen> {
             _accionPanel(Icons.bookmark_add_outlined, 'Apartar', () => _abrirSeparado(pos, auth)),
             _accionPanel(Icons.request_quote_outlined, 'Cotización', () => _generarCotizacion(pos, auth)),
             _accionPanel(Icons.replay_rounded, 'Devolución',
-                () => DevolucionFormSheet.show(context, onCreada: (_) {})),
+                () => abrirDevolucionPc(context)),
             _accionPanel(Icons.delete_sweep_outlined, 'Vaciar', () => _confirmarLimpiar(pos),
                 color: _kError),
           ]),
@@ -1000,12 +1040,10 @@ class _PosScreenState extends State<PosScreen> {
         sub: carrito.isEmpty
             ? 'Todavía no hay productos'
             : '${pos.unidades} unidades · ${_nProductos(carrito.length)}',
-        accion: _botonCliente(),
       ),
       if (pos.hayTicketsParkados)
         Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: _tabsTickets(pos)),
-      if (_clienteSeleccionado != null) _buildClienteCard(),
-      if (_separadosCliente > 0) _buildSeparadosBadge(),
+      _franjaCliente(margen: const EdgeInsets.fromLTRB(14, 10, 14, 0)),
       Expanded(
         child: carrito.isEmpty
             ? _carritoVacio()
@@ -2769,20 +2807,6 @@ class _PosScreenState extends State<PosScreen> {
                             fontWeight: FontWeight.w800, letterSpacing: 0.5)),
                   ),
                 ),
-
-              // Badge stock bajo
-              if (stockBajo)
-                Positioned(
-                  top: 6, right: 6,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                    decoration: BoxDecoration(
-                        color: _kAmber, borderRadius: BorderRadius.circular(5)),
-                    child: Text('${p.stockActual.toInt()}',
-                        style: const TextStyle(color: Colors.white, fontSize: 9,
-                            fontWeight: FontWeight.w800)),
-                  ),
-                ),
             ]),
           ),
 
@@ -2802,14 +2826,39 @@ class _PosScreenState extends State<PosScreen> {
                       fontSize: 12, fontWeight: FontWeight.w600),
                   maxLines: 2, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 5),
-              Text(pesos(p.precio),
-                  style: GoogleFonts.inter(
-                      color: sinStock ? _kTextMuted : _kText,
-                      fontSize: 15, fontWeight: FontWeight.w800)),
+              Row(children: [
+                Expanded(
+                  child: Text(pesos(p.precio),
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(
+                          color: sinStock ? _kTextMuted : _kText,
+                          fontSize: 15, fontWeight: FontWeight.w800)),
+                ),
+                if (!sinStock) _chipStock(p, stockBajo),
+              ]),
             ]),
           ),
         ]),
       ),
+    );
+  }
+
+  /// Unidades que hay en esta tienda: «12 und», o «Quedan 3» en ámbar si
+  /// está en el mínimo o por debajo.
+  Widget _chipStock(Producto p, bool bajo) {
+    final n = p.stockActual;
+    final u = n == n.roundToDouble() ? '${n.round()}' : n.toStringAsFixed(1).replaceAll('.', ',');
+    return Container(
+      key: Key('pos_stock_${p.id}'),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: bajo ? _kAmber.withValues(alpha: 0.16) : _kSurfaceLow,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(bajo ? 'Quedan $u' : '$u und',
+          style: GoogleFonts.inter(
+              color: bajo ? const Color(0xFF92400E) : _kTextSub,
+              fontSize: 10.5, fontWeight: FontWeight.w700)),
     );
   }
 
@@ -2888,10 +2937,10 @@ class _PosScreenState extends State<PosScreen> {
                       color: sinStock ? _kTextMuted : _kText,
                       fontSize: 13, fontWeight: FontWeight.w600),
                   maxLines: 1, overflow: TextOverflow.ellipsis),
-              if (stockBajo)
-                Text('Stock bajo: ${p.stockActual.toInt()} uds',
-                    style: GoogleFonts.inter(
-                        color: _kAmber, fontSize: 10, fontWeight: FontWeight.w600)),
+              if (!sinStock) ...[
+                const SizedBox(height: 3),
+                _chipStock(p, stockBajo),
+              ],
             ]),
           ),
           const SizedBox(width: 12),
@@ -2956,101 +3005,26 @@ class _PosScreenState extends State<PosScreen> {
 
   // ── Sección cliente ──────────────────────────────────────
 
-  Widget _buildClienteCard({EdgeInsets margen = const EdgeInsets.fromLTRB(14, 10, 14, 0)}) {
-    if (_clienteSeleccionado == null) return const SizedBox.shrink();
-
-    final tier      = _clienteSeleccionado!.tierInfo;
-    final tierColor = tier != null ? _hexFromString(tier.colorHex) : _kGreenDark;
-    final inicial   = _clienteSeleccionado!.nombre.isNotEmpty
-        ? _clienteSeleccionado!.nombre[0].toUpperCase()
-        : '?';
-
-    return Container(
-      margin: margen,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 6, offset: const Offset(0, 2)),
-        ],
-      ),
-      child: Row(children: [
-        // Barra de acento izquierda
-        Container(
-          width: 4,
-          height: 48,
-          decoration: BoxDecoration(
-            color: tierColor,
-            borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(10),
-                bottomLeft: Radius.circular(10)),
-          ),
-        ),
-        const SizedBox(width: 10),
-        // Avatar
-        Container(
-          width: 30, height: 30,
-          decoration: BoxDecoration(
-            color: tierColor.withValues(alpha: 0.12),
-            shape: BoxShape.circle,
-          ),
-          child: Center(
-            child: Text(inicial,
-                style: GoogleFonts.inter(
-                    color: tierColor, fontSize: 13, fontWeight: FontWeight.w800)),
-          ),
-        ),
-        const SizedBox(width: 8),
-        // Nombre + tier
-        Expanded(child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_clienteSeleccionado!.nombreCompleto,
-                style: GoogleFonts.inter(
-                    fontSize: 12, fontWeight: FontWeight.w700, color: _kText),
-                maxLines: 1, overflow: TextOverflow.ellipsis),
-            if (tier != null)
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.star_rounded, size: 10, color: tierColor),
-                const SizedBox(width: 3),
-                Text(tier.nombre,
-                    style: GoogleFonts.inter(
-                        fontSize: 10, color: tierColor, fontWeight: FontWeight.w600)),
-                if (tier.descuentoPct > 0) ...[
-                  const SizedBox(width: 4),
-                  Text(
-                    '· ${tier.descuentoPct.toStringAsFixed(tier.descuentoPct % 1 == 0 ? 0 : 1)}% desc.',
-                    style: GoogleFonts.inter(fontSize: 10, color: _kTextMuted),
-                  ),
-                ],
-              ])
-            else if (_clienteSeleccionado!.cedulaNit != null &&
-                     _clienteSeleccionado!.cedulaNit!.isNotEmpty)
-              Text(_clienteSeleccionado!.cedulaNit!,
-                  style: GoogleFonts.inter(fontSize: 10, color: _kTextMuted)),
-          ],
-        )),
-        // Quitar cliente
-        GestureDetector(
-          onTap: () {
-            setState(() {
-              _clienteSeleccionado = null;
-              _separadosCliente    = 0;
-            });
-            context.read<PosProvider>().setDescuento(0);
-            _descuentoCtrl.clear();
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-            child: const Icon(Icons.close_rounded, size: 14, color: _kTextMuted),
-          ),
-        ),
-      ]),
-    );
+  void _quitarCliente() {
+    setState(() {
+      _clienteSeleccionado = null;
+      _separadosCliente    = 0;
+    });
+    context.read<PosProvider>().setDescuento(0);
+    _descuentoCtrl.clear();
   }
+
+  /// Sin cliente: «＋ Agregar cliente · opcional». Con cliente: franja verde.
+  Widget _franjaCliente({EdgeInsets margen = const EdgeInsets.fromLTRB(14, 0, 14, 0)}) => FranjaClientePos(
+        cliente:   _clienteSeleccionado,
+        separados: _separadosCliente,
+        onAgregar: _mostrarAsociarCliente,
+        onQuitar:  _quitarCliente,
+        margen:    margen,
+      );
+
+  Widget _buildClienteCard({EdgeInsets margen = const EdgeInsets.fromLTRB(14, 10, 14, 0)}) =>
+      _clienteSeleccionado == null ? const SizedBox.shrink() : _franjaCliente(margen: margen);
 
   Map<String, dynamic>? _clienteSnap(Cliente? c) {
     if (c == null) return null;
@@ -3072,6 +3046,13 @@ class _PosScreenState extends State<PosScreen> {
         'descuento_pct': c.tierInfo!.descuentoPct.toString(),
         'color_hex':     c.tierInfo!.colorHex,
       },
+      // Para que «Debe» siga apareciendo al traer el ticket de vuelta.
+      if (c.saldos != null) 'saldos': {
+        'separados':           c.saldos!.separados,
+        'separados_activos':   c.saldos!.separadosActivos,
+        'proximo_vencimiento': c.saldos!.proximoVencimiento?.toIso8601String(),
+        'credito':             c.saldos!.credito,
+      },
     };
   }
 
@@ -3083,28 +3064,6 @@ class _PosScreenState extends State<PosScreen> {
       return _kGreen;
     }
   }
-
-  Widget _buildSeparadosBadge() => Padding(
-    padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF7ED),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFFED7AA)),
-      ),
-      child: Row(children: [
-        const Icon(Icons.bookmark_rounded, size: 13, color: Color(0xFFEA580C)),
-        const SizedBox(width: 7),
-        Text(
-          '$_separadosCliente apartado${_separadosCliente > 1 ? 's' : ''} pendiente${_separadosCliente > 1 ? 's' : ''}',
-          style: GoogleFonts.inter(
-              fontSize: 11, fontWeight: FontWeight.w600,
-              color: const Color(0xFF9A3412)),
-        ),
-      ]),
-    ),
-  );
 
   // ── Campo descuento ──────────────────────────────────────
 
@@ -3564,440 +3523,92 @@ class _PosScreenState extends State<PosScreen> {
   // ACCIONES
   // ══════════════════════════════════════════════════════════
 
-  void _abrirSeparado(PosProvider pos, AuthProvider auth) {
+  ServiciosClientePos get _svcClientes => ServiciosClientePos(
+        buscar: (q) => ClienteService().getClientesSimple(q: q),
+        crear: (datos) async {
+          final tiendaId = context.read<AuthProvider>().tiendaId;
+          final r = await ClienteService().crearCliente({...datos, if (tiendaId > 0) 'tienda': tiendaId});
+          return r['success'] == true
+              ? (cliente: r['data'] as Cliente, error: null)
+              : (cliente: null, error: r['error']?.toString() ?? 'No se pudo crear el cliente.');
+        },
+      );
+
+  Future<void> _abrirSeparado(PosProvider pos, AuthProvider auth) async {
     if (_clienteSeleccionado == null) {
-      // Abrir picker de cliente y después el formulario de separado
-      _mostrarAsociarClienteParaSeparado(pos, auth);
-      return;
+      // Primero a nombre de quién; después el separado.
+      final c = await elegirClientePos(context, _svcClientes);
+      if (c == null || !mounted) return;
+      setState(() => _clienteSeleccionado = c);
+      unawaited(_cargarClienteResumen(c.id));
     }
-    _abrirSeparadoForm(pos, auth);
+    await _abrirSeparadoForm(pos, auth);
   }
 
-  void _abrirSeparadoForm(PosProvider pos, AuthProvider auth) {
-    SeparadoForm.mostrar(
+  Future<void> _abrirSeparadoForm(PosProvider pos, AuthProvider auth) async {
+    final cliente = _clienteSeleccionado;
+    if (cliente == null) return;
+    final tiendaId = auth.tiendaId;
+    final cfg      = context.read<ConfigProvider>();
+    final prov     = context.read<ClienteProvider>();
+    final empresa  = auth.empresaNombre;
+    final messenger = ScaffoldMessenger.of(context);
+    final cajaAbierta = context.read<CajaProvider>().cajaAbierta;
+    final copias = await copiasGuardadas();
+    if (!mounted) return;
+    Separado? creado;
+    final ok = await abrirNuevoSeparadoPc(
       context,
-      tiendaId:       auth.tiendaId,
-      fmt:            NumberFormat.currency(locale: 'es_CO', symbol: '\$', decimalDigits: 0),
-      clienteInicial: _clienteSeleccionado,
-      fechaInicial:   _fechaLimite,
-      itemsInciales:  pos.carrito,
-      onCreado: () {
-        pos.limpiarCarrito();
-        setState(() {
-          _clienteSeleccionado = null;
-          _separadosCliente    = 0;
-          _fechaLimite         = null;
-          _descuentoCtrl.clear();
-        });
-      },
-    );
-  }
-
-  void _mostrarAsociarClienteParaSeparado(PosProvider pos, AuthProvider auth) {
-    final clienteProv = context.read<ClienteProvider>();
-    clienteProv.cargarClientesSimple(q: '');
-
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        final buscarCtrl = TextEditingController();
-        bool buscando = false;
-        return StatefulBuilder(
-          builder: (ctx, setS) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: Row(children: [
-              const Icon(Icons.person_search_rounded, color: _kGreenDark, size: 20),
-              const SizedBox(width: 8),
-              Text('¿A nombre de quién?',
-                  style: GoogleFonts.inter(
-                      fontSize: 15, fontWeight: FontWeight.w700, color: _kText)),
-            ]),
-            content: SizedBox(
-              width: 360, height: 300,
-              child: Column(children: [
-                TextField(
-                  controller: buscarCtrl,
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    hintText: 'Buscar cliente por nombre o cédula…',
-                    hintStyle: GoogleFonts.inter(color: _kTextMuted, fontSize: 13),
-                    prefixIcon: const Icon(Icons.search_rounded, size: 18, color: _kGreenDark),
-                    suffixIcon: buscando
-                        ? const Padding(
-                            padding: EdgeInsets.all(12),
-                            child: SizedBox(width: 16, height: 16,
-                                child: CircularProgressIndicator(
-                                    strokeWidth: 2, color: _kGreenDark)))
-                        : null,
-                    filled: true, fillColor: _kSurfaceLow,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: _kBorder)),
-                    enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: _kBorder)),
-                    focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: _kGreen, width: 2)),
-                  ),
-                  onChanged: (v) async {
-                    if (v.length < 2) return;
-                    setS(() => buscando = true);
-                    await clienteProv.cargarClientesSimple(q: v);
-                    if (ctx.mounted) setS(() => buscando = false);
-                  },
-                ),
-                const SizedBox(height: 10),
-                Expanded(
-                  child: Consumer<ClienteProvider>(
-                    builder: (_, cp, _) => cp.clientesSimple.isEmpty
-                        ? Center(
-                            child: Text('Escribe al menos 2 caracteres',
-                                style: GoogleFonts.inter(color: _kTextMuted, fontSize: 13)))
-                        : ListView.builder(
-                            itemCount: cp.clientesSimple.length,
-                            itemBuilder: (_, i) {
-                              final c = cp.clientesSimple[i];
-                              return ListTile(
-                                dense: true,
-                                leading: Container(
-                                  width: 36, height: 36,
-                                  decoration: const BoxDecoration(
-                                      color: _kGreenLight, shape: BoxShape.circle),
-                                  child: Center(
-                                    child: Text(
-                                      c.nombre.isNotEmpty ? c.nombre[0].toUpperCase() : '?',
-                                      style: GoogleFonts.inter(
-                                          color: _kGreenDark, fontSize: 14,
-                                          fontWeight: FontWeight.w800),
-                                    ),
-                                  ),
-                                ),
-                                title: Text(c.nombreCompleto,
-                                    style: GoogleFonts.inter(
-                                        fontSize: 13, fontWeight: FontWeight.w600,
-                                        color: _kText)),
-                                subtitle: (c.cedulaNit != null && c.cedulaNit!.isNotEmpty)
-                                    ? Text(c.cedulaNit!,
-                                        style: GoogleFonts.inter(
-                                            fontSize: 11, color: _kTextMuted))
-                                    : null,
-                                onTap: () {
-                                  setState(() => _clienteSeleccionado = c);
-                                  Navigator.pop(ctx);
-                                  _abrirSeparadoForm(pos, auth);
-                                },
-                              );
-                            },
-                          ),
-                  ),
-                ),
-              ]),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text('Cancelar',
-                    style: GoogleFonts.inter(color: _kTextMuted)),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  void _mostrarAsociarCliente() {
-    final clienteProv = context.read<ClienteProvider>();
-    clienteProv.cargarClientesSimple(q: '');
-
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        final buscarCtrl      = TextEditingController();
-        final nombreCtrl      = TextEditingController();
-        final apellidoCtrl    = TextEditingController();
-        final telefonoCtrl    = TextEditingController();
-        final cedulaCtrl      = TextEditingController();
-        final limiteCreditoCtrl = TextEditingController();
-        bool buscando  = false;
-        bool creando   = false;
-        bool guardando = false;
-        String? errorCrear;
-
-        return StatefulBuilder(builder: (ctx, setS) {
-
-          // ── Modo búsqueda ─────────────────────────────────
-          if (!creando) {
-            return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              title: Row(children: [
-                const Icon(Icons.person_search_rounded, color: _kGreenDark, size: 20),
-                const SizedBox(width: 8),
-                Text('Asociar Cliente',
-                    style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w700, color: _kText)),
-              ]),
-              content: SizedBox(
-                width: 380, height: 320,
-                child: Column(children: [
-                  TextField(
-                    controller: buscarCtrl,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      hintText: 'Buscar por nombre o cédula…',
-                      hintStyle: GoogleFonts.inter(color: _kTextMuted, fontSize: 13),
-                      prefixIcon: const Icon(Icons.search_rounded, size: 18, color: _kGreenDark),
-                      suffixIcon: buscando
-                          ? const Padding(padding: EdgeInsets.all(12),
-                              child: SizedBox(width: 16, height: 16,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: _kGreenDark)))
-                          : null,
-                      filled: true, fillColor: _kSurfaceLow,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: _kBorder)),
-                      enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: _kBorder)),
-                      focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: _kGreen, width: 2)),
-                    ),
-                    onChanged: (v) async {
-                      if (v.length < 2) return;
-                      setS(() => buscando = true);
-                      await clienteProv.cargarClientesSimple(q: v);
-                      if (ctx.mounted) setS(() => buscando = false);
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  Expanded(
-                    child: Consumer<ClienteProvider>(
-                      builder: (_, cp, __) => cp.clientesSimple.isEmpty
-                          ? Center(
-                              child: Text('Escribe al menos 2 caracteres para buscar',
-                                  textAlign: TextAlign.center,
-                                  style: GoogleFonts.inter(color: _kTextMuted, fontSize: 13)))
-                          : ListView.builder(
-                              itemCount: cp.clientesSimple.length,
-                              itemBuilder: (_, i) {
-                                final c      = cp.clientesSimple[i];
-                                final tierC  = c.tierInfo;
-                                final tColor = tierC != null ? _hexFromString(tierC.colorHex) : _kGreen;
-                                return ListTile(
-                                  dense: true,
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                                  leading: Container(
-                                    width: 36, height: 36,
-                                    decoration: BoxDecoration(
-                                      color: tColor.withValues(alpha: 0.12),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Center(child: Text(
-                                      c.nombre.isNotEmpty ? c.nombre[0].toUpperCase() : '?',
-                                      style: GoogleFonts.inter(
-                                          color: tColor, fontSize: 14, fontWeight: FontWeight.w800),
-                                    )),
-                                  ),
-                                  title: Row(children: [
-                                    Expanded(
-                                      child: Text(c.nombreCompleto,
-                                          style: GoogleFonts.inter(
-                                              fontSize: 13, fontWeight: FontWeight.w600, color: _kText),
-                                          overflow: TextOverflow.ellipsis),
-                                    ),
-                                    if (tierC != null) ...[
-                                      const SizedBox(width: 6),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: tColor.withValues(alpha: 0.12),
-                                          borderRadius: BorderRadius.circular(10),
-                                        ),
-                                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                          Icon(Icons.star_rounded, size: 9, color: tColor),
-                                          const SizedBox(width: 2),
-                                          Text(tierC.nombre,
-                                              style: GoogleFonts.inter(
-                                                  fontSize: 10, fontWeight: FontWeight.w700,
-                                                  color: tColor)),
-                                        ]),
-                                      ),
-                                    ],
-                                  ]),
-                                  subtitle: (c.cedulaNit != null && c.cedulaNit!.isNotEmpty)
-                                      ? Text(c.cedulaNit!,
-                                          style: GoogleFonts.inter(fontSize: 11, color: _kTextMuted))
-                                      : null,
-                                  onTap: () async {
-                                    Navigator.pop(ctx);
-                                    setState(() => _clienteSeleccionado = c);
-                                    await _cargarClienteResumen(c.id);
-                                  },
-                                );
-                              },
-                            ),
-                    ),
-                  ),
-                ]),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text('Cancelar', style: GoogleFonts.inter(color: _kTextMuted)),
-                ),
-                TextButton.icon(
-                  onPressed: () => setS(() => creando = true),
-                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 16, color: _kGreenDark),
-                  label: Text('Nuevo cliente',
-                      style: GoogleFonts.inter(fontWeight: FontWeight.w600, color: _kGreenDark)),
-                ),
-              ],
-            );
-          }
-
-          // ── Modo creación rápida ──────────────────────────
-          return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: Row(children: [
-              GestureDetector(
-                onTap: guardando ? null : () => setS(() { creando = false; errorCrear = null; }),
-                child: const Icon(Icons.arrow_back_rounded, size: 20, color: _kTextSub),
-              ),
-              const SizedBox(width: 10),
-              Text('Nuevo Cliente',
-                  style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w700, color: _kText)),
-            ]),
-            content: SizedBox(
-              width: 380,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                if (errorCrear != null) ...[
-                  Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: _kErrorBg,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: _kError.withValues(alpha: 0.3)),
-                    ),
-                    child: Text(errorCrear!,
-                        style: GoogleFonts.inter(fontSize: 12, color: _kError)),
-                  ),
-                ],
-                Row(children: [
-                  Expanded(child: _inputCrear(nombreCtrl,   'Nombre *',  Icons.person_rounded)),
-                  const SizedBox(width: 8),
-                  Expanded(child: _inputCrear(apellidoCtrl, 'Apellido',  null)),
-                ]),
-                const SizedBox(height: 10),
-                _inputCrear(telefonoCtrl, 'Teléfono *', Icons.phone_rounded,
-                    tipo: TextInputType.phone),
-                const SizedBox(height: 10),
-                _inputCrear(cedulaCtrl, 'Cédula / NIT (opcional)', Icons.badge_rounded,
-                    tipo: TextInputType.number),
-                const SizedBox(height: 10),
-                _inputCrear(limiteCreditoCtrl, 'Límite de crédito (opcional)',
-                    Icons.credit_score_rounded,
-                    tipo: const TextInputType.numberWithOptions(decimal: false)),
-                const SizedBox(height: 6),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('* Campos requeridos',
-                      style: GoogleFonts.inter(fontSize: 10, color: _kTextMuted)),
-                ),
-              ]),
-            ),
-            actions: [
-              TextButton(
-                onPressed: guardando ? null : () => setS(() { creando = false; errorCrear = null; }),
-                child: Text('Volver', style: GoogleFonts.inter(color: _kTextMuted)),
-              ),
-              ElevatedButton(
-                onPressed: guardando ? null : () async {
-                  final nombre = nombreCtrl.text.trim();
-                  final tel    = telefonoCtrl.text.trim();
-                  if (nombre.isEmpty || tel.isEmpty) {
-                    setS(() => errorCrear = 'Nombre y teléfono son requeridos');
-                    return;
-                  }
-                  setS(() { guardando = true; errorCrear = null; });
-                  final limiteStr = limiteCreditoCtrl.text.trim();
-                  final tiendaId  = context.read<AuthProvider>().tiendaId;
-                  final res = await ClienteService().crearCliente({
-                    'nombre':    nombre,
-                    'apellido':  apellidoCtrl.text.trim(),
-                    'telefono':  tel,
-                    if (cedulaCtrl.text.trim().isNotEmpty)
-                      'cedula_nit': cedulaCtrl.text.trim(),
-                    if (limiteStr.isNotEmpty)
-                      'limite_credito': double.tryParse(limiteStr) ?? 0,
-                    if (tiendaId > 0) 'tienda': tiendaId,
-                    'email':     '',
-                    'direccion': '',
-                    'activo':    true,
-                  });
-                  if (!ctx.mounted) return;
-                  if (res['success'] == true) {
-                    final nuevo = res['data'] as Cliente;
-                    Navigator.pop(ctx);
-                    setState(() => _clienteSeleccionado = nuevo);
-                    await _cargarClienteResumen(nuevo.id);
-                  } else {
-                    setS(() {
-                      guardando  = false;
-                      errorCrear = res['error']?.toString() ?? 'Error al crear cliente';
-                    });
-                  }
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _kGreenDark,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                ),
-                child: guardando
-                    ? const SizedBox(width: 16, height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : Text('Crear y asociar',
-                        style: GoogleFonts.inter(fontWeight: FontWeight.w600)),
-              ),
-            ],
-          );
-        });
-      },
-    );
-  }
-
-  Widget _inputCrear(
-    TextEditingController ctrl,
-    String hint,
-    IconData? icon, {
-    TextInputType tipo = TextInputType.text,
-  }) =>
-    TextField(
-      controller: ctrl,
-      keyboardType: tipo,
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: GoogleFonts.inter(color: _kTextMuted, fontSize: 13),
-        prefixIcon: icon != null ? Icon(icon, size: 17, color: _kTextSub) : null,
-        filled: true,
-        fillColor: _kSurfaceLow,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: _kBorder)),
-        enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: _kBorder)),
-        focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: _kGreen, width: 2)),
+      cliente:      cliente,
+      carrito:      pos.carrito,
+      cuentas:      cfg.cuentas,
+      cajaAbierta:  cajaAbierta,
+      copias:       copias,
+      fechaInicial: _fechaLimite,
+      escaneos:     BarcodeService.instance.onBarcode,
+      servicios: ServiciosSepPc(
+        buscarProductos: (q) async {
+          final r = await InventarioService().buscarProductoPos(q: q, tiendaId: tiendaId);
+          return r['success'] == true ? r['data'] as List<Producto> : <Producto>[];
+        },
+        porCodigo: (c) => productosPorCodigo(c, tiendaId: tiendaId),
+        cambiarCliente: (ctx) => elegirClientePos(ctx, _svcClientes),
+        crear: (p) async {
+          final s = await prov.crearSeparado(p.datos(tiendaId));
+          if (s == null) return prov.error ?? 'No se pudo crear el separado.';
+          creado = s;
+          unawaited(guardarCopias(p.copias));
+          unawaited(imprimirReciboSeparado(s, empresa: empresa, cfg: cfg, copias: p.copias));
+          return null;
+        },
       ),
     );
+    if (!ok || !mounted) return;
+    pos.limpiarCarrito();
+    setState(() {
+      _clienteSeleccionado = null;
+      _separadosCliente    = 0;
+      _fechaLimite         = null;
+      _descuentoCtrl.clear();
+    });
+    final s = creado;
+    if (s != null) {
+      messenger.showSnackBar(SnackBar(
+        content: Text('SEP-${s.id.toString().padLeft(4, '0')} creado. Le queda por pagar ${pesosCO(s.saldoPendiente)}.',
+            style: GoogleFonts.inter(fontWeight: FontWeight.w600)),
+        backgroundColor: _kGreenDark,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ));
+    }
+  }
+
+  Future<void> _mostrarAsociarCliente() async {
+    final c = await elegirClientePos(context, _svcClientes);
+    if (c == null || !mounted) return;
+    setState(() => _clienteSeleccionado = c);
+    await _cargarClienteResumen(c.id);
+  }
 
   void _confirmarDescartarTicket(PosProvider pos, int index) {
     showDialog(
@@ -4166,35 +3777,34 @@ class _PosScreenState extends State<PosScreen> {
     );
   }
 
-  void _confirmarLimpiar(PosProvider pos) {
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('¿Vaciar carrito?',
-            style: GoogleFonts.inter(fontWeight: FontWeight.w700, fontSize: 16, color: _kText)),
-        content: Text('Se eliminarán todos los productos del carrito.',
-            style: GoogleFonts.inter(fontSize: 13, color: _kTextSub)),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text('Cancelar', style: GoogleFonts.inter(color: _kTextMuted))),
-          TextButton(
-            onPressed: () {
-              pos.limpiarCarrito();
-              _descuentoCtrl.clear();
-              _montoCtrl.clear();
-              _mixtoEfectivoCtrl.clear();
-              _refCtrl.clear();
-              setState(() => _paso = _Paso.vender);
-              Navigator.pop(context);
-            },
-            child: Text('Vaciar',
-                style: GoogleFonts.inter(color: _kError, fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
+  Future<void> _confirmarLimpiar(PosProvider pos) async {
+    if (pos.carrito.isEmpty) return;
+    final c = _clienteSeleccionado;
+    final r = await confirmarVaciarCarrito(
+      context,
+      lineas: [
+        for (final i in pos.carrito)
+          LineaVaciar(nombre: i.producto.nombre, cantidad: i.cantidad, subtotal: i.subtotal),
+      ],
+      total:   pos.total,
+      cliente: c == null ? null : nombreBonito(c.nombreCompleto),
     );
+    if (r == null || !mounted) return;
+    if (r == AccionVaciar.espera) {
+      final ok = pos.parquearTicket(
+        clienteSnap:      _clienteSnap(_clienteSeleccionado),
+        separadosCliente: _separadosCliente,
+      );
+      if (!ok) return;
+      _showSnack('Venta en espera: la encuentras arriba en las pestañas', _kGreen);
+    } else {
+      pos.limpiarCarrito();
+    }
+    _quitarCliente();
+    _montoCtrl.clear();
+    _mixtoEfectivoCtrl.clear();
+    _refCtrl.clear();
+    setState(() => _paso = _Paso.vender);
   }
 
   // ══════════════════════════════════════════════════════════

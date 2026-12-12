@@ -763,6 +763,8 @@ class ThermalPrinterService {
 
   // ── Factura completa de separado ──────────────────────────
 
+  /// [copia]: null = recibo de siempre; 'cliente' o 'comercio' marca de
+  /// quién es. La del comercio lleva el celular grande y la firma del cliente.
   static Future<List<int>> buildSeparadoRecibo(
     Separado separado, {
     required String empresaNombre,
@@ -770,7 +772,9 @@ class ThermalPrinterService {
     String          direccion = '',
     String          telefono  = '',
     PaperSize       paperSize = PaperSize.mm80,
+    String?         copia,
   }) async {
+    final comercio = copia == 'comercio';
     final profile = await CapabilityProfile.load();
     final gen     = Generator(paperSize, profile);
     final fmt     = NumberFormat('#,##0', 'es_CO');
@@ -797,6 +801,9 @@ class ThermalPrinterService {
       ...gen.hr(),
       ...gen.text('SEPARADO DE MERCANCIA',
         styles: PosStyles(align: PosAlign.center, bold: true)),
+      if (copia != null)
+        ...gen.text(comercio ? ' COPIA COMERCIO ' : ' COPIA CLIENTE ',
+          styles: PosStyles(align: PosAlign.center, bold: true, reverse: true)),
       ...gen.hr(),
 
       // ── Info separado ──────────────────────────────────────
@@ -828,7 +835,10 @@ class ThermalPrinterService {
       if (separado.clienteCedulaNit != null && separado.clienteCedulaNit!.isNotEmpty)
         ...gen.text('C.C./NIT: ${separado.clienteCedulaNit}', styles: const PosStyles()),
       if (separado.clienteTelefono != null && separado.clienteTelefono!.isNotEmpty)
-        ...gen.text('Tel: ${separado.clienteTelefono}', styles: const PosStyles()),
+        ...gen.text('${comercio ? 'Cel' : 'Tel'}: ${_celBonito(separado.clienteTelefono!)}',
+          styles: comercio
+              ? PosStyles(bold: true, height: PosTextSize.size2, width: PosTextSize.size1)
+              : const PosStyles()),
       ...gen.hr(),
 
       // ── Productos ──────────────────────────────────────────
@@ -898,12 +908,29 @@ class ThermalPrinterService {
       ...gen.emptyLines(1),
 
       // ── Footer ─────────────────────────────────────────────
-      ...gen.text('Conserve este comprobante',
-        styles: PosStyles(align: PosAlign.center)),
-      ...gen.text('Presente este doc. al abonar o retirar',
-        styles: PosStyles(align: PosAlign.center)),
-      ...gen.text('Muchas gracias!',
-        styles: PosStyles(align: PosAlign.center, bold: true)),
+      if (comercio) ...[
+        ...gen.emptyLines(3),
+        ...gen.text('________________________________',
+          styles: PosStyles(align: PosAlign.center)),
+        ...gen.text('Firma del cliente',
+          styles: PosStyles(align: PosAlign.center, bold: true)),
+        ...gen.text('Acepto la fecha limite de este separado',
+          styles: PosStyles(align: PosAlign.center)),
+      ] else ...[
+        if (copia == 'cliente' && separado.fechaLimite != null && separado.saldoPendiente > 0) ...[
+          ...gen.text('Recoja y pague antes del',
+            styles: PosStyles(align: PosAlign.center)),
+          ...gen.text(_formatFechaLimite(separado.fechaLimite!),
+            styles: PosStyles(align: PosAlign.center, bold: true, height: PosTextSize.size2)),
+          ...gen.emptyLines(1),
+        ],
+        ...gen.text('Conserve este comprobante',
+          styles: PosStyles(align: PosAlign.center)),
+        ...gen.text('Presente este doc. al abonar o retirar',
+          styles: PosStyles(align: PosAlign.center)),
+        ...gen.text('Muchas gracias!',
+          styles: PosStyles(align: PosAlign.center, bold: true)),
+      ],
       ...gen.hr(),
       ...gen.text('Facturado con SIS - POS Multitienda',
         styles: PosStyles(align: PosAlign.center)),
@@ -1916,6 +1943,14 @@ class ThermalPrinterService {
     } catch (_) {
       return iso.length >= 16 ? iso.substring(0, 16) : iso;
     }
+  }
+
+  /// "573000000001" → "300 000 0001"; lo demás tal cual.
+  static String _celBonito(String raw) {
+    var d = raw.replaceAll(RegExp(r'\D'), '');
+    if (d.length == 12 && d.startsWith('57')) d = d.substring(2);
+    if (d.length == 10) return '${d.substring(0, 3)} ${d.substring(3, 6)} ${d.substring(6)}';
+    return raw.trim();
   }
 
   static String _formatFechaLimite(String isoDate) {

@@ -130,12 +130,13 @@ void main() {
     await _pintar(t, caja, const Size(1280, 900));
     expect(find.text('\$690.000'), findsWidgets);      // ventas del turno
     expect(find.text('\$803.400'), findsWidgets);      // efectivo esperado
-    expect(find.text('+ Ventas ef.'), findsOneWidget);
+    expect(find.text('Base al abrir'), findsOneWidget);
+    expect(find.text('+ Ventas en efectivo'), findsOneWidget);
     expect(find.text('\$540.000'), findsWidgets);      // ventas en efectivo
-    expect(find.text('Bono'), findsOneWidget);
-    expect(find.text('+ Abonos ef.'), findsOneWidget);
-    expect(find.text('− Gastos ef.'), findsOneWidget);
-    expect(find.text('\$143.700'), findsOneWidget);  // abonos: 138.700 + inicial 5.000
+    expect(find.textContaining('pagados con bono'), findsOneWidget);
+    expect(find.text('+ Abonos en efectivo'), findsOneWidget);
+    expect(find.text('− Gastos en efectivo'), findsOneWidget);
+    expect(find.text('\$142.200'), findsOneWidget);  // abonos en efectivo (pieza del esperado)
     await _foto(t, 'caja_escritorio.png');
   });
 

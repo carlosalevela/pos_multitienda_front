@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
@@ -35,6 +36,8 @@ import '../bonos/bonos_admin_movil.dart' show PantallaBonos;
 import '../formatos/formatos_diarios_screen.dart';
 import '../../services/update_service.dart';
 import '../../core/dashboard_cache.dart';
+import '../../services/biometria_service.dart';
+import '../login/bloqueo_huella.dart' show InterruptorHuella, Salida, elegirSalida;
 
 class _C {
   static const bg = Color(0xFFF5F7F8);
@@ -208,8 +211,24 @@ class _AdminDashboardState extends State<AdminDashboard> {
     super.dispose();
   }
 
+  /// La barra de abajo del celular: se esconde al bajar por una lista larga.
+  bool _navVisible = true;
+
+  bool _alDesplazar(UserScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    // Listas cortas: no vale la pena esconderla.
+    if (n.metrics.maxScrollExtent < 120) return false;
+    final ver = switch (n.direction) {
+      ScrollDirection.reverse => false,
+      ScrollDirection.forward => true,
+      ScrollDirection.idle    => _navVisible,
+    };
+    if (ver != _navVisible) setState(() => _navVisible = ver);
+    return false;
+  }
+
   void _navigate(String screen) {
-    setState(() => _activeScreen = screen);
+    setState(() { _activeScreen = screen; _navVisible = true; });
     _scaffoldKey.currentState?.closeDrawer();
   }
 
@@ -274,14 +293,26 @@ class _AdminDashboardState extends State<AdminDashboard> {
               branch:   widget.branch,
               onAvatarTap: () => _showCuentaSheet(context),
             ),
-            Expanded(child: _buildScreenByKey(_activeScreen, auth.rol, widget.userName)),
+            Expanded(child: NotificationListener<UserScrollNotification>(
+              onNotification: _alDesplazar,
+              child: _buildScreenByKey(_activeScreen, auth.rol, widget.userName),
+            )),
           ]),
         ),
-        bottomNavigationBar: _MobileBottomNav(
-          activeScreen: _activeScreen,
-          navItems:     navItems,
-          onNavigate:   _navigate,
-          onMasTap:     () => _showMasSheet(context, navItems),
+        // Al bajar por una lista la barra se esconde; al subir vuelve.
+        bottomNavigationBar: ClipRect(
+          child: AnimatedAlign(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            alignment: Alignment.topCenter,
+            heightFactor: _navVisible ? 1 : 0,
+            child: _MobileBottomNav(
+              activeScreen: _activeScreen,
+              navItems:     navItems,
+              onNavigate:   _navigate,
+              onMasTap:     () => _showMasSheet(context, navItems),
+            ),
+          ),
         ),
       );
     }
@@ -396,6 +427,11 @@ class _AdminDashboardState extends State<AdminDashboard> {
         onNavigate:   (screen) {
           Navigator.pop(ctx);
           _navigate(screen);
+        },
+        onActualizar: () {
+          Navigator.pop(ctx);
+          UpdateService.contraido.value = false;
+          UpdateService.mostrarDialogo(ctx);
         },
       ),
     );
@@ -1593,6 +1629,16 @@ class _MobileTopBar extends StatelessWidget {
   }
 }
 
+/// Para pruebas: la barra de abajo del celular con las secciones de [rol].
+@visibleForTesting
+Widget barraMovilDePrueba({required String rol, required String activa,
+    required void Function(String) onNavigate, required VoidCallback onMas}) =>
+    _MobileBottomNav(activeScreen: activa, navItems: _buildNavItems(rol),
+        onNavigate: onNavigate, onMasTap: onMas);
+
+/// Barra de abajo del celular: una pastilla blanca que flota, como en
+/// Instagram. Solo íconos; la sección donde se está lleva fondo menta y el
+/// ícono relleno. Un punto rojo en «Más» avisa que hay versión nueva.
 class _MobileBottomNav extends StatelessWidget {
   final String activeScreen;
   final List<_NavItem> navItems;
@@ -1600,54 +1646,93 @@ class _MobileBottomNav extends StatelessWidget {
   final VoidCallback onMasTap;
   const _MobileBottomNav({required this.activeScreen, required this.navItems, required this.onNavigate, required this.onMasTap});
 
+  static const _mainSet = {'dashboard', 'cash', 'inventory', 'clientes'};
+  static const _contorno = <String, IconData>{
+    'dashboard': Icons.home_outlined,
+    'cash':      Icons.account_balance_wallet_outlined,
+    'inventory': Icons.inventory_2_outlined,
+    'clientes':  Icons.people_alt_outlined,
+  };
+
   @override
   Widget build(BuildContext context) {
-    const mainSet = {'dashboard', 'cash', 'inventory', 'clientes'};
-    final hasMas  = navItems.any((n) => !mainSet.contains(n.screen));
-    final tabs    = _kMainTabs.where((t) => navItems.any((n) => n.screen == t.screen)).toList();
+    final hasMas = navItems.any((n) => !_mainSet.contains(n.screen));
+    final tabs   = _kMainTabs.where((t) => navItems.any((n) => n.screen == t.screen)).toList();
+    final enMas  = !_mainSet.contains(activeScreen);
 
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: _MC.border)),
-        boxShadow: [BoxShadow(color: Color(0x14059669), blurRadius: 12, offset: Offset(0, -2))],
-      ),
+    return ColoredBox(
+      color: _MC.bg,
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-          child: Row(children: [
-            ...tabs.map((t) => _tab(t.screen, t.label, t.icon, activeScreen == t.screen, () => onNavigate(t.screen))),
-            if (hasMas)
-              _tab('mas', 'Más', Icons.apps_rounded, false, onMasTap),
-          ]),
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+          child: Container(
+            height: 62,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(31),
+              border: Border.all(color: _MC.light),
+              boxShadow: const [BoxShadow(color: Color(0x1A064E3B), blurRadius: 12, offset: Offset(0, 3))],
+            ),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+              for (final t in tabs)
+                _tab(Key('nav_${t.screen}'), t.label, activeScreen == t.screen ? t.icon : (_contorno[t.screen] ?? t.icon),
+                    activeScreen == t.screen, () => onNavigate(t.screen)),
+              if (hasMas)
+                ValueListenableBuilder<Map<String, dynamic>?>(
+                  valueListenable: UpdateService.updateDisponible,
+                  builder: (_, info, _) => _tab(const Key('nav_mas'), 'Más', Icons.apps_rounded, enMas, onMasTap,
+                      punto: info != null),
+                ),
+            ]),
+          ),
         ),
       ),
     );
   }
 
-  Widget _tab(String screen, String label, IconData icon, bool active, VoidCallback onTap) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            width: 44, height: 32,
-            decoration: BoxDecoration(
-              color: active ? _MC.light : Colors.transparent,
-              borderRadius: BorderRadius.circular(10),
+  Widget _tab(Key key, String label, IconData icon, bool active, VoidCallback onTap, {bool punto = false}) {
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        selected: active,
+        label: punto ? '$label, hay algo nuevo' : label,
+        excludeSemantics: true,
+        child: GestureDetector(
+          key: key,
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: SizedBox(
+            width: 60, height: 50,
+            child: Center(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                width: 56, height: 44,
+                decoration: BoxDecoration(
+                  color: active ? _MC.light : Colors.transparent,
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
+                  Icon(icon, size: 25, color: active ? _MC.mid : const Color(0xFF0F172A)),
+                  if (punto)
+                    Positioned(
+                      top: 8, right: 12,
+                      child: Container(
+                        width: 10, height: 10,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE11D48),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
             ),
-            child: Icon(icon, size: 22, color: active ? _MC.green : _MC.dim),
           ),
-          const SizedBox(height: 2),
-          Text(label, style: TextStyle(
-            fontSize: 10,
-            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-            color: active ? _MC.green : _MC.dim,
-          )),
-        ]),
+        ),
       ),
     );
   }
@@ -1664,6 +1749,20 @@ class _CuentaSheet extends StatelessWidget {
   /// sin querer a mitad de turno no saque al cajero.
   Future<void> _cerrarSesion(BuildContext context) async {
     final auth = context.read<AuthProvider>();
+    // Con la huella activa: bloquear (vuelve con la huella) o cerrar del todo.
+    if (await BiometriaService.instance.activadaPara(auth.email)) {
+      if (!context.mounted) return;
+      final s = await elegirSalida(context);
+      if (s == null || !context.mounted) return;
+      Navigator.pop(context); // cierra el menú
+      if (s == Salida.bloquear) {
+        await auth.bloquear();
+      } else {
+        await auth.logout();
+      }
+      return;
+    }
+    if (!context.mounted) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (dCtx) => AlertDialog(
@@ -1763,6 +1862,8 @@ class _CuentaSheet extends StatelessWidget {
               ]),
             ),
             const SizedBox(height: 14),
+            // Entrar con huella (solo celular Android).
+            const InterruptorHuella(),
             SizedBox(
               width: double.infinity,
               height: 48,
@@ -1787,12 +1888,26 @@ class _CuentaSheet extends StatelessWidget {
   }
 }
 
-class _MasSheet extends StatelessWidget {
+/// Para pruebas: el menú «Más» del celular con las secciones de [rol].
+@visibleForTesting
+Widget masMovilDePrueba({required String rol, required String activa,
+    required void Function(String) onNavigate, required VoidCallback onActualizar}) {
+  const principales = {'dashboard', 'cash', 'inventory', 'clientes'};
+  return _MasSheet(
+    items: _buildNavItems(rol).where((n) => !principales.contains(n.screen)).toList(),
+    activeScreen: activa, onNavigate: onNavigate, onActualizar: onActualizar);
+}
+
+/// Menú «Más» del celular: las secciones agrupadas como en el computador,
+/// cada una con una línea de para qué sirve, buscador y el aviso de versión
+/// nueva (lo que explica el punto rojo de la barra).
+class _MasSheet extends StatefulWidget {
   final List<_NavItem> items;
   final String activeScreen;
   final void Function(String) onNavigate;
-  const _MasSheet({required this.items, required this.activeScreen, required this.onNavigate});
-
+  final VoidCallback onActualizar;
+  const _MasSheet({required this.items, required this.activeScreen, required this.onNavigate,
+      required this.onActualizar});
 
   static const _colors = <String, Color>{
     'pos':          Color(0xFFD1FAE5),
@@ -1809,59 +1924,216 @@ class _MasSheet extends StatelessWidget {
     'empleados':    Color(0xFFDBEAFE),
     'separados':    Color(0xFFD1FAE5),
     'empresas':     Color(0xFFFEF9C3),
-    'configuracion':Color(0xFFF3F4F6),
+    'configuracion':Color(0xFFF1F5F9),
+  };
+
+  static const _desc = <String, String>{
+    'pos':          'Vender y cobrar',
+    'compras':      'Pedidos a proveedores y recibir mercancía',
+    'devoluciones': 'Cambios y devoluciones de clientes',
+    'separados':    'Apartados con abonos y fechas',
+    'contabilidad': 'Ventas, ganancias y cuentas',
+    'gastos':       'Lo que sale de la caja',
+    'nomina':       'Pagos a los empleados',
+    'reports':      'Reportes del turno',
+    'formatos':     'Formatos del día',
+    'bonos':        'Bonos de los vendedores',
+    'documentos':   'PDFs guardados: facturas, cierres',
+    'etiquetas':    'Imprimir etiquetas con código',
+    'empleados':    'Usuarios, roles y tiendas',
+    'empresas':     'Las tiendas de la empresa',
+    'configuracion':'Ajustes de la tienda y la app',
   };
 
   @override
+  State<_MasSheet> createState() => _MasSheetState();
+}
+
+class _MasSheetState extends State<_MasSheet> {
+  String _q = '';
+
+  static String _sinTildes(String s) => s.toLowerCase()
+      .replaceAll('á', 'a').replaceAll('é', 'e').replaceAll('í', 'i')
+      .replaceAll('ó', 'o').replaceAll('ú', 'u');
+
+  TextStyle _f(double size, FontWeight w, Color c) =>
+      GoogleFonts.inter(fontSize: size, fontWeight: w, color: c);
+
+  @override
   Widget build(BuildContext context) {
+    final q = _sinTildes(_q.trim());
+    final visibles = widget.items.where((n) => q.isEmpty
+        || _sinTildes(n.label).contains(q)
+        || _sinTildes(_MasSheet._desc[n.screen] ?? '').contains(q)).toList();
+
+    // Grupos en el orden del menú del computador.
+    final grupos = <String, List<_NavItem>>{};
+    for (final n in visibles) {
+      final s = _sectionFor(n.screen);
+      grupos.putIfAbsent(s.isEmpty ? 'OTRAS' : s, () => []).add(n);
+    }
+
     return Container(
+      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.9),
       decoration: const BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border(top: BorderSide(color: _MC.border, width: 1.5)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 40, height: 4, margin: const EdgeInsets.only(bottom: 14), decoration: BoxDecoration(color: _MC.border, borderRadius: BorderRadius.circular(2))),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Text('Todas las secciones', style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: .07, color: _MC.green)),
-        ),
-        const SizedBox(height: 16),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3, mainAxisSpacing: 14, crossAxisSpacing: 10, childAspectRatio: 0.88,
-          ),
-          itemCount: items.length,
-          itemBuilder: (_, i) {
-            final item     = items[i];
-            final isActive = item.screen == activeScreen;
-            final bg       = _colors[item.screen] ?? const Color(0xFFF3F4F6);
-            return GestureDetector(
-              onTap: () => onNavigate(item.screen),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  width: 56, height: 56,
-                  decoration: BoxDecoration(
-                    color: bg,
-                    borderRadius: BorderRadius.circular(16),
-                    border: isActive
-                        ? Border.all(color: _MC.green, width: 2)
-                        : Border.all(color: Colors.black.withOpacity(.06)),
-                    boxShadow: const [BoxShadow(color: Color(0x0A000000), blurRadius: 4, offset: Offset(0, 1))],
+      child: SafeArea(
+        top: false,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Column(children: [
+              Container(width: 40, height: 4, decoration: BoxDecoration(
+                  color: const Color(0xFFCBD5E1), borderRadius: BorderRadius.circular(2))),
+              const SizedBox(height: 12),
+              Row(children: [
+                const SizedBox(width: 4),
+                Expanded(child: Text('Más secciones', style: _f(19, FontWeight.w800, _MC.dark))),
+                Semantics(
+                  button: true, label: 'Cerrar',
+                  child: Material(
+                    color: const Color(0xFFF1F5F9),
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      key: const Key('mas_cerrar'),
+                      customBorder: const CircleBorder(),
+                      onTap: () => Navigator.of(context).pop(),
+                      child: const SizedBox(width: 40, height: 40,
+                          child: Icon(Icons.close_rounded, size: 19, color: Color(0xFF475569))),
+                    ),
                   ),
-                  child: Icon(item.icon, size: 24, color: isActive ? _MC.green : _MC.dark),
                 ),
-                const SizedBox(height: 6),
-                Text(item.label, style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, color: _MC.dark), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
               ]),
-            );
-          },
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('mas_buscar'),
+                onChanged: (v) => setState(() => _q = v),
+                style: _f(14, FontWeight.w500, const Color(0xFF0F172A)),
+                decoration: InputDecoration(
+                  hintText: 'Buscar sección',
+                  hintStyle: _f(14, FontWeight.w500, const Color(0xFF94A3B8)),
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20, color: Color(0xFF64748B)),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: Color(0xFFE2E8F0), width: 1.5)),
+                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: _MC.green, width: 1.5)),
+                ),
+              ),
+            ]),
+          ),
+          Flexible(child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+            children: [
+              ValueListenableBuilder<Map<String, dynamic>?>(
+                valueListenable: UpdateService.updateDisponible,
+                builder: (_, info, _) => info == null || q.isNotEmpty
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Material(
+                          color: const Color(0xFFECFDF5),
+                          borderRadius: BorderRadius.circular(14),
+                          child: InkWell(
+                            key: const Key('mas_actualizar'),
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: widget.onActualizar,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: _MC.border, width: 1.5)),
+                              child: Row(children: [
+                                Container(width: 10, height: 10, decoration: const BoxDecoration(
+                                    color: Color(0xFFE11D48), shape: BoxShape.circle)),
+                                const SizedBox(width: 12),
+                                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text('Versión ${info['version'] ?? 'nueva'} lista',
+                                      style: _f(13.5, FontWeight.w800, const Color(0xFF0F172A))),
+                                  Text('Toca para ver qué trae y actualizar',
+                                      style: _f(12, FontWeight.w500, const Color(0xFF475569))),
+                                ])),
+                                const Icon(Icons.chevron_right_rounded, color: _MC.mid),
+                              ]),
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+              if (visibles.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Text('No hay ninguna sección con «${_q.trim()}».', textAlign: TextAlign.center,
+                      style: _f(13, FontWeight.w500, const Color(0xFF64748B))),
+                ),
+              for (final e in grupos.entries) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+                  child: Text(e.key, style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700,
+                      color: const Color(0xFF64748B), letterSpacing: 0.5)),
+                ),
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: _MC.light)),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(children: [
+                    for (final (i, n) in e.value.indexed) _fila(n, primera: i == 0),
+                  ]),
+                ),
+              ],
+            ],
+          )),
+        ]),
+      ),
+    );
+  }
+
+  Widget _fila(_NavItem n, {required bool primera}) {
+    final aqui = n.screen == widget.activeScreen;
+    return Material(
+      color: aqui ? const Color(0xFFECFDF5) : Colors.white,
+      child: InkWell(
+        key: Key('mas_${n.screen}'),
+        onTap: () => widget.onNavigate(n.screen),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(border: primera ? null
+              : const Border(top: BorderSide(color: Color(0xFFECFDF5)))),
+          child: Row(children: [
+            Container(
+              width: 38, height: 38,
+              decoration: BoxDecoration(
+                color: _MasSheet._colors[n.screen] ?? const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Icon(n.icon, size: 20, color: _MC.mid),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(n.label, style: _f(14, FontWeight.w800, const Color(0xFF0F172A))),
+              if (_MasSheet._desc[n.screen] != null)
+                Text(_MasSheet._desc[n.screen]!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: _f(12, FontWeight.w500, const Color(0xFF475569))),
+            ])),
+            if (aqui) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(color: _MC.light, borderRadius: BorderRadius.circular(10)),
+                child: Text('Aquí', style: _f(11, FontWeight.w800, _MC.mid)),
+              ),
+            ],
+            const SizedBox(width: 6),
+            const Icon(Icons.chevron_right_rounded, size: 20, color: Color(0xFFCBD5E1)),
+          ]),
         ),
-      ]),
+      ),
     );
   }
 }

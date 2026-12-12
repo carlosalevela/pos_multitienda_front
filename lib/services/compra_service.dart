@@ -127,7 +127,58 @@ class CompraService {
     }
   }
 
+  /// Todo lo que necesita Recibir en el computador: el barrido (ya lo
+  /// tienes / se parece / nuevo), precios de hoy, existencias por tienda,
+  /// destinos, mayoreo y categorías. (respuesta, error).
+  Future<(Map<String, dynamic>?, String?)> revisar(int id) async {
+    try {
+      final res = await ApiClient.instance.get('/proveedores/compras/$id/revisar/');
+      return (Map<String, dynamic>.from(res.data as Map), null);
+    } on DioException catch (e) {
+      return (null, _extractError(e, 'No se pudo abrir la orden'));
+    } catch (_) {
+      return (null, 'No se pudo abrir la orden');
+    }
+  }
+
+  /// Lee el PDF de la factura (van los bytes). Con [proveedorId] cada
+  /// producto dice si ya lo tienes por la libreta del proveedor.
+  /// ({productos, resumen}, error).
+  Future<(Map<String, dynamic>?, String?)> leerFactura(List<int> bytes, String nombre,
+      {int? proveedorId}) async {
+    try {
+      final res = await ApiClient.instance.post(
+        '/proveedores/compras/parsear-factura/',
+        data: FormData.fromMap({
+          'archivo': MultipartFile.fromBytes(bytes, filename: nombre),
+          if (proveedorId != null) 'proveedor': '$proveedorId',
+        }),
+        options: Options(receiveTimeout: const Duration(seconds: 90)),
+      );
+      return (Map<String, dynamic>.from(res.data as Map), null);
+    } on DioException catch (e) {
+      return (null, _extractError(e, 'No se pudo leer el PDF'));
+    } catch (_) {
+      return (null, 'No se pudo leer el PDF');
+    }
+  }
+
   // ── Factura PDF del proveedor ──────────────────────────
+  /// Guarda con la orden el PDF que ya se leyó (van los bytes). null si
+  /// quedó guardado; si no, el error.
+  Future<String?> guardarFactura(int id, List<int> bytes, String nombre) async {
+    try {
+      await ApiClient.instance.post('/proveedores/compras/$id/factura/',
+          data: FormData.fromMap({'archivo': MultipartFile.fromBytes(bytes, filename: nombre)}),
+          options: Options(receiveTimeout: const Duration(seconds: 90)));
+      return null;
+    } on DioException catch (e) {
+      return _extractError(e, 'No se pudo guardar la factura');
+    } catch (_) {
+      return 'No se pudo guardar la factura';
+    }
+  }
+
   /// Sube el PDF y lo guarda con la orden. (comparación con la orden, error).
   Future<(Map<String, dynamic>?, String?)> subirFactura(int id, File archivo) async {
     try {

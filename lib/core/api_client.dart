@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'constants.dart';
+import 'token_store.dart';
 
 /// Resultado de intentar renovar la sesión.
 enum _Renovacion { lista, rechazada, sinRed }
@@ -37,14 +38,13 @@ class ApiClient {
         // ── Inyectar token ──────────────────────────────
         onRequest: (options, handler) async {
           try {
-            final prefs = await SharedPreferences.getInstance()
+            final token = await TokenStore.instance.acceso
                 .timeout(const Duration(seconds: 3));
-            final token = prefs.getString('access_token');
             if (token != null) {
               options.headers['Authorization'] = 'Bearer $token';
             }
           } catch (_) {
-            // Si SharedPreferences falla o tarda, omitir el token
+            // Si el almacén falla o tarda, omitir el token
             // pero SIEMPRE continuar — sin esto el request queda colgado
           }
           return handler.next(options);
@@ -76,8 +76,7 @@ class ApiClient {
             final opts = error.requestOptions;
             opts.extra['_retries'] = retries + 1;
             // Re-inyectar token antes de reintentar
-            final prefs = await SharedPreferences.getInstance();
-            final token = prefs.getString('access_token');
+            final token = await TokenStore.instance.acceso;
             if (token != null) opts.headers['Authorization'] = 'Bearer $token';
             try {
               final response = await dio.fetch(opts);
@@ -93,10 +92,9 @@ class ApiClient {
           if (error.response?.statusCode == 401 &&
               !esLogin &&
               opts.extra['_renovado'] != true) {
-            final prefs = await SharedPreferences.getInstance();
             final enviado = (opts.headers['Authorization'] as String?)
                 ?.replaceFirst('Bearer ', '');
-            final actual = prefs.getString('access_token');
+            final actual = await TokenStore.instance.acceso;
 
             // Si otra petición ya renovó mientras esta iba, basta reintentar
             // con el acceso nuevo.
@@ -105,7 +103,7 @@ class ApiClient {
             final r = yaRenovado ? _Renovacion.lista : await _tryRefreshToken();
 
             if (r == _Renovacion.lista) {
-              final nuevo = prefs.getString('access_token');
+              final nuevo = await TokenStore.instance.acceso;
               opts.headers['Authorization'] = 'Bearer $nuevo';
               opts.extra['_renovado'] = true;
               try {
@@ -135,8 +133,7 @@ class ApiClient {
   }
 
   static Future<_Renovacion> _renovar() async {
-    final prefs = await SharedPreferences.getInstance();
-    final refreshToken = prefs.getString('refresh_token');
+    final refreshToken = await TokenStore.instance.renovacion;
     if (refreshToken == null || refreshToken.isEmpty) {
       return _Renovacion.rechazada;
     }
@@ -156,13 +153,13 @@ class ApiClient {
       final newAccess = response.data['access'] as String?;
       if (newAccess == null) return _Renovacion.rechazada;
 
-      await prefs.setString('access_token', newAccess);
       // El servidor cambia la llave de renovación cada vez y anula la vieja:
       // hay que guardar la nueva o la próxima renovación falla.
       final newRefresh = response.data['refresh'] as String?;
-      if (newRefresh != null && newRefresh.isNotEmpty) {
-        await prefs.setString('refresh_token', newRefresh);
-      }
+      await TokenStore.instance.guardar(
+        acceso: newAccess,
+        renovacion: (newRefresh != null && newRefresh.isNotEmpty) ? newRefresh : null,
+      );
       return _Renovacion.lista;
     } on DioException catch (e) {
       final c = e.response?.statusCode;
@@ -175,9 +172,8 @@ class ApiClient {
 
   // ── Limpiar sesión al expirar ────────────────────────────
   static Future<void> _clearSession() async {
+    await TokenStore.instance.borrar();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('access_token');
-    await prefs.remove('refresh_token');
     await prefs.remove('empresa_id');       // ✅ limpiar empresa también
     await prefs.remove('empresa_nombre');
     await prefs.remove('usuario');

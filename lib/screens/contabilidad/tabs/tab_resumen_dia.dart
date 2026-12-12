@@ -5,6 +5,7 @@ import '../../../theme/app_colors.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../../models/contabilidad_models.dart';
 import '../../../providers/contabilidad_provider.dart';
+import '../../separados/calendario_sep.dart' show ModoCal, elegirFechaSep;
 
 class TabResumenDia extends StatefulWidget {
   final ContabilidadProvider cont;
@@ -82,22 +83,9 @@ class _TabResumenDiaState extends State<TabResumenDia> {
       widget.cont.cargarResumenDiario(tiendaId: widget.tiendaId, fecha: _fecha);
 
   Future<void> _seleccionarFecha() async {
-    final picked = await showDatePicker(
-      context:     context,
-      initialDate: _fecha,
-      firstDate:   DateTime(DateTime.now().year - 2),
-      lastDate:    DateTime.now(),
-      locale:      const Locale('es', 'CO'),
-      builder:     (ctx, child) => Theme(
-        data: Theme.of(ctx).copyWith(
-          colorScheme: const ColorScheme.light(
-            primary:   AppColors.secondary,
-            onPrimary: Colors.white,
-          ),
-        ),
-        child: child!,
-      ),
-    );
+    final hoy = DateTime.now();
+    final picked = await elegirFechaSep(context, hoy: hoy, inicial: _fecha, modo: ModoCal.pasado,
+        maxDias: hoy.difference(DateTime(hoy.year - 2)).inDays);
     if (picked != null && picked != _fecha) {
       setState(() => _fecha = picked);
       _cargar();

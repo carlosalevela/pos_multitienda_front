@@ -42,3 +42,8 @@ android {
 flutter {
     source = "../.."
 }
+
+// Tema AppCompat para la ventana de huella (local_auth) en Android 8 o menos.
+dependencies {
+    implementation("androidx.appcompat:appcompat:1.7.0")
+}

@@ -3384,11 +3384,13 @@ class ConteosExportMovil {
   final Map<String, ConteoExportMovil> opciones;
   final int danos;
   final int ajustes;
-  const ConteosExportMovil(this.opciones, {this.danos = 0, this.ajustes = 0});
+  /// Productos nuevos, compras recibidas y entradas «Llegó mercancía».
+  final int llegadas;
+  const ConteosExportMovil(this.opciones, {this.danos = 0, this.ajustes = 0, this.llegadas = 0});
 }
 
 /// Hojas que se pueden agregar al Excel además de Inventario.
-const hojasExtraExport = ['averias', 'danos', 'ajustes'];
+const hojasExtraExport = ['averias', 'danos', 'ajustes', 'llegadas'];
 
 class FiltroExportMovil {
   final String  alerta;      // 'todos' | 'bajo' | 'agotado'
@@ -3554,6 +3556,7 @@ class _ExportarMovilState extends State<ExportarMovil> {
     if (_hojas.contains('averias')) n++;
     if (_hojas.contains('danos') && (t?.danos ?? 0) > 0) n++;
     if (_hojas.contains('ajustes') && (t?.ajustes ?? 0) > 0) n++;
+    if (_hojas.contains('llegadas') && (t?.llegadas ?? 0) > 0) n++;
     return n;
   }
 
@@ -3916,6 +3919,9 @@ class _ExportarMovilState extends State<ExportarMovil> {
           linea,
           fila('ajustes', 'Ajustes y transferencias', movs(t?.ajustes),
               vacia: t != null && t.ajustes == 0),
+          linea,
+          fila('llegadas', 'Llegadas de mercancía', movs(t?.llegadas),
+              vacia: t != null && t.llegadas == 0),
         ]),
       ),
     ]);
@@ -4277,6 +4283,8 @@ LineaKardex describirMovimiento(MovimientoKardexMovil m) {
             i: Icons.fiber_new_outlined, ocultarObs: true),
         'importacion' => entra('Stock inicial · importado de Excel',
             i: Icons.upload_file_outlined, ocultarObs: true),
+        'reorganizar_nuevo' => entra('Llegó · plantilla de inventario',
+            i: Icons.fiber_new_outlined),
         // La nota queda solo con "antes X, ahora Y".
         'edicion'     => LineaKardex(titulo: 'Agregado al editar el producto',
             cantidad: '+$txt', tono: TonoMovil.verde, icono: Icons.edit_outlined,

@@ -24,6 +24,11 @@ class CajaProvider extends ChangeNotifier {
   double                     _gastosTotalSesion = 0;
   bool                       _cargandoGastos   = false;
 
+  // ── Cierres anteriores (pantalla del cajero) ──────────
+  List<SesionHistorial> _misCierres         = [];
+  SesionHistorial?      _ultimoCierreTienda;
+  bool                  _cargandoCierres    = false;
+
   SesionCaja?           get sesionActiva          => _sesionActiva;
   SesionCaja?           get ultimaSesionCerrada   => _ultimaSesionCerrada;
   ResumenCierre?        get resumenCierre         => _resumenCierre;
@@ -38,6 +43,11 @@ class CajaProvider extends ChangeNotifier {
   List<Map<String, dynamic>> get gastosSesion     => _gastosSesion;
   double                     get gastosTotalSesion => _gastosTotalSesion;
   bool                       get cargandoGastos   => _cargandoGastos;
+  List<SesionHistorial> get misCierres         => _misCierres;
+  /// El último turno cerrado en la tienda (de cualquier cajero): de ahí sale
+  /// la base sugerida al abrir.
+  SesionHistorial?      get ultimoCierreTienda => _ultimoCierreTienda;
+  bool                  get cargandoCierres    => _cargandoCierres;
 
 
   void limpiarMensajes() {
@@ -62,21 +72,41 @@ class CajaProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Vuelve a pedir la sesión sin poner la pantalla en "cargando": sirve
+  /// para que los totales (lo que debe haber, gastos) se pongan al día
+  /// después de registrar un gasto o de abrir la caja.
+  Future<void> refrescarSesion(int tiendaId) async {
+    if (tiendaId <= 0) return;
+    try {
+      final s = await _service.getSesionActiva(tiendaId);
+      if (s != null) {
+        _sesionActiva = s;
+        notifyListeners();
+      }
+    } catch (_) {
+      // Sin red: se queda lo que había.
+    }
+  }
+
   // ── Resumen pre-cierre ─────────────────────────────────
 
+  /// false si no se pudo traer (sin internet, o la caja ya no está abierta).
+  /// Antes devolvía true con el resumen vacío y la ventana del cierre se
+  /// quedaba en "Cargando…" para siempre.
   Future<bool> cargarResumenCierre() async {
     if (_sesionActiva == null) return false;
     _resumenCierre = null;
     notifyListeners();
+    ResumenCierre? r;
     try {
-      _resumenCierre = await _service.getResumenCierre(_sesionActiva!.id);
+      r = await _service.getResumenCierre(_sesionActiva!.id);
     } catch (_) {
-      _errorMsg = 'No se pudo cargar el resumen de cierre.';
-      notifyListeners();
-      return false;
+      r = null;
     }
+    _resumenCierre = r;
+    if (r == null) _errorMsg = 'No se pudo cargar el resumen del turno.';
     notifyListeners();
-    return true;
+    return r != null;
   }
 
   // ── Abrir caja ─────────────────────────────────────────
@@ -97,6 +127,9 @@ class CajaProvider extends ChangeNotifier {
         if (data != null) {
           _sesionActiva = SesionCaja.fromJson(data);
           _successMsg   = '✅ Caja abierta correctamente';
+          // La respuesta de abrir no trae los totales: sin esto "debe haber"
+          // salía en $0 en vez de la base.
+          await refrescarSesion(tiendaId);
         } else {
           await verificarSesion(tiendaId);
         }
@@ -136,7 +169,11 @@ class CajaProvider extends ChangeNotifier {
         observaciones:  observaciones,
       );
 
-      if (result['success'] == true) {
+      // Si se cayó internet justo después de cerrar, al reintentar el
+      // servidor dice que ya está cerrada: eso también es un cierre hecho.
+      final yaCerrada = result['success'] != true &&
+          (result['error']?.toString() ?? '').toLowerCase().contains('ya está cerrada');
+      if (result['success'] == true || yaCerrada) {
         _ultimaSesionCerrada = _sesionActiva;
         _ultimoResumenCierre = _resumenCierre;
         _ultimoMontoFinalReal = montoFinalReal;
@@ -183,6 +220,29 @@ class CajaProvider extends ChangeNotifier {
 
     _cargando = false;
     notifyListeners();
+  }
+
+  // ── Cierres anteriores del cajero y de la tienda ───────
+
+  Future<void> cargarMisCierres(int tiendaId) async {
+    _cargandoCierres = true;
+    notifyListeners();
+    try {
+      final mios = await _service.getHistorialSesiones(
+          tiendaId: tiendaId > 0 ? tiendaId : null,
+          misSesiones: true, limit: 4);
+      _misCierres = (mios['items'] as List<Map<String, dynamic>>)
+          .map(SesionHistorial.fromJson).toList();
+      final tienda = await _service.getHistorialSesiones(
+          tiendaId: tiendaId > 0 ? tiendaId : null, limit: 1);
+      final items = tienda['items'] as List<Map<String, dynamic>>;
+      _ultimoCierreTienda = items.isEmpty ? null : SesionHistorial.fromJson(items.first);
+    } catch (e) {
+      debugPrint('❌ cargarMisCierres: $e');
+    } finally {
+      _cargandoCierres = false;
+      notifyListeners();
+    }
   }
 
   // ── Limpiar historial ──────────────────────────────────
@@ -244,6 +304,8 @@ class CajaProvider extends ChangeNotifier {
         _successMsg = '✅ Gasto registrado';
         exito       = true;
         await cargarGastosSesion(sesionId);
+        // Lo que debe haber en el cajón baja con el gasto.
+        await refrescarSesion(tiendaId);
       } else {
         _errorMsg = result['error'] ?? 'Error al registrar gasto';
       }

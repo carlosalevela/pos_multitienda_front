@@ -6,7 +6,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import '../core/api_client.dart';
 
-const _currentVersion = '1.6.5';
+const _currentVersion = '1.6.6';
 
 /// Versión actual expuesta para mostrar en UI.
 const currentVersion = _currentVersion;
@@ -773,8 +773,11 @@ class _MensajeActualizacionState extends State<MensajeActualizacion> {
         width: double.infinity,
         padding: const EdgeInsets.fromLTRB(28, 28, 28, 22),
         decoration: const BoxDecoration(color: _P.menta, border: Border(bottom: BorderSide(color: _P.menta2))),
-        child: Stack(children: [
-          Column(children: [
+        // La columna ocupa todo el ancho para que el logo, el título y las
+        // versiones queden centrados en la ventana (antes quedaban corridos
+        // a la izquierda, según el largo del texto).
+        child: Stack(clipBehavior: Clip.none, children: [
+          SizedBox(width: double.infinity, child: Column(children: [
             SizedBox(
               width: 84, height: 84,
               child: Stack(clipBehavior: Clip.none, children: [
@@ -790,7 +793,7 @@ class _MensajeActualizacionState extends State<MensajeActualizacion> {
                 style: const TextStyle(fontSize: 13.5, color: _P.gris, height: 1.4)),
             const SizedBox(height: 12),
             _versiones(),
-          ]),
+          ])),
           if (!widget.obligatoria && !_descargando)
             Positioned(
               top: -14, right: -14,

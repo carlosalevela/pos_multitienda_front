@@ -15,6 +15,7 @@ import '../../../models/cuenta_bancaria.dart';
 import '../../../models/producto.dart';
 import '../../clientes/widgets/cliente_contacto.dart' show pesosCO, telefonoBonito;
 import '../../clientes/widgets/clientes_movil.dart' show CM, cf;
+import '../calendario_sep.dart';
 import 'hojas_separado_movil.dart';
 import 'separados_movil.dart';
 import 'separados_reglas.dart';
@@ -213,12 +214,7 @@ class _NuevoSeparadoMovilState extends State<NuevoSeparadoMovil> {
   // ── ③ ──
 
   Future<void> _otraFecha() async {
-    final f = await showDatePicker(
-      context: context,
-      initialDate: _fecha,
-      firstDate: soloDia(_hoy),
-      lastDate: soloDia(_hoy).add(const Duration(days: 365)),
-    );
+    final f = await elegirFechaSep(context, hoy: _hoy, inicial: _fecha);
     if (f != null && mounted) {
       setState(() {
         _fecha = f;

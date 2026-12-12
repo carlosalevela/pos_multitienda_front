@@ -163,7 +163,7 @@ void main() {
         return r'C:\Users\Tienda\Downloads\' + nombre;
       },
       elegirArchivo: () async => (bytes: [9, 9], nombre: 'plantilla_llena.xlsx'),
-      subir: (tienda, bytes, nombre, aplicar) async {
+      subir: (tienda, bytes, nombre, aplicar, unir) async {
         subidas.add((tienda, nombre, aplicar));
         return {'success': true, 'data': aplicar ? _guardado() : _revision()};
       },
@@ -219,7 +219,7 @@ void main() {
       descargar: (_) async => {'success': true, 'bytes': <int>[]},
       guardarArchivo: (_, n) async => n,
       elegirArchivo: () async => (bytes: [1], nombre: 'p.xlsx'),
-      subir: (_, _, _, _) async => {'success': true, 'data': _revision(errores: [
+      subir: (_, _, _, _, _) async => {'success': true, 'data': _revision(errores: [
         'Separar por diseño, fila 20 (COLLAR): falta la cantidad.',
         'Productos nuevos, fila 7 (ARETE): falta el precio de venta.',
       ])},
@@ -243,7 +243,7 @@ void main() {
       descargar: (_) async => {'success': true, 'bytes': <int>[]},
       guardarArchivo: (_, n) async => n,
       elegirArchivo: () async => (bytes: [1], nombre: 'p.xlsx'),
-      subir: (_, _, _, _) async => {'success': false,
+      subir: (_, _, _, _, _) async => {'success': false,
           'error': 'Esta plantilla es de NOVACENTRO, no de CONSENTIDA BOUTIQUE 27. Súbela en esa tienda.'},
     ));
     await t.tap(find.byKey(const Key('subir')));
@@ -262,7 +262,7 @@ void main() {
       descargar: (_) async => {'success': true, 'bytes': <int>[]},
       guardarArchivo: (_, n) async => n,
       elegirArchivo: () async => (bytes: [1], nombre: 'plantilla_inventario_consentida_boutique_27_llena.xlsx'),
-      subir: (_, _, _, _) async => {'success': true, 'data': _revision()},
+      subir: (_, _, _, _, _) async => {'success': true, 'data': _revision()},
     ), ancho: 390, alto: 2200);
     expect(t.takeException(), isNull);
     await t.tap(find.byKey(const Key('subir')));
@@ -270,6 +270,56 @@ void main() {
     expect(t.takeException(), isNull);
     expect(find.text('Separar por diseño (3)'), findsOneWidget);
     await _foto(t, 'reorganizar_movil.png');
+  });
+
+  testWidgets('un nuevo que se parece a uno que ya existe: hay que decidir antes de guardar', (t) async {
+    final unidos = <Map<String, int>>[];
+    Map<String, dynamic> conParecido() {
+      final r = _revision();
+      final n = r['nuevos'] as List;
+      n[0] = <String, Object?>{...(n[0] as Map).cast<String, Object?>(), 'fila': 5, 'parecidos': [
+        {'id': 90, 'nombre': 'Collar perla corazón dorado', 'codigo': '30015111', 'precio': 24900,
+         'categoria': 'Accesorios', 'parecido': 0.97, 'en_tienda': 3, 'en_otras': 5},
+      ]};
+      n[1] = <String, Object?>{...(n[1] as Map).cast<String, Object?>(), 'fila': 6, 'parecidos': []};
+      return r;
+    }
+    await _montar(t, ReorganizarInventarioScreen(
+      tiendas: _tiendas,
+      tiendaInicial: 1,
+      pestana: 1,
+      cargar: () async => {'success': true, 'data': _corregir()},
+      accion: (_, _) async => {'success': true, 'data': <String, dynamic>{}},
+      descargar: (_) async => {'success': true, 'bytes': <int>[]},
+      guardarArchivo: (_, n) async => n,
+      elegirArchivo: () async => (bytes: [9], nombre: 'plantilla_llena.xlsx'),
+      subir: (_, _, _, aplicar, unir) async {
+        if (aplicar) unidos.add(unir);
+        return {'success': true, 'data': aplicar ? _guardado() : conParecido()};
+      },
+    ));
+    await t.tap(find.byKey(const Key('subir')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('nuevo_parecido_5')), findsOneWidget);
+    expect(find.textContaining('Falta decidir 1 producto'), findsOneWidget);
+    expect(t.widget<FilledButton>(find.byKey(const Key('guardar'))).onPressed, isNull);
+    expect(find.textContaining('3 und aquí · 5 en otras'), findsOneWidget);
+    await _foto(t, 'reorganizar_parecido.png');
+
+    await t.ensureVisible(find.byKey(const Key('unir_5_90')));
+    await t.pumpAndSettle();
+    await _foto(t, 'reorganizar_parecido_tarjeta.png');
+    await t.tap(find.byKey(const Key('unir_5_90')));
+    await t.pumpAndSettle();
+    expect(find.text('1 se suman a uno que ya tienes'), findsOneWidget);
+    expect(find.text('4 con código nuevo'), findsOneWidget, reason: 'eran 5, uno ya tiene código');
+    await t.tap(find.byKey(const Key('guardar')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Se crean 1 productos nuevos'), findsOneWidget);
+    expect(find.textContaining('1 producto de la hoja nueva es uno que ya tienes'), findsOneWidget);
+    await t.tap(find.byKey(const Key('confirmar_guardar')));
+    await t.pumpAndSettle();
+    expect(unidos.single, {'5': 90});
   });
 
   group('Corregir aquí', () {
@@ -285,7 +335,7 @@ void main() {
         descargar: (_) async => {'success': true, 'bytes': <int>[]},
         guardarArchivo: (_, n) async => n,
         elegirArchivo: () async => null,
-        subir: (_, _, _, _) async => {'success': true, 'data': _revision()},
+        subir: (_, _, _, _, _) async => {'success': true, 'data': _revision()},
         cargar: () async => {'success': true, 'data': _corregir()},
         accion: (ruta, cuerpo) async {
           hechas.add((ruta, cuerpo));

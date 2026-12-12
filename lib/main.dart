@@ -8,6 +8,7 @@ import 'providers/auth_provider.dart';
 import 'services/barcode_service.dart';
 import 'services/update_service.dart';
 import 'screens/login/login_screen.dart';
+import 'screens/login/bloqueo_huella.dart';
 import 'screens/home/home_screen.dart';
 import 'core/constants.dart';
 import 'providers/pos_provider.dart';
@@ -103,7 +104,8 @@ class MyApp extends StatelessWidget {
       // (en todas las pantallas y roles, sin tapar nada).
       builder: (context, child) => ColoredBox(
         color: Colors.white,
-        child: SafeArea(child: AvisoActualizacion(child: child!)),
+        // Con la huella activa (celular), el candado tapa la app al abrirla.
+        child: SafeArea(child: AvisoActualizacion(child: CandadoHuella(child: child!))),
       ),
       home: const AuthGate(),
     );
@@ -152,6 +154,13 @@ class _AuthGateState extends State<AuthGate> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         config.asegurarCargada(tiendaId, empresaId: empresaId);
+      });
+    }
+
+    // Recién entró con contraseña: ofrecer la huella (una vez, solo celular).
+    if (auth.consumirRecienEntro()) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ofrecerHuella(context);
       });
     }
 

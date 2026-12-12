@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../core/api_client.dart';
+import '../core/token_store.dart';
 
 class EmpleadoService {
   String _extractError(DioException e, String fallback) {
@@ -121,8 +121,7 @@ class EmpleadoService {
     required String passwordNuevo,
   }) async {
     try {
-      final prefs   = await SharedPreferences.getInstance();
-      final refresh = prefs.getString('refresh_token') ?? '';
+      final refresh = await TokenStore.instance.renovacion ?? '';
 
       final r = await ApiClient.instance.post(
         '/auth/cambiar-password/',
