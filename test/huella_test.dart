@@ -17,6 +17,7 @@ import 'package:pos_multitienda_app/core/api_client.dart';
 import 'package:pos_multitienda_app/core/token_store.dart';
 import 'package:pos_multitienda_app/providers/auth_provider.dart';
 import 'package:pos_multitienda_app/screens/login/bloqueo_huella.dart';
+import 'package:pos_multitienda_app/screens/login/cielo_del_dia.dart';
 import 'package:pos_multitienda_app/services/biometria_service.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -183,7 +184,9 @@ void main() {
     _srv = _Servidor();
     ApiClient.instance.httpClientAdapter = _srv;
     TokenStore.instance.usarAlmacen(null);
+    relojCielo = () => DateTime(2026, 12, 12, 20, 45);
   });
+  tearDown(() => relojCielo = DateTime.now);
 
   testWidgets('al abrir: pide la huella sola y entra', (t) async {
     _h.respuestas.add(ResultadoHuella.ok);
@@ -199,6 +202,8 @@ void main() {
     expect(find.text('Hola, Ana'), findsOneWidget, reason: 'primer nombre, bien escrito');
     expect(find.text('¿No eres Ana? Cambiar de usuario'), findsOneWidget);
     expect(find.text('Supervisor · Tienda Centro'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('hb_hora')), matching: find.text('Buenas noches · 8:45 p. m.')),
+        findsOneWidget, reason: 'el cielo de la noche');
     expect(find.byKey(const Key('hb_aviso')), findsNothing, reason: 'cancelar no es un error');
     // Lo de abajo no se puede tocar.
     expect(find.ancestor(of: find.byKey(const Key('inicio')),

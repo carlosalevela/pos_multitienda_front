@@ -289,10 +289,12 @@ void main() {
     await t.pump(const Duration(milliseconds: 350));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('cl_aviso_dueno')), findsOneWidget);
-    expect(find.text('Ese celular ya es de otro cliente'), findsOneWidget);
+    expect(find.text('Cambia el celular o elige a Marco'), findsOneWidget);
     await _foto(t, 'cl_2_repetido.png');
 
-    await t.enterText(find.byKey(const Key('cl_celular')), '3150000009');
+    await t.tap(find.byKey(const Key('cl_celular')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('cl_celular')), '315 000 0009');
     await t.pump(const Duration(milliseconds: 350));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('cl_aviso_dueno')), findsNothing);
@@ -315,6 +317,77 @@ void main() {
     expect(s.creados.single['cedula_nit'], '52000111');
     expect(s.creados.single.containsKey('limite_credito'), isFalse);
     expect(elegido?.id, 99);
+  });
+
+  testWidgets('crear cliente sin cédula: tips, «Así queda» y lo que se envía', (t) async {
+    final s = _Clientes();
+    Cliente? elegido;
+    await _montar(t, (ctx) async => elegido = await elegirClientePos(ctx, s.svc));
+    await t.tap(find.byKey(const Key('cl_ir_crear')));
+    await t.pumpAndSettle();
+    // Computador: panel de tips al lado; el tip del nombre debajo del campo.
+    expect(find.byKey(const Key('cl_panel_tips')), findsOneWidget);
+    expect(find.textContaining('¿A nombre de quién lo dejo?'), findsOneWidget);
+    expect(find.text('Escribe el nombre y el celular para crearlo'), findsOneWidget);
+    expect(find.text('Falta el nombre'), findsOneWidget);
+
+    await t.enterText(find.byKey(const Key('cl_nombre')), 'Ana');
+    await t.enterText(find.byKey(const Key('cl_apellido')), 'Gómez');
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('cl_celular')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('cl_celular')), '315 000 0009');
+    await t.pump(const Duration(milliseconds: 350));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('cl_tip_celular')), findsOneWidget);
+    // La cédula se ve sin abrir nada y dice que es opcional.
+    await t.tap(find.byKey(const Key('cl_cedula')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('cl_tip_cedula')), findsOneWidget);
+    expect(find.byKey(const Key('cl_tip_celular')), findsNothing);
+    expect(find.text('Ana Gómez'), findsOneWidget);
+    expect(find.text('315 000 0009 · Sin cédula'), findsOneWidget);
+    expect(find.text('Crear y elegir'), findsOneWidget);
+    await _foto(t, 'cl_4_sin_cedula.png');
+
+    // El servidor viejo pedía la cédula en inglés: se muestra en español.
+    s.errorCrear = 'This field is required.';
+    await t.tap(find.byKey(const Key('cl_crear')));
+    await t.pumpAndSettle();
+    expect(find.text('Falta un dato obligatorio. Revisa el nombre y el celular.'), findsOneWidget);
+
+    s.errorCrear = null;
+    await t.tap(find.byKey(const Key('cl_crear')));
+    await t.pumpAndSettle();
+    final d = s.creados.single;
+    expect(d['nombre'], 'Ana');
+    expect(d['apellido'], 'Gómez');
+    expect(d['telefono'], '3150000009');
+    expect(d.containsKey('cedula_nit'), isFalse);
+    expect(elegido?.id, 99);
+  });
+
+  testWidgets('crear cliente en pantalla angosta: sin panel, con el tip del campo', (t) async {
+    final s = _Clientes();
+    await _montar(t, (ctx) async => elegirClientePos(ctx, s.svc), tam: const Size(420, 860));
+    expect(t.takeException(), isNull); // la lista de buscar cabe en el celular
+    await t.tap(find.byKey(const Key('cl_ir_crear')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('cl_panel_tips')), findsNothing);
+    expect(find.textContaining('¿A nombre de quién lo dejo?'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('cl_nombre')), 'Ana');
+    await t.tap(find.byKey(const Key('cl_cedula')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('cl_tip_cedula')), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await _foto(t, 'cl_5_angosta.png');
+  });
+
+  test('errores del servidor en palabras del cajero', () {
+    expect(errorClienteLegible(null), startsWith('No se pudo crear el cliente'));
+    expect(errorClienteLegible('This field is required.'), 'Falta un dato obligatorio. Revisa el nombre y el celular.');
+    expect(errorClienteLegible('Ya existe un cliente con esta cédula/NIT en tu empresa.'),
+        'Ya existe un cliente con esta cédula/NIT en tu empresa.');
   });
 
   testWidgets('crear cliente: «Elegir a Marco» desde el aviso', (t) async {

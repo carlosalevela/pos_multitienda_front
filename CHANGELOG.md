@@ -1,5 +1,16 @@
 # Cambios
 
+## 1.6.7
+
+### Entrada con el cielo de la hora
+- **El login cambia con la hora:** verde clarito al amanecer, cálido al mediodía, naranja al atardecer y verde oscuro con luna y estrellas de noche. Los colores pasan poco a poco y se revisan cada minuto y al volver a la app. El saludo, el título y el mensaje del día también cambian («¿Cerramos bien el día?» de noche).
+- **Computador:** el cielo ocupa toda la pantalla con la tiendita en las colinas; el saludo y la fecha con la hora a la izquierda y la tarjeta para entrar a la derecha. En pantallas más angostas todo queda en el centro.
+- **Celular:** la bienvenida, el formulario y la pantalla de la huella usan el mismo cielo arriba y la tarjeta clara abajo.
+
+### Cliente nuevo en el POS (computador)
+- **Más fácil de llenar:** nombre, apellido y celular (lo que se buscó ya llega puesto); la cédula es opcional. A la derecha, consejos para el cajero (pedir el celular para el recibo por WhatsApp, cuándo vale la pena la cédula) y abajo «Así queda» con el cliente como se va a guardar. El límite de crédito va en «Más datos». Si el celular ya es de otro cliente, avisa y deja elegirlo en vez de crear uno repetido. Los errores del servidor salen en palabras del cajero.
+- **Corregido:** crear un cliente sin cédula salía «This field is required». Ahora la cédula es opcional de verdad (también en el servidor); si se escribe, sigue sin poder repetirse.
+
 ## 1.6.6
 
 ### Entrar con huella (celular Android)

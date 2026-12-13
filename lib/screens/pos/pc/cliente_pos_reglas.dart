@@ -86,3 +86,17 @@ Cliente? duenoDelCelular(String celular, List<Cliente> encontrados) {
 }
 
 String inicialDe(Cliente c) => c.nombre.trim().isEmpty ? '?' : c.nombre.trim()[0].toUpperCase();
+
+/// El error del servidor en palabras del cajero (Django responde en inglés
+/// cuando falta un campo).
+String errorClienteLegible(String? error) {
+  final t = (error ?? '').trim();
+  if (t.isEmpty) return 'No se pudo crear el cliente. Revisa el internet e intenta otra vez.';
+  final l = t.toLowerCase();
+  if (l.contains('this field is required') || l.contains('may not be blank') || l.contains('may not be null')) {
+    return 'Falta un dato obligatorio. Revisa el nombre y el celular.';
+  }
+  if (l.contains('valid email')) return 'El correo no es válido.';
+  if (l.contains('ensure this field has no more than')) return 'Uno de los datos es demasiado largo.';
+  return t;
+}

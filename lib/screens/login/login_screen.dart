@@ -2,11 +2,13 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/update_service.dart' show UpdateService, currentVersion;
+import 'cielo_del_dia.dart';
 
 Future<void> _abrirWhatsAppAdmin() async {
   const url = 'https://wa.me/573167525926';
@@ -21,44 +23,19 @@ Future<void> _abrirWhatsAppAdmin() async {
 // PALETA
 // ─────────────────────────────────────────────────────────────
 class _C {
-  // Fondo general y paneles (desktop)
-  static const bodyBg      = Color(0xFFF5F7F8);
-  static const leftBg      = Color(0xFFF0FDF4);
-  static const leftBorder  = Color(0xFFBBF7D0);
-  static const rightBg     = Color(0xFFFFFFFF);
-
   // Textos
-  static const textPrimary = Color(0xFF111827);
-  static const textSecond  = Color(0xFF6B7280);
-  static const textHint    = Color(0xFF9CA3AF);
+  static const textPrimary = Color(0xFF0F1A14);
+  static const textSecond  = Color(0xFF4F5F57);
+  static const textHint    = Color(0xFF6B7A73);
 
   // Verde marca
-  static const green       = Color(0xFF61DDAA);
   static const greenDark   = Color(0xFF0B7A53);
   static const greenMid    = Color(0xFF0F9B6A);
-  static const greenLight  = Color(0xFFE8FFF4);
-  static const greenBorder = Color(0xFF61DDAA);
-
-  // Índigo (reportes)
-  static const indigo      = Color(0xFF3730A3);
-  static const indigoLight = Color(0xFFEEF2FF);
-  static const indigoBorder= Color(0xFFA5B4FC);
-
-  // Ámbar (cambios)
-  static const amber       = Color(0xFFB45309);
-  static const amberLight  = Color(0xFFFEF3C7);
-  static const amberBorder = Color(0xFFFCD34D);
-
-  // Morado (roles)
-  static const purple      = Color(0xFF7C3AED);
-  static const purpleLight = Color(0xFFF5F3FF);
-  static const purpleBorder= Color(0xFFC4B5FD);
+  static const boton       = Color(0xFF006C49);
 
   // Inputs / error
-  static const surface     = Color(0xFFF5F7FA);
-  static const borderColor = Color(0xFFE2E8F0);
+  static const borderColor = Color(0xFFD5DED9);
   static const error       = Color(0xFFD32F2F);
-
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -103,10 +80,9 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final auth     = context.watch<AuthProvider>();
-    final size     = MediaQuery.of(context).size;
-    final isMobile = size.width < 600;
+    final isMobile = MediaQuery.of(context).size.width < 600;
 
-    final formPanel = _FormPanel(
+    final d = _DatosForm(
       formKey:         _formKey,
       userCtrl:        _userCtrl,
       passCtrl:        _passCtrl,
@@ -117,57 +93,11 @@ class _LoginScreenState extends State<LoginScreen> {
       onLogin:         _login,
     );
 
-    if (isMobile) {
-      return _MobileLoginLayout(
-        formKey:         _formKey,
-        userCtrl:        _userCtrl,
-        passCtrl:        _passCtrl,
-        passFocus:       _passFocus,
-        obscure:         _obscure,
-        auth:            auth,
-        onToggleObscure: () => setState(() => _obscure = !_obscure),
-        onLogin:         _login,
-      );
-    }
-
-    return Scaffold(
-      backgroundColor: _C.bodyBg,
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 1060),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.10),
-                  blurRadius: 48,
-                  offset: const Offset(0, 16),
-                ),
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: SizedBox(
-                height: 660,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(flex: 46, child: const _LeftPanel()),
-                    Expanded(flex: 54, child: formPanel),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    // El cielo vuelve a leer la hora cada minuto y al volver a la app.
+    return CieloVivo(
+      builder: (context, ahora) => isMobile
+          ? _MobileLoginLayout(d: d, ahora: ahora)
+          : _LoginEscritorio(d: d, ahora: ahora),
     );
   }
 }
@@ -243,203 +173,9 @@ class _LogoMark extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────
-// DECORACIÓN DE FONDO MÓVIL  (círculos — fondo verde claro)
+// LO QUE COMPARTEN LAS PANTALLAS
 // ─────────────────────────────────────────────────────────────
-class _LightBgCirclesPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    void circle(double cx, double cy, double r, Color color, double opacity) {
-      canvas.drawCircle(
-        Offset(cx, cy), r,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5
-          ..color = color.withOpacity(opacity),
-      );
-    }
-
-    circle(size.width * 1.05, size.height * -0.05, size.width * 0.59,
-        const Color(0xFF059669), 0.14);
-    circle(size.width * 1.05, size.height * -0.05, size.width * 0.92,
-        const Color(0xFF14B8A6), 0.09);
-    circle(size.width * -0.09, size.height * 0.75, size.width * 0.33,
-        const Color(0xFF84CC16), 0.11);
-    circle(size.width * 0.10, size.height * 0.14, size.width * 0.20,
-        const Color(0xFF059669), 0.08);
-  }
-
-  @override
-  bool shouldRepaint(_) => false;
-}
-
-// ─────────────────────────────────────────────────────────────
-// PILL DE SALUDO
-// ─────────────────────────────────────────────────────────────
-class _GreetingPill extends StatelessWidget {
-  final String text;
-  final IconData icon;
-  const _GreetingPill({
-    required this.text,
-    this.icon = Icons.wb_sunny_rounded,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
-      decoration: BoxDecoration(
-        color: const Color(0xFFECFDF5),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFA7F3D0), width: 1.5),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: const Color(0xFF059669)),
-          const SizedBox(width: 5),
-          Text(
-            text,
-            style: GoogleFonts.inter(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              color: const Color(0xFF059669),
-              letterSpacing: 0.3,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-// LOGO CON ORBIT RING Y BADGES
-// ─────────────────────────────────────────────────────────────
-class _OrbitLogo extends StatelessWidget {
-  const _OrbitLogo();
-
-  Widget _badge({
-    required String label,
-    required IconData icon,
-    double? top,
-    double? bottom,
-    double? left,
-    double? right,
-  }) {
-    return Positioned(
-      top: top,
-      bottom: bottom,
-      left: left,
-      right: right,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF059669).withOpacity(0.18),
-              blurRadius: 10,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 10, color: const Color(0xFF059669)),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: GoogleFonts.inter(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF059669),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 150,
-      height: 150,
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: [
-          // Orbit ring
-          Container(
-            width: 136,
-            height: 136,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: const Color(0xFF059669).withOpacity(0.25),
-                width: 1.5,
-              ),
-            ),
-          ),
-          // Logo
-          const _LogoMark(size: 92),
-          // Badges
-          _badge(
-            label: 'Ventas',
-            icon: Icons.shopping_cart_rounded,
-            top: 2,
-            right: -18,
-          ),
-          _badge(
-            label: 'Turnos',
-            icon: Icons.access_time_filled_rounded,
-            bottom: 8,
-            right: -12,
-          ),
-          _badge(
-            label: 'Caja',
-            icon: Icons.credit_card_rounded,
-            bottom: 8,
-            left: -12,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-// FONDO HERO MÓVIL (compartido por bienvenida y login)
-// ─────────────────────────────────────────────────────────────
-Widget _mobileHeroFondo() {
-  return Stack(
-    children: [
-      Positioned.fill(
-        child: DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFFECFDF5), Color(0xFFD1FAE5), Color(0xFFCCFBF1)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              stops: [0.0, 0.45, 1.0],
-            ),
-          ),
-        ),
-      ),
-      Positioned.fill(
-        child: CustomPaint(painter: _LightBgCirclesPainter()),
-      ),
-    ],
-  );
-}
-
-// ─────────────────────────────────────────────────────────────
-// LAYOUT MÓVIL — controlador de dos vistas
-// ─────────────────────────────────────────────────────────────
-class _MobileLoginLayout extends StatefulWidget {
+class _DatosForm {
   final GlobalKey<FormState> formKey;
   final TextEditingController userCtrl, passCtrl;
   final FocusNode passFocus;
@@ -447,7 +183,7 @@ class _MobileLoginLayout extends StatefulWidget {
   final AuthProvider auth;
   final VoidCallback onToggleObscure, onLogin;
 
-  const _MobileLoginLayout({
+  const _DatosForm({
     required this.formKey,
     required this.userCtrl,
     required this.passCtrl,
@@ -457,6 +193,288 @@ class _MobileLoginLayout extends StatefulWidget {
     required this.onToggleObscure,
     required this.onLogin,
   });
+}
+
+/// Cédula, contraseña, error y «Ingresar».
+class _CamposLogin extends StatelessWidget {
+  final _DatosForm d;
+  final bool autofocus;
+  const _CamposLogin({required this.d, this.autofocus = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _Label(text: 'CÉDULA O CORREO'),
+        const SizedBox(height: 6),
+        _Field(
+          controller:      d.userCtrl,
+          hint:            'Cédula o correo electrónico',
+          icon:            Icons.badge_outlined,
+          keyboardType:    TextInputType.text,
+          textInputAction: TextInputAction.next,
+          autofocus:       autofocus,
+          onSubmit:        (_) => FocusScope.of(context).requestFocus(d.passFocus),
+          validator: (v) {
+            if (v == null || v.isEmpty) return 'Ingresa tu cédula o correo';
+            return null;
+          },
+        ),
+        const SizedBox(height: 16),
+        const _Label(text: 'CONTRASEÑA'),
+        const SizedBox(height: 6),
+        _Field(
+          controller:      d.passCtrl,
+          hint:            '••••••••',
+          icon:            Icons.lock_outline_rounded,
+          obscureText:     d.obscure,
+          focusNode:       d.passFocus,
+          textInputAction: TextInputAction.done,
+          onSubmit:        (_) { if (!d.auth.isLoading) d.onLogin(); },
+          suffixIcon: IconButton(
+            tooltip: d.obscure ? 'Ver contraseña' : 'Ocultar contraseña',
+            icon: Icon(
+              d.obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+              size: 18, color: _C.textHint,
+            ),
+            onPressed: d.onToggleObscure,
+          ),
+          validator: (v) {
+            if (v == null || v.isEmpty) return 'Ingresa tu contraseña';
+            if (v.length < 6)           return 'Mínimo 6 caracteres';
+            return null;
+          },
+        ),
+        if (d.auth.errorMsg.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          _ErrorBox(msg: d.auth.errorMsg),
+        ],
+        const SizedBox(height: 20),
+        _LoginButton(loading: d.auth.isLoading, onPressed: d.onLogin),
+      ],
+    );
+  }
+}
+
+/// «¿Problemas para ingresar? Contacta al administrador»
+class _Ayuda extends StatelessWidget {
+  final String enlace;
+  const _Ayuda({this.enlace = 'Contacta al administrador'});
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      children: [
+        Text('¿Problemas para ingresar? ',
+            style: GoogleFonts.inter(fontSize: 13, color: _C.textSecond)),
+        MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: _abrirWhatsAppAdmin,
+            child: Text(enlace,
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  color: _C.greenDark,
+                  fontWeight: FontWeight.w700,
+                  decoration: TextDecoration.underline,
+                  decorationColor: _C.greenDark,
+                )),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// «v1.6.7 — al día». Tocarla busca si hay una nueva.
+class _Version extends StatelessWidget {
+  const _Version();
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Map<String, dynamic>?>(
+      valueListenable: UpdateService.updateDisponible,
+      builder: (ctx, info, _) {
+        final hayUpdate = info != null;
+        return MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: hayUpdate
+                ? () => UpdateService.mostrarDialogo(ctx)
+                : UpdateService.verificarAhora,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  hayUpdate ? Icons.system_update_rounded : Icons.check_circle_rounded,
+                  size: 12,
+                  color: hayUpdate ? const Color(0xFFDC2626) : _C.greenMid,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  hayUpdate
+                      ? 'v$currentVersion → v${info['version']} disponible'
+                      : 'v$currentVersion — al día',
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    color: hayUpdate ? const Color(0xFFDC2626) : _C.textSecond,
+                    fontWeight: hayUpdate ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Pastilla con el saludo («Buenos días», «Buenas noches · 8:45 p. m.»).
+class _Pastilla extends StatelessWidget {
+  final String texto;
+  final IconData icono;
+  final Color fondo, borde, color;
+  final double tam;
+  const _Pastilla({
+    super.key,
+    required this.texto,
+    required this.icono,
+    required this.fondo,
+    required this.borde,
+    required this.color,
+    this.tam = 12.5,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: tam * 1.05, vertical: tam * .5),
+      decoration: BoxDecoration(
+        color: fondo,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: borde, width: 1.5),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icono, size: tam + 2, color: color),
+          const SizedBox(width: 6),
+          Text(texto,
+              style: GoogleFonts.inter(fontSize: tam, fontWeight: FontWeight.w700, color: color)),
+        ],
+      ),
+    );
+  }
+}
+
+/// El logo con un aro de vidrio alrededor (encima del cielo).
+class _LogoConAro extends StatelessWidget {
+  final double size;
+  final Color aro;
+  const _LogoConAro({required this.size, required this.aro});
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(size * .28),
+        boxShadow: [BoxShadow(color: aro, spreadRadius: size * .11)],
+      ),
+      child: _LogoMark(size: size),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// CELULAR: cielo arriba y tarjeta abajo
+// ─────────────────────────────────────────────────────────────
+
+/// Cielo arriba (alto [fraccion] de la pantalla) y la tarjeta abajo. Si
+/// no cabe (teclado abierto), todo se desliza.
+class _CieloYTarjeta extends StatelessWidget {
+  final DateTime ahora;
+  final double fraccion, minimo;
+  final Widget arriba;
+  final List<Widget> tarjeta, pie;
+  final EdgeInsets relleno;
+  const _CieloYTarjeta({
+    required this.ahora,
+    required this.fraccion,
+    required this.minimo,
+    required this.arriba,
+    required this.tarjeta,
+    required this.pie,
+    this.relleno = const EdgeInsets.fromLTRB(28, 16, 28, 22),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tarjetaDe(ahora);
+    return Scaffold(
+      backgroundColor: t.fondo,
+      body: LayoutBuilder(builder: (context, c) {
+        final alto = math.max(minimo, c.maxHeight * fraccion);
+        return SingleChildScrollView(
+          child: Column(
+            children: [
+              SizedBox(
+                height: alto,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    // El cielo sigue un poco debajo de la tarjeta: se ve en
+                    // las esquinas redondas.
+                    Positioned(
+                      left: 0, right: 0, top: 0, height: alto + 50,
+                      child: CustomPaint(painter: PintorCielo(hora: ahora, tamAstro: 52)),
+                    ),
+                    Positioned.fill(
+                      child: SafeArea(bottom: false, child: Center(child: arriba)),
+                    ),
+                  ],
+                ),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(minHeight: math.max(0, c.maxHeight - alto)),
+                child: Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: t.fondo,
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+                  ),
+                  padding: relleno,
+                  child: SafeArea(
+                    top: false,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Column(crossAxisAlignment: CrossAxisAlignment.start, children: tarjeta),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 20),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: pie),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      }),
+    );
+  }
+}
+
+class _MobileLoginLayout extends StatefulWidget {
+  final _DatosForm d;
+  final DateTime ahora;
+  const _MobileLoginLayout({required this.d, required this.ahora});
 
   @override
   State<_MobileLoginLayout> createState() => _MobileLoginLayoutState();
@@ -472,879 +490,183 @@ class _MobileLoginLayoutState extends State<_MobileLoginLayout> {
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 420),
       transitionBuilder: (child, animation) => SlideTransition(
-        position: Tween<Offset>(
-          begin: const Offset(0, 1),
-          end: Offset.zero,
-        ).animate(CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-        )),
+        position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero)
+            .animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
         child: child,
       ),
       child: _enForm
-          ? _MobileFormView(
-              key: const ValueKey('form'),
-              formKey:         widget.formKey,
-              userCtrl:        widget.userCtrl,
-              passCtrl:        widget.passCtrl,
-              passFocus:       widget.passFocus,
-              obscure:         widget.obscure,
-              auth:            widget.auth,
-              onToggleObscure: widget.onToggleObscure,
-              onLogin:         widget.onLogin,
-            )
-          : _MobileWelcomeView(
-              key: const ValueKey('welcome'),
-              onIniciar: _irAForm,
-            ),
+          ? _MobileFormView(key: const ValueKey('form'), d: widget.d, ahora: widget.ahora)
+          : _MobileWelcomeView(key: const ValueKey('welcome'), ahora: widget.ahora, onIniciar: _irAForm),
     );
   }
 }
 
-// ─────────────────────────────────────────────────────────────
-// VISTA BIENVENIDA (primera pantalla móvil)
-// ─────────────────────────────────────────────────────────────
+// ── Bienvenida (primera pantalla del celular)
 class _MobileWelcomeView extends StatelessWidget {
+  final DateTime ahora;
   final VoidCallback onIniciar;
-  const _MobileWelcomeView({super.key, required this.onIniciar});
-
-  static String _saludo() {
-    final h = DateTime.now().hour;
-    if (h >= 5 && h < 12)   return 'Buenos días';
-    if (h >= 12 && h <= 19) return 'Buenas tardes';
-    return 'Buenas noches';
-  }
-
-  static const _msgs = [
-    '¡Que las ventas de hoy superen las de ayer!',
-    'Cada cliente es una oportunidad. ¡Adelante!',
-    '¡Buen turno! El equipo cuenta contigo.',
-    'Un gran día comienza con una gran actitud.',
-    'Hoy es un buen día para cerrar con todo.',
-    '¡Arranca fuerte! El turno es tuyo.',
-    '¡Que fluya la caja hoy! Mucho éxito.',
-  ];
-  static const _dias  = [
-    'Domingo', 'Lunes', 'Martes', 'Miércoles',
-    'Jueves', 'Viernes', 'Sábado',
-  ];
-  static const _meses = [
-    'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
-    'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic',
-  ];
+  const _MobileWelcomeView({super.key, required this.ahora, required this.onIniciar});
 
   @override
   Widget build(BuildContext context) {
-    final now    = DateTime.now();
-    final diaTxt = '${_dias[now.weekday % 7]}, ${now.day} de ${_meses[now.month - 1]}';
-    final msgTxt = _msgs[now.weekday % 7];
+    final c = cieloDe(ahora);
+    final t = tarjetaDe(ahora);
+    final x = textosDe(ahora);
+    final icono = iconoDe(ahora);
 
-    return Scaffold(
-      body: Stack(
+    return _CieloYTarjeta(
+      ahora: ahora,
+      fraccion: .49,
+      minimo: 300,
+      relleno: const EdgeInsets.fromLTRB(28, 14, 28, 22),
+      arriba: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          _mobileHeroFondo(),
-          Column(
-            children: [
-              // ── Hero logo
-              Expanded(
-                flex: 50,
-                child: SafeArea(
-                  bottom: false,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const _OrbitLogo(),
-                      const SizedBox(height: 18),
-                      Text(
-                        'POS MULTITIENDA',
-                        style: GoogleFonts.inter(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                          color: const Color(0xFF065F46),
-                          letterSpacing: 2.5,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        'Sistema de gestión de ventas',
-                        style: GoogleFonts.inter(
-                          fontSize: 11.5,
-                          color: const Color(0xFF0D9488),
-                          fontWeight: FontWeight.w500,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // ── Tarjeta inferior
-              Expanded(
-                flex: 50,
-                child: Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.95),
-                    borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(28)),
-                    border: Border(
-                      top: BorderSide(
-                        color: const Color(0xFFA7F3D0).withOpacity(0.6),
-                        width: 1.5,
-                      ),
-                    ),
-                  ),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(28, 20, 28, 24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Center(
-                          child: Container(
-                            width: 40, height: 4,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFA7F3D0),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-
-                        _GreetingPill(text: _saludo()),
-                        const SizedBox(height: 10),
-
-                        RichText(
-                          text: TextSpan(
-                            style: GoogleFonts.inter(
-                              fontSize: 36,
-                              fontWeight: FontWeight.w900,
-                              color: const Color(0xFF064E3B),
-                              letterSpacing: -1.5,
-                              height: 1.08,
-                            ),
-                            children: const [
-                              TextSpan(text: '¿Listos\n'),
-                              TextSpan(
-                                text: 'para hoy?',
-                                style: TextStyle(color: Color(0xFF059669)),
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        const SizedBox(height: 16),
-
-                        // Tarjeta del día
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFFF0FDF8), Color(0xFFECFDF5)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: const Color(0xFFA7F3D0),
-                              width: 1.5,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 40, height: 40,
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [
-                                      Color(0xFF059669),
-                                      Color(0xFF0D9488),
-                                    ],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                  ),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Icon(
-                                  Icons.access_time_filled_rounded,
-                                  size: 20, color: Colors.white,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      diaTxt.toUpperCase(),
-                                      style: GoogleFonts.inter(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w700,
-                                        color: const Color(0xFF0D9488),
-                                        letterSpacing: 0.8,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      msgTxt,
-                                      style: GoogleFonts.inter(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: const Color(0xFF064E3B),
-                                        height: 1.35,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        const SizedBox(height: 20),
-
-                        // Botón CTA
-                        SizedBox(
-                          width: double.infinity,
-                          height: 50,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [
-                                  Color(0xFF059669),
-                                  Color(0xFF0D9488),
-                                  Color(0xFF14B8A6),
-                                ],
-                                stops: [0.0, 0.6, 1.0],
-                                begin: Alignment.centerLeft,
-                                end: Alignment.centerRight,
-                              ),
-                              borderRadius: BorderRadius.circular(10),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFF059669)
-                                      .withOpacity(0.35),
-                                  blurRadius: 18,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: ElevatedButton(
-                              onPressed: onIniciar,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.transparent,
-                                shadowColor: Colors.transparent,
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    'Iniciar Sesión',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  const Icon(
-                                      Icons.arrow_forward_rounded, size: 17),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 16),
-
-                        // Versión
-                        Center(
-                          child: ValueListenableBuilder<Map<String, dynamic>?>(
-                            valueListenable: UpdateService.updateDisponible,
-                            builder: (ctx, info, _) {
-                              final hayUpdate = info != null;
-                              // Tocar la versión busca si hay una nueva.
-                              return GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: hayUpdate
-                                    ? () => UpdateService.mostrarDialogo(ctx)
-                                    : UpdateService.verificarAhora,
-                                child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    hayUpdate
-                                        ? Icons.system_update_rounded
-                                        : Icons.check_circle_rounded,
-                                    size: 11,
-                                    color: hayUpdate
-                                        ? const Color(0xFFDC2626)
-                                        : const Color(0xFF059669),
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    hayUpdate
-                                        ? 'v$currentVersion → v${info!['version']} disponible'
-                                        : 'v$currentVersion — al día',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 11,
-                                      color: hayUpdate
-                                          ? const Color(0xFFDC2626)
-                                          : const Color(0xFF86BFAA),
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
-                              ));
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-// VISTA FORMULARIO (segunda pantalla móvil)
-// ─────────────────────────────────────────────────────────────
-class _MobileFormView extends StatelessWidget {
-  final GlobalKey<FormState> formKey;
-  final TextEditingController userCtrl, passCtrl;
-  final FocusNode passFocus;
-  final bool obscure;
-  final AuthProvider auth;
-  final VoidCallback onToggleObscure, onLogin;
-
-  const _MobileFormView({
-    super.key,
-    required this.formKey,
-    required this.userCtrl,
-    required this.passCtrl,
-    required this.passFocus,
-    required this.obscure,
-    required this.auth,
-    required this.onToggleObscure,
-    required this.onLogin,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: Stack(
-        children: [
-          _mobileHeroFondo(),
-          Column(
-            children: [
-              // ── Hero logo (42%)
-              Expanded(
-                flex: 42,
-                child: SafeArea(
-                  bottom: false,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const _LogoMark(size: 76),
-                      const SizedBox(height: 16),
-                      Text(
-                        'POS MULTITIENDA',
-                        style: GoogleFonts.inter(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                          color: const Color(0xFF065F46),
-                          letterSpacing: 2.5,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        'Sistema de gestión de ventas',
-                        style: GoogleFonts.inter(
-                          fontSize: 11,
-                          color: const Color(0xFF0D9488),
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // ── Tarjeta formulario (58%)
-              Expanded(
-                flex: 58,
-                child: Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.95),
-                    borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(28)),
-                    border: Border(
-                      top: BorderSide(
-                        color: const Color(0xFFA7F3D0).withOpacity(0.6),
-                        width: 1.5,
-                      ),
-                    ),
-                  ),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(28, 20, 28, 24),
-                    child: Form(
-                      key: formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Center(
-                            child: Container(
-                              width: 40, height: 4,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFA7F3D0),
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-
-                          const _GreetingPill(
-                            text: 'BIENVENIDO/A',
-                            icon: Icons.waving_hand_rounded,
-                          ),
-                          const SizedBox(height: 10),
-
-                          Text(
-                            'Inicia sesión',
-                            style: GoogleFonts.inter(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w900,
-                              color: const Color(0xFF064E3B),
-                              letterSpacing: -1.0,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Ingresa tus credenciales para continuar',
-                            style: GoogleFonts.inter(
-                              fontSize: 12.5,
-                              color: _C.textSecond,
-                            ),
-                          ),
-
-                          const SizedBox(height: 20),
-
-                          _Label(text: 'CÉDULA O CORREO'),
-                          const SizedBox(height: 8),
-                          _Field(
-                            controller:      userCtrl,
-                            hint:            'Cédula o correo electrónico',
-                            icon:            Icons.badge_outlined,
-                            keyboardType:    TextInputType.text,
-                            textInputAction: TextInputAction.next,
-                            autofocus:       false,
-                            onSubmit:        (_) =>
-                                FocusScope.of(context).requestFocus(passFocus),
-                            validator: (v) {
-                              if (v == null || v.isEmpty)
-                                return 'Ingresa tu cédula o correo';
-                              return null;
-                            },
-                          ),
-
-                          const SizedBox(height: 14),
-
-                          const _Label(text: 'CONTRASEÑA'),
-                          const SizedBox(height: 8),
-                          _Field(
-                            controller:      passCtrl,
-                            hint:            '••••••••',
-                            icon:            Icons.lock_outline_rounded,
-                            obscureText:     obscure,
-                            focusNode:       passFocus,
-                            textInputAction: TextInputAction.done,
-                            onSubmit:        (_) {
-                              if (!auth.isLoading) onLogin();
-                            },
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                obscure
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined,
-                                size: 18, color: _C.textHint,
-                              ),
-                              onPressed: onToggleObscure,
-                            ),
-                            validator: (v) {
-                              if (v == null || v.isEmpty)
-                                return 'Ingresa tu contraseña';
-                              if (v.length < 6)
-                                return 'Mínimo 6 caracteres';
-                              return null;
-                            },
-                          ),
-
-                          if (auth.errorMsg.isNotEmpty) ...[
-                            const SizedBox(height: 12),
-                            _ErrorBox(msg: auth.errorMsg),
-                          ],
-
-                          const SizedBox(height: 20),
-
-                          _LoginButton(
-                              loading: auth.isLoading, onPressed: onLogin),
-
-                          const SizedBox(height: 16),
-
-                          Center(
-                            child: Wrap(
-                              alignment: WrapAlignment.center,
-                              children: [
-                                Text(
-                                  '¿Problemas para ingresar? ',
-                                  style: GoogleFonts.inter(
-                                      fontSize: 12, color: _C.textSecond),
-                                ),
-                                GestureDetector(
-                                  onTap: _abrirWhatsAppAdmin,
-                                  child: Text(
-                                    'Contacta al admin',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 12,
-                                      color: _C.greenDark,
-                                      fontWeight: FontWeight.w600,
-                                      decoration: TextDecoration.underline,
-                                      decorationColor: _C.greenDark,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          const SizedBox(height: 14),
-
-                          Center(
-                            child: ValueListenableBuilder<Map<String, dynamic>?>(
-                              valueListenable: UpdateService.updateDisponible,
-                              builder: (ctx, info, _) {
-                                final hayUpdate = info != null;
-                                return GestureDetector(
-                                  onTap: hayUpdate
-                                      ? () => UpdateService.mostrarDialogo(ctx)
-                                      : UpdateService.verificarAhora,
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        hayUpdate
-                                            ? Icons.system_update_rounded
-                                            : Icons.check_circle_rounded,
-                                        size: 11,
-                                        color: hayUpdate
-                                            ? const Color(0xFFDC2626)
-                                            : const Color(0xFF059669),
-                                      ),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        hayUpdate
-                                            ? 'v$currentVersion → v${info!['version']} disponible'
-                                            : 'v$currentVersion — al día',
-                                        style: GoogleFonts.inter(
-                                          fontSize: 11,
-                                          color: hayUpdate
-                                              ? const Color(0xFFDC2626)
-                                              : const Color(0xFF86BFAA),
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-// PANEL IZQUIERDO
-// ─────────────────────────────────────────────────────────────
-class _LeftPanel extends StatelessWidget {
-  const _LeftPanel();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: _C.leftBg,
-        border: Border(right: BorderSide(color: _C.leftBorder, width: 1.5)),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 32),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-
-          // Logo
-          Row(children: [
-            Container(
-              width: 32, height: 32,
-              decoration: BoxDecoration(
-                color: _C.greenLight,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: _C.greenBorder, width: 1.5),
-              ),
-              child: const Icon(Icons.storefront_rounded,
-                  size: 17, color: _C.greenDark),
-            ),
-            const SizedBox(width: 10),
-            Text('SIS · POS',
-                style: GoogleFonts.inter(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.6,
-                    color: _C.textSecond)),
-          ]),
-
-          const SizedBox(height: 28),
-
-          // Headline
-          RichText(
-            text: TextSpan(
+          _LogoConAro(size: 88, aro: c.vidrio),
+          const SizedBox(height: 26),
+          Text('POS MULTITIENDA',
               style: GoogleFonts.inter(
-                  fontSize: 38,
-                  fontWeight: FontWeight.w900,
-                  height: 1.05,
-                  letterSpacing: -1.0),
-              children: const [
-                TextSpan(text: 'POS\n', style: TextStyle(color: _C.textPrimary)),
-                TextSpan(text: 'MULTI',
-                    style: TextStyle(color: _C.greenDark)),
-                TextSpan(text: 'TIENDA',
-                    style: TextStyle(
-                        color: _C.textHint,
-                        fontWeight: FontWeight.w300)),
+                  fontSize: 17, fontWeight: FontWeight.w900, color: c.tinta, letterSpacing: 2.5)),
+          const SizedBox(height: 4),
+          Text('Sistema de gestión de ventas',
+              style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w500, color: c.sub)),
+        ],
+      ),
+      tarjeta: [
+        Center(
+          child: Container(
+            width: 40, height: 4,
+            decoration: BoxDecoration(color: t.borde, borderRadius: BorderRadius.circular(2)),
+          ),
+        ),
+        const SizedBox(height: 14),
+        _Pastilla(
+          key: const Key('login_saludo'),
+          texto: x.saludo, icono: icono,
+          fondo: t.pastilla, borde: t.pastillaBorde, color: t.pastillaTexto,
+        ),
+        const SizedBox(height: 14),
+        Text.rich(
+          TextSpan(children: [
+            TextSpan(text: '${x.titulo1}\n'),
+            TextSpan(text: x.titulo2, style: TextStyle(color: t.acento)),
+          ]),
+          style: GoogleFonts.inter(
+              fontSize: 34, fontWeight: FontWeight.w900, color: t.titulo, letterSpacing: -1.2, height: 1.08),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          key: const Key('login_dia'),
+          padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
+          decoration: BoxDecoration(
+            color: t.pastilla,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: t.pastillaBorde, width: 1.5),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40, height: 40,
+                decoration: BoxDecoration(color: t.pastillaTexto, borderRadius: BorderRadius.circular(12)),
+                child: Icon(icono, size: 20, color: Colors.white),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${fechaCorta(ahora)} · ${horaCorta(ahora)}'.toUpperCase(),
+                        style: GoogleFonts.inter(
+                            fontSize: 11, fontWeight: FontWeight.w800,
+                            color: t.pastillaTexto, letterSpacing: .8)),
+                    const SizedBox(height: 3),
+                    Text(x.mensaje,
+                        style: GoogleFonts.inter(
+                            fontSize: 13.5, height: 1.35, color: const Color(0xFF1F2A25))),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+      pie: [
+        SizedBox(
+          height: 54,
+          child: FilledButton(
+            key: const Key('login_iniciar'),
+            onPressed: onIniciar,
+            style: FilledButton.styleFrom(
+              backgroundColor: _C.boton,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Iniciar sesión', style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w800)),
+                const SizedBox(width: 8),
+                const Icon(Icons.arrow_forward_rounded, size: 18),
               ],
             ),
           ),
-
-          const SizedBox(height: 8),
-
-          Text(
-            'Plataforma unificada de ventas, inventario\ny reportes para tu negocio.',
-            style: GoogleFonts.inter(
-                fontSize: 12, color: _C.textSecond, height: 1.5),
-          ),
-
-          const SizedBox(height: 20),
-
-          // Grid de módulos 3×2
-          GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 8,
-            mainAxisSpacing: 8,
-            childAspectRatio: 1.25,
-            children: const [
-              _ModuleCard(
-                icon: Icons.point_of_sale_rounded,
-                label: 'Punto\nde venta',
-                bg: _C.greenLight,
-                border: _C.greenBorder,
-                iconColor: _C.greenDark,
-              ),
-              _ModuleCard(
-                icon: Icons.inventory_2_rounded,
-                label: 'Inventario\n& Stock',
-                bg: _C.greenLight,
-                border: _C.greenBorder,
-                iconColor: _C.greenDark,
-              ),
-              _ModuleCard(
-                icon: Icons.bar_chart_rounded,
-                label: 'Reportes\n& Cierre',
-                bg: _C.indigoLight,
-                border: _C.indigoBorder,
-                iconColor: _C.indigo,
-              ),
-              _ModuleCard(
-                icon: Icons.swap_horiz_rounded,
-                label: 'Cambios\n& Devol.',
-                bg: _C.amberLight,
-                border: _C.amberBorder,
-                iconColor: _C.amber,
-              ),
-              _ModuleCard(
-                icon: Icons.store_rounded,
-                label: 'Multi\ntienda',
-                bg: _C.greenLight,
-                border: _C.greenBorder,
-                iconColor: _C.greenDark,
-              ),
-              _ModuleCard(
-                icon: Icons.manage_accounts_rounded,
-                label: 'Roles\n& Acceso',
-                bg: _C.purpleLight,
-                border: _C.purpleBorder,
-                iconColor: _C.purple,
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 20),
-
-          // Footer
-          Divider(color: _C.leftBorder, thickness: 1),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('© ${DateTime.now().year} POS Multitienda Inc.',
-                  style: GoogleFonts.inter(
-                      fontSize: 10, color: _C.textHint)),
-              GestureDetector(
-                onTap: () {
-                  // Soporte técnico (sin acción)
-                },
-                child: Text('Soporte técnico',
-                    style: GoogleFonts.inter(
-                        fontSize: 10,
-                        color: _C.greenDark,
-                        fontWeight: FontWeight.w600)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          // Chip de versión: error > update disponible > al día
-          ValueListenableBuilder<String?>(
-            valueListenable: UpdateService.updateError,
-            builder: (ctx, error, _) {
-              return ValueListenableBuilder<Map<String, dynamic>?>(
-                valueListenable: UpdateService.updateDisponible,
-                builder: (ctx2, info, _) {
-                  final bool hayError  = error != null;
-                  final bool hayUpdate = info != null && !hayError;
-
-                  Color chipBg, chipBorder, iconColor, textColor;
-                  IconData chipIcon;
-                  String chipLabel;
-                  VoidCallback? onTap;
-
-                  if (hayError) {
-                    chipBg     = const Color(0xFFFFF7ED);
-                    chipBorder = const Color(0xFFFBBF24);
-                    iconColor  = const Color(0xFFB45309);
-                    textColor  = const Color(0xFFB45309);
-                    chipIcon   = Icons.warning_amber_rounded;
-                    chipLabel  = 'No se pudo revisar · reintentar';
-                    onTap = UpdateService.verificarAhora;
-                  } else if (hayUpdate) {
-                    chipBg     = const Color(0xFFFEF2F2);
-                    chipBorder = const Color(0xFFFCA5A5);
-                    iconColor  = const Color(0xFFDC2626);
-                    textColor  = const Color(0xFFDC2626);
-                    chipIcon   = Icons.system_update_rounded;
-                    chipLabel  = 'v$currentVersion → v${info!['version']} disponible';
-                    onTap = () => UpdateService.mostrarDialogo(ctx2);
-                  } else {
-                    chipBg     = _C.greenLight;
-                    chipBorder = _C.greenBorder.withOpacity(0.5);
-                    iconColor  = _C.greenDark;
-                    textColor  = _C.greenDark;
-                    chipIcon   = Icons.check_circle_rounded;
-                    chipLabel  = 'v$currentVersion — al día';
-                    onTap = UpdateService.verificarAhora;
-                  }
-
-                  return GestureDetector(
-                    onTap: onTap,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: chipBg,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: chipBorder),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(chipIcon, size: 11, color: iconColor),
-                          const SizedBox(width: 5),
-                          Flexible(
-                            child: Text(chipLabel,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.inter(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  color: textColor,
-                                )),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              );
-            },
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 14),
+        const Center(child: _Version()),
+      ],
     );
   }
 }
 
-// Card de módulo
-class _ModuleCard extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color bg, border, iconColor;
-  const _ModuleCard({
-    required this.icon,
-    required this.label,
-    required this.bg,
-    required this.border,
-    required this.iconColor,
-  });
+// ── Formulario (segunda pantalla del celular)
+class _MobileFormView extends StatelessWidget {
+  final _DatosForm d;
+  final DateTime ahora;
+  const _MobileFormView({super.key, required this.d, required this.ahora});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: border, width: 1.5),
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 26, color: iconColor),
-          const SizedBox(height: 6),
-          Text(label,
-              textAlign: TextAlign.center,
+    final c = cieloDe(ahora);
+    final t = tarjetaDe(ahora);
+
+    return Form(
+      key: d.formKey,
+      child: _CieloYTarjeta(
+        ahora: ahora,
+        fraccion: .345,
+        minimo: 210,
+        relleno: const EdgeInsets.fromLTRB(28, 24, 28, 22),
+        arriba: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _LogoConAro(size: 70, aro: c.vidrio),
+            const SizedBox(height: 20),
+            Text('POS MULTITIENDA',
+                style: GoogleFonts.inter(
+                    fontSize: 15, fontWeight: FontWeight.w900, color: c.tinta, letterSpacing: 2.2)),
+          ],
+        ),
+        tarjeta: [
+          _Pastilla(
+            key: const Key('login_saludo'),
+            texto: '${saludoDe(ahora)} · ${horaCorta(ahora)}',
+            icono: iconoDe(ahora),
+            fondo: t.pastilla, borde: t.pastillaBorde, color: t.pastillaTexto,
+          ),
+          const SizedBox(height: 14),
+          Text('Inicia sesión',
               style: GoogleFonts.inter(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  color: iconColor,
-                  height: 1.35)),
+                  fontSize: 28, fontWeight: FontWeight.w900, color: t.titulo, letterSpacing: -.8)),
+          const SizedBox(height: 4),
+          Text('Ingresa tu cédula o correo y tu contraseña.',
+              style: GoogleFonts.inter(fontSize: 13.5, color: _C.textSecond)),
+          const SizedBox(height: 20),
+          _CamposLogin(d: d),
+        ],
+        pie: const [
+          _Ayuda(enlace: 'Contacta al admin'),
+          SizedBox(height: 12),
+          Center(child: _Version()),
         ],
       ),
     );
@@ -1352,187 +674,230 @@ class _ModuleCard extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────
-// PANEL DERECHO — Formulario
+// COMPUTADOR: el cielo de fondo y la tarjeta flotando a la derecha
 // ─────────────────────────────────────────────────────────────
-class _FormPanel extends StatelessWidget {
-  final GlobalKey<FormState> formKey;
-  final TextEditingController userCtrl, passCtrl;
-  final FocusNode passFocus;
-  final bool obscure;
-  final AuthProvider auth;
-  final VoidCallback onToggleObscure, onLogin;
-
-  const _FormPanel({
-    required this.formKey,
-    required this.userCtrl,
-    required this.passCtrl,
-    required this.passFocus,
-    required this.obscure,
-    required this.auth,
-    required this.onToggleObscure,
-    required this.onLogin,
-  });
+class _LoginEscritorio extends StatelessWidget {
+  final _DatosForm d;
+  final DateTime ahora;
+  const _LoginEscritorio({required this.d, required this.ahora});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: _C.rightBg,
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 56),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 380),
-            child: Form(
-              key: formKey,
+    final c = cieloDe(ahora);
+    return Scaffold(
+      backgroundColor: c.abajo,
+      body: LayoutBuilder(builder: (context, caja) {
+        final ancho = caja.maxWidth;
+        final dosColumnas = ancho >= 1020;
+        final lado = (ancho * .083).clamp(32.0, 120.0);
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: CustomPaint(
+                painter: PintorCielo(
+                  hora: ahora,
+                  zonaSol: dosColumnas
+                      ? const Rect.fromLTRB(.42, .16, .62, .46)
+                      : const Rect.fromLTRB(.06, .1, .94, .42),
+                  luna: dosColumnas ? const Offset(.55, .12) : const Offset(.84, .12),
+                  tamAstro: dosColumnas ? 84 : 64,
+                  altoColinas: (caja.maxHeight * .31).clamp(140.0, 280.0),
+                  tienda: dosColumnas ? .465 : null,
+                  tamTienda: 130,
+                ),
+              ),
+            ),
+            Positioned.fill(
+              child: SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: caja.maxHeight),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(lado, 56, lado, 48),
+                    child: dosColumnas ? _dos(c) : _una(c),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      }),
+    );
+  }
+
+  Widget _marca(Cielo c) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const _LogoMark(size: 46),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('POS MULTITIENDA',
+                  style: GoogleFonts.inter(
+                      fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 2, color: c.tinta)),
+              Text('Sistema de gestión de ventas',
+                  style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w500, color: c.sub)),
+            ],
+          ),
+        ],
+      );
+
+  Widget _saludo(Cielo c, {double tam = 13.5}) => _Pastilla(
+        key: const Key('login_saludo'),
+        texto: saludoDe(ahora),
+        icono: iconoDe(ahora),
+        fondo: c.vidrio, borde: c.vidrioBorde, color: c.tinta, tam: tam,
+      );
+
+  /// Pantalla ancha: saludo grande a la izquierda y la tarjeta a la derecha.
+  Widget _dos(Cielo c) {
+    final x = textosDe(ahora);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _marca(c),
+        const SizedBox(height: 40),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 60, right: 40),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _saludo(c),
+                      const SizedBox(height: 18),
+                      Text.rich(
+                        TextSpan(children: [
+                          TextSpan(text: '${x.titulo1}\n'),
+                          TextSpan(text: x.titulo2, style: TextStyle(color: c.acento)),
+                        ]),
+                        style: GoogleFonts.inter(
+                            fontSize: 72, height: 1, fontWeight: FontWeight.w900,
+                            letterSpacing: -2.6, color: c.tinta),
+                      ),
+                      const SizedBox(height: 22),
+                      _tarjetaDia(c, x),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            _Tarjeta(d: d, noche: c.oscuro),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// Pantalla mediana: todo en el centro.
+  Widget _una(Cielo c) => Column(
+        children: [
+          _marca(c),
+          const SizedBox(height: 22),
+          _saludo(c, tam: 12.5),
+          const SizedBox(height: 18),
+          _Tarjeta(d: d, noche: c.oscuro),
+        ],
+      );
+
+  Widget _tarjetaDia(Cielo c, TextosCielo x) => Container(
+        key: const Key('login_dia'),
+        constraints: const BoxConstraints(maxWidth: 470),
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+        decoration: BoxDecoration(
+          color: c.vidrio,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: c.vidrioBorde),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44, height: 44,
+              decoration: BoxDecoration(
+                color: c.oscuro ? const Color(0x29FFFFFF) : Colors.white,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(iconoDe(ahora), size: 22, color: c.tinta),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-
-                  // Badge "Sistema activo"
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: _C.greenLight,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                          color: _C.greenBorder.withOpacity(0.5)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 6, height: 6,
-                          decoration: const BoxDecoration(
-                            color: _C.green,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text('Sistema activo',
-                            style: GoogleFonts.inter(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: _C.greenDark)),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // Título
-                  Text('Bienvenido',
+                  Text('${fechaLarga(ahora)} · ${horaCorta(ahora)}'.toUpperCase(),
                       style: GoogleFonts.inter(
-                          fontSize: 30,
-                          fontWeight: FontWeight.w800,
-                          color: _C.textPrimary,
-                          letterSpacing: -0.5)),
-
-                  const SizedBox(height: 6),
-
-                  Text('Ingresa tus credenciales para continuar.',
-                      style: GoogleFonts.inter(
-                          fontSize: 13,
-                          color: _C.textSecond,
-                          height: 1.5)),
-
-                  const SizedBox(height: 32),
-
-                  // Usuario
-                  _Label(text: 'CÉDULA O CORREO'),
-                  const SizedBox(height: 8),
-                  _Field(
-                    controller:      userCtrl,
-                    hint:            'Cédula o correo electrónico',
-                    icon:            Icons.badge_outlined,
-                    keyboardType:    TextInputType.text,
-                    textInputAction: TextInputAction.next,
-                    autofocus:       true,
-                    onSubmit:        (_) =>
-                        FocusScope.of(context).requestFocus(passFocus),
-                    validator: (v) {
-                      if (v == null || v.isEmpty) return 'Ingresa tu cédula o correo';
-                      return null;
-                    },
-                  ),
-
-                  const SizedBox(height: 18),
-
-                  // Contraseña
-                  const _Label(text: 'CONTRASEÑA'),
-                  const SizedBox(height: 8),
-                  _Field(
-                    controller:      passCtrl,
-                    hint:            '••••••••',
-                    icon:            Icons.lock_outline_rounded,
-                    obscureText:     obscure,
-                    focusNode:       passFocus,
-                    textInputAction: TextInputAction.done,
-                    onSubmit:        (_) { if (!auth.isLoading) onLogin(); },
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        obscure
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        size: 18, color: _C.textHint,
-                      ),
-                      onPressed: onToggleObscure,
-                    ),
-                    validator: (v) {
-                      if (v == null || v.isEmpty) return 'Ingresa tu contraseña';
-                      if (v.length < 6)           return 'Mínimo 6 caracteres';
-                      return null;
-                    },
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  // Error
-                  if (auth.errorMsg.isNotEmpty) ...[
-                    _ErrorBox(msg: auth.errorMsg),
-                    const SizedBox(height: 12),
-                  ],
-
-                  const SizedBox(height: 16),
-
-                  // Botón
-                  _LoginButton(loading: auth.isLoading, onPressed: onLogin),
-
-                  const SizedBox(height: 28),
-
-                  // Ayuda
-                  Center(
-                    child: Wrap(
-                      alignment: WrapAlignment.center,
-                      children: [
-                        Text(
-                          '¿Problemas para ingresar? ',
-                          style: GoogleFonts.inter(
-                              fontSize: 12, color: _C.textSecond),
-                        ),
-                        MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: GestureDetector(
-                            onTap: _abrirWhatsAppAdmin,
-                            child: Text(
-                              'Contacta al administrador',
-                              style: GoogleFonts.inter(
-                                fontSize: 12,
-                                color: _C.greenDark,
-                                fontWeight: FontWeight.w600,
-                                decoration: TextDecoration.underline,
-                                decorationColor: _C.greenDark,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                          fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: .9, color: c.sub)),
+                  const SizedBox(height: 4),
+                  Text(x.mensaje,
+                      style: GoogleFonts.inter(fontSize: 15, height: 1.4, color: c.tinta)),
                 ],
               ),
             ),
+          ],
+        ),
+      );
+}
+
+/// La tarjeta blanca con el formulario (computador).
+class _Tarjeta extends StatelessWidget {
+  final _DatosForm d;
+  final bool noche;
+  const _Tarjeta({required this.d, required this.noche});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('login_tarjeta'),
+      width: 440,
+      padding: const EdgeInsets.fromLTRB(40, 40, 40, 28),
+      decoration: BoxDecoration(
+        color: noche ? const Color(0xFFF6F9F7) : Colors.white,
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0A281E).withOpacity(noche ? .45 : .18),
+            blurRadius: 60,
+            offset: const Offset(0, 22),
           ),
+        ],
+      ),
+      child: Form(
+        key: d.formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Inicia sesión',
+                style: GoogleFonts.inter(
+                    fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: -.7, color: _C.textPrimary)),
+            const SizedBox(height: 6),
+            Text('Escribe tu cédula o correo y tu contraseña.',
+                style: GoogleFonts.inter(fontSize: 14.5, color: _C.textSecond)),
+            const SizedBox(height: 24),
+            _CamposLogin(d: d, autofocus: true),
+            const SizedBox(height: 20),
+            const _Ayuda(),
+            const SizedBox(height: 18),
+            const Divider(height: 1, color: Color(0xFFE6ECE9)),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                const Expanded(child: Align(alignment: Alignment.centerLeft, child: _Version())),
+                MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: _abrirWhatsAppAdmin,
+                    child: Text('Soporte técnico',
+                        style: GoogleFonts.inter(
+                            fontSize: 12, fontWeight: FontWeight.w600, color: _C.greenDark)),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -1548,8 +913,8 @@ class _Label extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(text,
       style: GoogleFonts.inter(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w800,
           color: _C.textSecond,
           letterSpacing: 0.8));
 }
@@ -1598,27 +963,27 @@ class _Field extends StatelessWidget {
         prefixIcon: Icon(icon, size: 18, color: _C.textHint),
         suffixIcon: suffixIcon,
         filled:    true,
-        fillColor: _C.surface,
+        fillColor: Colors.white,
         contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16, vertical: 14),
+            horizontal: 16, vertical: 15),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: _C.borderColor),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: _C.borderColor, width: 1.5),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: _C.borderColor),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: _C.borderColor, width: 1.5),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: _C.greenDark, width: 1.5),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: _C.boton, width: 2),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: _C.error),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: _C.error, width: 1.5),
         ),
         errorStyle: GoogleFonts.inter(color: _C.error, fontSize: 11),
@@ -1661,51 +1026,29 @@ class _LoginButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: double.infinity,
-      height: 50,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF006c49), Color(0xFF00a870)],
-            begin: Alignment.centerLeft,
-            end:   Alignment.centerRight,
-          ),
-          borderRadius: BorderRadius.circular(10),
-          boxShadow: [
-            BoxShadow(
-              color: _C.greenDark.withOpacity(0.35),
-              blurRadius: 14,
-              offset: const Offset(0, 4),
-            ),
-          ],
+      height: 54,
+      child: FilledButton(
+        key: const Key('login_ingresar'),
+        onPressed: loading ? null : onPressed,
+        style: FilledButton.styleFrom(
+          backgroundColor: _C.boton,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: _C.boton.withOpacity(.75),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
         ),
-        child: ElevatedButton(
-          onPressed: loading ? null : onPressed,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.transparent,
-            shadowColor:     Colors.transparent,
-            foregroundColor: Colors.white,
-            disabledBackgroundColor: Colors.transparent,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10)),
-          ),
-          child: loading
-              ? const SizedBox(
-                  width: 20, height: 20,
-                  child: CircularProgressIndicator(
-                      color: Colors.white, strokeWidth: 2.0))
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('Ingresar',
-                        style: GoogleFonts.inter(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700)),
-                    const SizedBox(width: 8),
-                    const Icon(Icons.arrow_forward_rounded, size: 17),
-                  ],
-                ),
-        ),
+        child: loading
+            ? const SizedBox(
+                width: 20, height: 20,
+                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.0))
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Ingresar',
+                      style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w800)),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.arrow_forward_rounded, size: 18),
+                ],
+              ),
       ),
     );
   }

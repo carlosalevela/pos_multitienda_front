@@ -55,7 +55,7 @@ Future<void> _foto(WidgetTester t, String n) async {
 
 /// Servidor falso de /config/version/.
 class _Version implements HttpClientAdapter {
-  String version = '1.6.6';
+  String version = '1.6.7';
   bool falla = false;
   int pedidos = 0;
 
@@ -91,7 +91,7 @@ Future<void> _montar(WidgetTester t, {Size tam = const Size(390, 760)}) async {
       ),
       body: const Center(child: TextButton(
         onPressed: UpdateService.verificarAhora,
-        child: Text('v1.6.6 — al día'),
+        child: Text('v1.6.7 — al día'),
       )),
     ),
   ));
@@ -100,7 +100,7 @@ Future<void> _montar(WidgetTester t, {Size tam = const Size(390, 760)}) async {
   await t.pump();
 }
 
-Map<String, dynamic> _info({bool obligatoria = false, String version = '1.6.7'}) => {
+Map<String, dynamic> _info({bool obligatoria = false, String version = '1.6.8'}) => {
       'version': version, 'url': 'x', 'apk_url': 'y', 'obligatoria': obligatoria,
       'notas': ['Pestaña Cuentas en Contabilidad: cuánto debería haber en cada cuenta',
                 'Cuadre de inventario contra ventas',
@@ -117,7 +117,7 @@ void main() {
   testWidgets('sin versión nueva no hay aviso', (t) async {
     await _montar(t);
     expect(find.byType(BarraActualizacion), findsNothing);
-    expect(find.text('1.6.7'), findsNothing);
+    expect(find.text('1.6.8'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -125,14 +125,14 @@ void main() {
     await _montar(t);
     UpdateService.recibirParaPruebas(_info());
     await t.pumpAndSettle();
-    expect(find.text('SIS POS 1.6.7 ya está lista'), findsOneWidget);
+    expect(find.text('SIS POS 1.6.8 ya está lista'), findsOneWidget);
     expect(find.text('QUÉ TRAE'), findsOneWidget);
     expect(find.byType(LogoSisPos), findsWidgets);
     await _foto(t, 'upd_movil_1_mensaje.png');
 
     await t.tap(find.text('Más tarde'));
     await t.pumpAndSettle();
-    expect(find.text('Versión 1.6.7 lista'), findsOneWidget);
+    expect(find.text('Versión 1.6.8 lista'), findsOneWidget);
     expect(find.text('Pestaña Cuentas en Contabilidad y 2 cosas más'), findsOneWidget);
     expect(find.text('Punto de venta'), findsOneWidget);   // la pantalla sigue visible
     await _foto(t, 'upd_movil_2_aviso.png');
@@ -145,7 +145,7 @@ void main() {
     await t.tap(find.byIcon(Icons.keyboard_arrow_up_rounded));
     await t.pumpAndSettle();
     expect(find.byType(BarraActualizacion), findsNothing);
-    expect(find.text('1.6.7'), findsOneWidget);   // el chip de la barra
+    expect(find.text('1.6.8'), findsOneWidget);   // el chip de la barra
     await _foto(t, 'upd_movil_3_contraido.png');
 
     // Sigue contraído en la siguiente revisión de la misma versión...
@@ -153,7 +153,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(BarraActualizacion), findsNothing);
     // ...y tocar el chip vuelve a abrir el mensaje.
-    await t.tap(find.text('1.6.7'));
+    await t.tap(find.text('1.6.8'));
     await t.pumpAndSettle();
     expect(find.text('QUÉ TRAE'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
@@ -166,9 +166,9 @@ void main() {
     await t.tap(find.text('Más tarde'));
     await t.pumpAndSettle();
     UpdateService.contraido.value = true;
-    UpdateService.recibirParaPruebas(_info(version: '1.6.8'));
+    UpdateService.recibirParaPruebas(_info(version: '1.6.9'));
     await t.pumpAndSettle();
-    expect(find.text('SIS POS 1.6.8 ya está lista'), findsOneWidget);
+    expect(find.text('SIS POS 1.6.9 ya está lista'), findsOneWidget);
     expect(UpdateService.contraido.value, isFalse);
     await t.pumpWidget(const SizedBox());
   });
@@ -179,16 +179,16 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(Dialog), findsOneWidget);
     expect(find.text('NUEVA'), findsWidgets);
-    expect(find.text('Tienes 1.6.6'), findsOneWidget);
+    expect(find.text('Tienes 1.6.7'), findsOneWidget);
     await _foto(t, 'upd_pc_1_mensaje.png');
     await t.tap(find.text('Más tarde'));
     await t.pumpAndSettle();
-    expect(find.text('SIS POS 1.6.7 está lista'), findsOneWidget);
+    expect(find.text('SIS POS 1.6.8 está lista'), findsOneWidget);
     await _foto(t, 'upd_pc_2_aviso.png');
     await t.tap(find.byIcon(Icons.keyboard_arrow_up_rounded));
     await t.pumpAndSettle();
     expect(find.byType(BotonActualizacion), findsOneWidget);
-    expect(find.text('Versión 1.6.7'), findsOneWidget);
+    expect(find.text('Versión 1.6.8'), findsOneWidget);
     await _foto(t, 'upd_pc_3_contraido.png');
     await t.tap(find.byType(BotonActualizacion));
     await t.pumpAndSettle();
@@ -204,7 +204,7 @@ void main() {
     UpdateService.recibirParaPruebas(_info());
     await t.pumpAndSettle();
     expect(find.text('QUÉ TRAE'), findsNothing);       // no interrumpe la venta
-    expect(find.text('Versión 1.6.7 lista'), findsOneWidget);
+    expect(find.text('Versión 1.6.8 lista'), findsOneWidget);
     await t.tap(find.text('Actualizar'));
     await t.pumpAndSettle();
     expect(find.textContaining('Termina la venta'), findsOneWidget);
@@ -260,7 +260,7 @@ void main() {
 
     testWidgets('al día: busca y dice que ya tiene la última', (t) async {
       await _montar(t);
-      await t.tap(find.text('v1.6.6 — al día'));
+      await t.tap(find.text('v1.6.7 — al día'));
       await t.pump();
       expect(find.text('Buscando actualizaciones…'), findsOneWidget);
       await _foto(t, 'upd_revision_1_buscando.png');
@@ -274,13 +274,13 @@ void main() {
     });
 
     testWidgets('hay una nueva: abre el mensaje', (t) async {
-      servidor.version = '1.6.7';
+      servidor.version = '1.6.8';
       await _montar(t);
-      await t.tap(find.text('v1.6.6 — al día'));
+      await t.tap(find.text('v1.6.7 — al día'));
       await t.pump();
       await esperar(t);
       await t.pumpAndSettle();
-      expect(find.text('SIS POS 1.6.7 ya está lista'), findsOneWidget);
+      expect(find.text('SIS POS 1.6.8 ya está lista'), findsOneWidget);
       expect(find.text('Buscando actualizaciones…'), findsNothing);
       await t.pumpWidget(const SizedBox());
     });
@@ -288,7 +288,7 @@ void main() {
     testWidgets('sin internet: no se pudo revisar, con Reintentar', (t) async {
       servidor.falla = true;
       await _montar(t);
-      await t.tap(find.text('v1.6.6 — al día'));
+      await t.tap(find.text('v1.6.7 — al día'));
       await t.pump();
       await t.pump(const Duration(seconds: 2));
       expect(find.text('Buscando actualizaciones…'), findsOneWidget);   // sigue intentando

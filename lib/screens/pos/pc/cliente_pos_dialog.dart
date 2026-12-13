@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../models/cliente.dart';
+import '../../clientes/widgets/cliente_contacto.dart' show celularLocal;
 import '../../clientes/widgets/clientes_movil.dart' show cf;
 import '../../compras/pc/estilo_pc.dart' show EP;
 import 'cliente_pos_reglas.dart';
@@ -64,11 +65,24 @@ class _ClientePosDialogState extends State<ClientePosDialog> {
   Cliente? _dueno;
   int _pedidoCel = 0;
   Timer? _esperaCel;
+  // Dónde está el cajero, para mostrar el tip de ese campo.
+  final _fNombre = FocusNode();
+  final _fApellido = FocusNode();
+  final _fCelular = FocusNode();
+  final _fCedula = FocusNode();
+  String _activo = 'nombre';
 
   @override
   void initState() {
     super.initState();
     _buscar('');
+    for (final (nodo, clave) in [
+      (_fNombre, 'nombre'), (_fApellido, 'apellido'), (_fCelular, 'celular'), (_fCedula, 'cedula'),
+    ]) {
+      nodo.addListener(() {
+        if (nodo.hasFocus && mounted && _activo != clave) setState(() => _activo = clave);
+      });
+    }
   }
 
   @override
@@ -79,6 +93,9 @@ class _ClientePosDialogState extends State<ClientePosDialog> {
       c.dispose();
     }
     _qFoco.dispose();
+    for (final f in [_fNombre, _fApellido, _fCelular, _fCedula]) {
+      f.dispose();
+    }
     _scroll.dispose();
     super.dispose();
   }
@@ -134,6 +151,7 @@ class _ClientePosDialogState extends State<ClientePosDialog> {
     final ini = inicioClienteNuevo(_q.text);
     setState(() {
       _creando = true;
+      _activo = ini.nombre.isEmpty ? 'nombre' : 'celular';
       _nombre.text = ini.nombre;
       _celular.text = ini.celular;
       _errorServidor = null;
@@ -164,7 +182,7 @@ class _ClientePosDialogState extends State<ClientePosDialog> {
   String? get _problema {
     final p = problemaClienteNuevo(_nombre.text, _celular.text);
     if (p != null) return p;
-    if (_dueno != null) return 'Ese celular ya es de otro cliente';
+    if (_dueno != null) return 'Cambia el celular o elige a ${_dueno!.nombre.trim().split(' ').first}';
     return null;
   }
 
@@ -192,7 +210,7 @@ class _ClientePosDialogState extends State<ClientePosDialog> {
     }
     setState(() {
       _guardando = false;
-      _errorServidor = r.error ?? 'No se pudo crear el cliente.';
+      _errorServidor = errorClienteLegible(r.error);
     });
   }
 
@@ -206,7 +224,7 @@ class _ClientePosDialogState extends State<ClientePosDialog> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         clipBehavior: Clip.antiAlias,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560, maxHeight: 620),
+          constraints: BoxConstraints(maxWidth: _creando ? 900 : 560, maxHeight: _creando ? 680 : 620),
           child: _creando ? _pantallaCrear() : _pantallaBuscar(),
         ),
       );
@@ -316,15 +334,19 @@ class _ClientePosDialogState extends State<ClientePosDialog> {
               ),
       ),
       _pie([
-        OutlinedButton.icon(
-          key: const Key('cl_ir_crear'),
-          onPressed: _irACrear,
-          style: _bordeado(),
-          icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
-          label: Text(q.isEmpty ? 'Crear cliente' : 'Crear cliente «${q.length > 14 ? '${q.substring(0, 14)}…' : q}»',
-              style: cf(size: 13, w: FontWeight.w700, color: EP.verde)),
+        // Flexible: en el celular el texto se corta en vez de salirse.
+        Flexible(
+          child: OutlinedButton.icon(
+            key: const Key('cl_ir_crear'),
+            onPressed: _irACrear,
+            style: _bordeado(),
+            icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
+            label: Text(q.isEmpty ? 'Crear cliente' : 'Crear cliente «${q.length > 14 ? '${q.substring(0, 14)}…' : q}»',
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: cf(size: 13, w: FontWeight.w700, color: EP.verde)),
+          ),
         ),
-        const Spacer(),
+        const SizedBox(width: 8),
         TextButton(onPressed: () => Navigator.of(context).pop(),
             child: Text('Cancelar', style: cf(size: 13.5, w: FontWeight.w600, color: EP.gris))),
         const SizedBox(width: 6),
@@ -377,123 +399,300 @@ class _ClientePosDialogState extends State<ClientePosDialog> {
     );
   }
 
-  Widget _pantallaCrear() {
-    final problema = _problema;
-    final listo = problema == null && !_guardando;
-    void volver() => setState(() {
-          _creando = false;
-          _errorServidor = null;
-        });
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      _encabezado(
-        icono: IconButton(
-          key: const Key('cl_volver'),
-          tooltip: 'Volver a buscar',
-          onPressed: _guardando ? null : volver,
-          style: IconButton.styleFrom(backgroundColor: EP.grisFondo),
-          icon: const Icon(Icons.arrow_back_rounded, size: 18, color: EP.gris),
-        ),
-        titulo: 'Cliente nuevo',
-        sub: 'Con nombre y celular ya se puede separar y avisarle por WhatsApp',
-      ),
-      Flexible(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(22, 16, 22, 16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (_errorServidor != null) ...[
-              _aviso(_errorServidor!, rojo: true),
-              const SizedBox(height: 12),
-            ],
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: _campo('Nombre *', _nombre, key: 'cl_nombre', foco: _nombre.text.isEmpty,
-                  capital: true, hint: 'Ej. María')),
-              const SizedBox(width: 10),
-              Expanded(child: _campo('Apellido', _apellido, key: 'cl_apellido', capital: true, hint: 'Opcional')),
-            ]),
-            const SizedBox(height: 14),
-            _campo('Celular *', _celular, key: 'cl_celular', foco: _nombre.text.isNotEmpty, hint: '300 000 0000',
-                icono: Icons.smartphone_rounded, teclado: TextInputType.phone,
-                formato: [FilteringTextInputFormatter.allow(RegExp(r'[\d +]'))],
-                cambio: _revisarCelular),
-            if (_dueno != null) ...[
-              const SizedBox(height: 10),
-              Container(
-                key: const Key('cl_aviso_dueno'),
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                decoration: BoxDecoration(color: EP.ambarFondo, borderRadius: BorderRadius.circular(10)),
-                child: Text.rich(TextSpan(style: cf(size: 12.5, color: EP.ambar, h: 1.45), children: [
-                  const WidgetSpan(alignment: PlaceholderAlignment.middle,
-                      child: Padding(padding: EdgeInsets.only(right: 6),
-                          child: Icon(Icons.warning_amber_rounded, size: 16, color: EP.ambar))),
-                  const TextSpan(text: 'Este celular ya es de '),
-                  TextSpan(text: _dueno!.nombreCompleto, style: cf(size: 12.5, w: FontWeight.w800, color: EP.ambar)),
-                  const TextSpan(text: '. '),
-                  WidgetSpan(
-                    alignment: PlaceholderAlignment.baseline,
-                    baseline: TextBaseline.alphabetic,
-                    child: InkWell(
-                      key: const Key('cl_elegir_dueno'),
-                      onTap: () => Navigator.of(context).pop(_dueno),
-                      child: Text('Elegir a ${_dueno!.nombre.trim().split(' ').first}',
-                          style: cf(size: 12.5, w: FontWeight.w800, color: EP.ambar)
-                              .copyWith(decoration: TextDecoration.underline, decorationColor: EP.ambar)),
-                    ),
-                  ),
-                  const TextSpan(text: ' o cambia el número.'),
-                ])),
-              ),
-            ],
-            const SizedBox(height: 14),
-            Container(
-              decoration: BoxDecoration(border: Border.all(color: EP.borde), borderRadius: BorderRadius.circular(12)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                InkWell(
-                  key: const Key('cl_mas_datos'),
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => setState(() => _masDatos = !_masDatos),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
-                    child: Row(children: [
-                      Text('Más datos', style: cf(size: 13, w: FontWeight.w700, color: EP.gris)),
-                      Text(' · cédula, límite de crédito', style: cf(size: 12.5, color: EP.gris3)),
-                      const Spacer(),
-                      Icon(_masDatos ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: EP.gris),
-                    ]),
-                  ),
-                ),
-                if (_masDatos)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Expanded(child: _campo('Cédula / NIT', _cedula, key: 'cl_cedula', hint: 'Opcional',
-                          teclado: TextInputType.number)),
-                      const SizedBox(width: 10),
-                      Expanded(child: _campo('Límite de crédito', _credito, key: 'cl_credito', hint: '\$ 0',
-                          teclado: TextInputType.number,
-                          formato: [FilteringTextInputFormatter.digitsOnly])),
-                    ]),
-                  ),
+  // Con espacio, al lado van los tips; en pantallas angostas solo el tip
+  // del campo donde está el cajero.
+  Widget _pantallaCrear() => LayoutBuilder(builder: (context, caja) {
+        final ancho = caja.maxWidth >= 780;
+        final problema = _problema;
+        final listo = problema == null && !_guardando;
+        void volver() => setState(() {
+              _creando = false;
+              _errorServidor = null;
+            });
+
+        final encabezado = _encabezado(
+          icono: IconButton(
+            key: const Key('cl_volver'),
+            tooltip: 'Volver a buscar',
+            onPressed: _guardando ? null : volver,
+            style: IconButton.styleFrom(backgroundColor: EP.grisFondo),
+            icon: const Icon(Icons.arrow_back_rounded, size: 18, color: EP.gris),
+          ),
+          titulo: 'Cliente nuevo',
+          sub: 'Solo el nombre y el celular son obligatorios. Lo demás, si el cliente quiere.',
+        );
+        final formulario = SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 18, 22, 18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _formulario()),
+        );
+        final botones = <Widget>[
+          TextButton(onPressed: _guardando ? null : volver,
+              child: Text('Volver', style: cf(size: 13.5, w: FontWeight.w600, color: EP.gris))),
+          const SizedBox(width: 6),
+          FilledButton.icon(
+            key: const Key('cl_crear'),
+            onPressed: listo ? _crear : null,
+            style: _lleno(),
+            icon: _guardando
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : Icon(Icons.check_rounded, size: 17, color: listo ? Colors.white : EP.gris),
+            label: Text(problema ?? 'Crear y elegir',
+                style: cf(size: 13.5, w: FontWeight.w700, color: listo ? Colors.white : EP.gris)),
+          ),
+        ];
+        // Angosto: «Así queda» arriba y los botones en su propia fila.
+        final pie = ancho
+            ? _pie([Expanded(child: _asiQueda()), const SizedBox(width: 10), ...botones])
+            : Container(
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+                decoration: const BoxDecoration(color: EP.grisFondo, border: Border(top: BorderSide(color: EP.borde))),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  _asiQueda(),
+                  const SizedBox(height: 10),
+                  Row(children: [botones[0], const SizedBox(width: 6), Expanded(child: botones[2])]),
+                ]),
+              );
+
+        if (!ancho) {
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            encabezado,
+            Flexible(child: formulario),
+            pie,
+          ]);
+        }
+        final alto = caja.maxHeight.isFinite ? caja.maxHeight.clamp(420.0, 660.0) : 660.0;
+        return SizedBox(
+          height: alto,
+          child: Column(children: [
+            encabezado,
+            Expanded(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Expanded(child: formulario),
+                _panelTips(),
               ]),
             ),
+            pie,
           ]),
-        ),
-      ),
-      _pie([
-        Text('* obligatorio', style: cf(size: 12, color: EP.gris3)),
-        const Spacer(),
-        TextButton(onPressed: _guardando ? null : volver,
-            child: Text('Volver', style: cf(size: 13.5, w: FontWeight.w600, color: EP.gris))),
-        const SizedBox(width: 6),
-        FilledButton(
-          key: const Key('cl_crear'),
-          onPressed: listo ? _crear : null,
-          style: _lleno(),
-          child: _guardando
-              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-              : Text(problema ?? 'Crear y elegir',
-                  style: cf(size: 13.5, w: FontWeight.w700, color: listo ? Colors.white : EP.gris)),
+        );
+      });
+
+  // Cada tip y aviso tiene su lugar fijo en la lista (vacío si no toca):
+  // si la lista se corre, Flutter vuelve a crear los campos y se pierde lo
+  // que el cajero estaba escribiendo.
+  List<Widget> _formulario() {
+    const nada = SizedBox.shrink();
+    return [
+      _errorServidor == null
+          ? nada
+          : Padding(padding: const EdgeInsets.only(bottom: 14), child: _aviso(_errorServidor!, rojo: true)),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(child: _campo('Nombre', _nombre, key: 'cl_nombre', nodo: _fNombre,
+            foco: _nombre.text.isEmpty, capital: true, hint: 'Ej. María')),
+        const SizedBox(width: 12),
+        Expanded(child: _campo('Apellido', _apellido, key: 'cl_apellido', nodo: _fApellido,
+            opcional: true, capital: true, hint: 'Ej. López')),
+      ]),
+      _activo == 'nombre' || _activo == 'apellido'
+          ? _tip('Pregúntale: «¿A nombre de quién lo dejo?». Con el apellido es más fácil encontrarlo la próxima vez.',
+              key: const Key('cl_tip_nombre'))
+          : nada,
+      const SizedBox(height: 16),
+      _campo('Celular', _celular, key: 'cl_celular', nodo: _fCelular, foco: _nombre.text.isNotEmpty,
+          hint: '300 000 0000', icono: Icons.smartphone_rounded, teclado: TextInputType.phone,
+          formato: [FilteringTextInputFormatter.allow(RegExp(r'[\d +]'))],
+          cambio: _revisarCelular),
+      _dueno != null
+          ? _avisoDueno(_dueno!)
+          : _activo == 'celular'
+              ? _tip('Léeselo en voz alta para confirmarlo. A este número le llegan el recibo y los avisos del separado por WhatsApp.',
+                  key: const Key('cl_tip_celular'))
+              : nada,
+      const SizedBox(height: 16),
+      _campo('Cédula / NIT', _cedula, key: 'cl_cedula', nodo: _fCedula, opcional: true,
+          hint: 'Ej. 1085 123 456', icono: Icons.badge_outlined, teclado: TextInputType.number),
+      _activo == 'cedula'
+          ? _tip('¿Quiere factura a su nombre o le vas a fiar? Pídela. Si no la tiene o no quiere darla, '
+              'toca «Crear y elegir» y listo.', key: const Key('cl_tip_cedula'))
+          : nada,
+      const SizedBox(height: 16),
+      _fiar(),
+    ];
+  }
+
+  Widget _avisoDueno(Cliente d) {
+    final primero = d.nombre.trim().split(' ').first;
+    return Container(
+      key: const Key('cl_aviso_dueno'),
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+      decoration: BoxDecoration(color: EP.ambarFondo, borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: EP.ambarBorde)),
+      child: Row(children: [
+        const Icon(Icons.warning_amber_rounded, size: 18, color: EP.ambar),
+        const SizedBox(width: 10),
+        Expanded(child: Text.rich(TextSpan(style: cf(size: 12.5, color: EP.ambar, h: 1.45), children: [
+          const TextSpan(text: 'Este celular ya es de '),
+          TextSpan(text: d.nombreCompleto, style: cf(size: 12.5, w: FontWeight.w800, color: EP.ambar)),
+          const TextSpan(text: '. Si es él o ella, elígelo; si no, revisa el número.'),
+        ]))),
+        const SizedBox(width: 10),
+        OutlinedButton(
+          key: const Key('cl_elegir_dueno'),
+          onPressed: () => Navigator.of(context).pop(d),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: EP.ambar,
+            backgroundColor: EP.blanco,
+            side: const BorderSide(color: EP.ambar, width: 1.5),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          child: Text('Elegir a $primero', style: cf(size: 12.5, w: FontWeight.w800, color: EP.ambar)),
         ),
       ]),
+    );
+  }
+
+  // Crédito aparte y plegado: casi nunca se usa al crear.
+  Widget _fiar() => Container(
+        decoration: BoxDecoration(
+          border: Border.all(color: EP.borde, width: 1.5),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          InkWell(
+            key: const Key('cl_mas_datos'),
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => _masDatos = !_masDatos),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(13, 11, 12, 11),
+              child: Row(children: [
+                const Icon(Icons.credit_card_rounded, size: 17, color: EP.gris),
+                const SizedBox(width: 10),
+                Expanded(child: Text.rich(TextSpan(children: [
+                  TextSpan(text: '¿Le van a fiar? ', style: cf(size: 13, w: FontWeight.w700)),
+                  TextSpan(text: 'Límite de crédito · solo con permiso del administrador',
+                      style: cf(size: 12.5, color: EP.gris)),
+                ]))),
+                Icon(_masDatos ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: EP.gris),
+              ]),
+            ),
+          ),
+          if (_masDatos)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(13, 0, 13, 13),
+              child: _campo('Límite de crédito', _credito, key: 'cl_credito', opcional: true, hint: '\$ 0',
+                  teclado: TextInputType.number, formato: [FilteringTextInputFormatter.digitsOnly]),
+            ),
+        ]),
+      );
+
+  Widget _tip(String t, {Key? key}) => Container(
+        key: key,
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+        decoration: BoxDecoration(color: EP.verdeFondo, borderRadius: BorderRadius.circular(9)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Padding(padding: EdgeInsets.only(top: 1),
+              child: Icon(Icons.lightbulb_outline_rounded, size: 15, color: EP.verde)),
+          const SizedBox(width: 7),
+          Expanded(child: Text(t, style: cf(size: 12.5, color: EP.verde, h: 1.45))),
+        ]),
+      );
+
+  Widget _panelTips() {
+    final activo = _activo == 'apellido' ? 'nombre' : _activo;
+    Widget item(String clave, IconData icono, String titulo, String texto) {
+      final on = activo == clave;
+      return Container(
+        margin: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.fromLTRB(11, 10, 11, 10),
+        decoration: BoxDecoration(
+          color: on ? EP.blanco : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: on ? EP.verdeBorde : Colors.transparent, width: 1.5),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 30, height: 30,
+            decoration: BoxDecoration(color: on ? EP.verde : EP.blanco, borderRadius: BorderRadius.circular(9)),
+            child: Icon(icono, size: 16, color: on ? Colors.white : EP.verde),
+          ),
+          const SizedBox(width: 11),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(titulo, style: cf(size: 13.5, w: FontWeight.w800)),
+            const SizedBox(height: 3),
+            Text(texto, style: cf(size: 12.5, color: EP.gris, h: 1.45)),
+          ])),
+        ]),
+      );
+    }
+
+    return Container(
+      key: const Key('cl_panel_tips'),
+      width: 290,
+      decoration: const BoxDecoration(
+        color: Color(0xFFF2FBF6),
+        border: Border(left: BorderSide(color: Color(0xFFD7EFE2))),
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(14, 18, 14, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+            child: Row(children: [
+              const Icon(Icons.lightbulb_outline_rounded, size: 18, color: EP.verde),
+              const SizedBox(width: 8),
+              Text('Tips para pedir los datos', style: cf(size: 14, w: FontWeight.w800)),
+            ]),
+          ),
+          item('nombre', Icons.person_outline_rounded, 'Nombre',
+              'Escríbelo como el cliente lo dice. Con el apellido es más fácil encontrarlo la próxima vez.'),
+          item('celular', Icons.chat_outlined, 'Celular',
+              'Léeselo en voz alta para confirmarlo. Ahí le llegan el recibo y los avisos del separado por WhatsApp.'),
+          item('cedula', Icons.badge_outlined, 'Cédula',
+              'Pídela si el cliente quiere: sirve para la factura a su nombre, para fiarle y para no crearlo dos veces. '
+                  'Si no la tiene o no quiere darla, sigue sin ella.'),
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            decoration: BoxDecoration(color: EP.blanco, borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFD7EFE2))),
+            child: Text.rich(TextSpan(style: cf(size: 12, color: EP.gris, h: 1.45), children: [
+              const TextSpan(text: 'Lo opcional se puede completar después en '),
+              TextSpan(text: 'Clientes', style: cf(size: 12, w: FontWeight.w800)),
+              const TextSpan(text: '.'),
+            ])),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  /// Cómo va a quedar el cliente, antes de crearlo.
+  Widget _asiQueda() {
+    final nombre = [_nombre.text.trim(), _apellido.text.trim()].where((p) => p.isNotEmpty).join(' ');
+    if (nombre.isEmpty) {
+      return Row(key: const Key('cl_asi_queda'), children: [
+        const Icon(Icons.person_outline_rounded, size: 16, color: EP.gris3),
+        const SizedBox(width: 8),
+        Flexible(child: Text('Escribe el nombre y el celular para crearlo',
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: cf(size: 12.5, color: EP.gris))),
+      ]);
+    }
+    final ced = _cedula.text.trim();
+    final cel = celularLocal(_celular.text);
+    final celTxt = cel.length == 10
+        ? '${cel.substring(0, 3)} ${cel.substring(3, 6)} ${cel.substring(6)}'
+        : (cel.isEmpty ? 'Sin celular' : cel);
+    return Row(key: const Key('cl_asi_queda'), children: [
+      CircleAvatar(radius: 17, backgroundColor: EP.verdeFondo,
+          child: Text(nombre[0].toUpperCase(), style: cf(size: 14, w: FontWeight.w800, color: EP.verde))),
+      const SizedBox(width: 10),
+      Flexible(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text(nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: cf(size: 13.5, w: FontWeight.w800)),
+        Text('$celTxt · ${ced.isEmpty ? 'Sin cédula' : 'CC $ced'}',
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: cf(size: 12, color: EP.gris)),
+      ])),
     ]);
   }
 
@@ -532,14 +731,22 @@ class _ClientePosDialogState extends State<ClientePosDialog> {
       );
 
   Widget _campo(String rotulo, TextEditingController c,
-          {required String key, bool foco = false, bool capital = false, String? hint, IconData? icono,
-          TextInputType? teclado, List<TextInputFormatter>? formato, void Function(String)? cambio}) =>
+          {required String key, FocusNode? nodo, bool foco = false, bool opcional = false, bool capital = false,
+          String? hint, IconData? icono, TextInputType? teclado, List<TextInputFormatter>? formato,
+          void Function(String)? cambio}) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(rotulo.toUpperCase(), style: cf(size: 10.5, w: FontWeight.w800, color: EP.verde, ls: .6)),
+        Text.rich(TextSpan(children: [
+          TextSpan(text: rotulo.toUpperCase(), style: cf(size: 10.5, w: FontWeight.w800, color: EP.verde, ls: .6)),
+          if (opcional)
+            TextSpan(text: '  · opcional', style: cf(size: 11, w: FontWeight.w600, color: EP.gris3))
+          else
+            TextSpan(text: ' *', style: cf(size: 11, w: FontWeight.w800, color: EP.verde)),
+        ])),
         const SizedBox(height: 6),
         TextField(
           key: Key(key),
           controller: c,
+          focusNode: nodo,
           autofocus: foco,
           keyboardType: teclado,
           inputFormatters: formato,

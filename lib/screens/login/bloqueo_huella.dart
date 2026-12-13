@@ -3,12 +3,14 @@
 // Entrar con huella (celular Android):
 //   CandadoHuella      → envuelve la app; con la huella activa la tapa al
 //                        abrirla y al volver después de 5 minutos fuera.
-//   PantallaBloqueo    → «Hola, Ana»: huella grande, «Entrar con contraseña»
-//                        y «Cambiar de usuario».
+//   PantallaBloqueo    → «Hola, Ana» sobre el cielo de la hora: huella grande,
+//                        «Entrar con contraseña» y «Cambiar de usuario».
 //   ofrecerHuella      → después de entrar con contraseña, una sola vez:
 //                        «¿Entrar con tu huella la próxima vez?».
 //   InterruptorHuella  → la fila del perfil para activarla o quitarla.
 //   elegirSalida       → «Bloquear» o «Cerrar sesión del todo».
+
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -17,6 +19,7 @@ import '../../providers/auth_provider.dart';
 import '../../services/biometria_service.dart';
 import '../clientes/widgets/clientes_movil.dart' show cf;
 import '../compras/pc/estilo_pc.dart' show EP;
+import 'cielo_del_dia.dart';
 
 const _fondoOscuro = Color(0x6B061E14);
 
@@ -214,92 +217,146 @@ class _PantallaBloqueoState extends State<PantallaBloqueo> {
     final auth = context.watch<AuthProvider>();
     final nombre = primerNombre(auth.nombre);
     final sub = [rolTexto(auth.rol), auth.tiendaNombre].where((x) => x.isNotEmpty).join(' · ');
-    return Scaffold(
-      backgroundColor: EP.bg,
-      body: SafeArea(
-        child: LayoutBuilder(builder: (_, c) => SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(28, 28, 28, 24),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: c.maxHeight - 52),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 380),
-                child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Container(
-                      width: 40, height: 40,
-                      decoration: BoxDecoration(color: EP.verde, borderRadius: BorderRadius.circular(12)),
-                      child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 22),
-                    ),
-                    const SizedBox(width: 10),
-                    Text('SIS POS', style: cf(size: 18, w: FontWeight.w800)),
-                  ]),
-                  const SizedBox(height: 28),
-                  Column(children: [
-                    Container(
-                      width: 72, height: 72,
-                      alignment: Alignment.center,
-                      decoration: const BoxDecoration(color: EP.verdeFondo, shape: BoxShape.circle),
-                      child: Text(nombre.isEmpty ? '?' : nombre[0],
-                          style: cf(size: 28, w: FontWeight.w800, color: EP.verde)),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(nombre.isEmpty ? 'Hola' : 'Hola, $nombre', key: const Key('hb_hola'),
-                        textAlign: TextAlign.center, style: cf(size: 26, w: FontWeight.w800, ls: -0.4)),
-                    if (sub.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(sub, textAlign: TextAlign.center, style: cf(size: 14, color: EP.gris)),
-                    ],
-                    const SizedBox(height: 36),
-                    if (_conContrasena) _formContrasena(auth) else _botonHuella(),
-                    if (_aviso != null) ...[
-                      const SizedBox(height: 16),
-                      Container(
-                        key: const Key('hb_aviso'),
-                        width: double.infinity,
-                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                        decoration: BoxDecoration(color: EP.ambarFondo, borderRadius: BorderRadius.circular(12)),
-                        child: Text(_aviso!, textAlign: TextAlign.center,
-                            style: cf(size: 13, color: EP.ambar, h: 1.4)),
-                      ),
-                    ],
-                  ]),
-                  const SizedBox(height: 28),
-                  Column(children: [
-                    if (!_conContrasena)
-                      SizedBox(
-                        width: double.infinity,
-                        height: 50,
-                        child: OutlinedButton.icon(
-                          key: const Key('hb_con_contrasena'),
-                          onPressed: () => setState(() {
-                            _conContrasena = true;
-                            _aviso = null;
-                          }),
-                          icon: const Icon(Icons.lock_outline_rounded, size: 18, color: EP.gris),
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: EP.blanco,
-                            side: const BorderSide(color: EP.borde, width: 1.5),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    // El mismo cielo del login: cambia con la hora.
+    return CieloVivo(builder: (context, ahora) {
+      final c = cieloDe(ahora);
+      final t = tarjetaDe(ahora);
+      return Scaffold(
+        backgroundColor: t.fondo,
+        body: LayoutBuilder(builder: (_, caja) {
+          final alto = math.max(250.0, caja.maxHeight * .46);
+          return SingleChildScrollView(
+            child: Column(children: [
+              SizedBox(
+                height: alto,
+                child: Stack(clipBehavior: Clip.none, children: [
+                  Positioned(
+                    left: 0, right: 0, top: 0, height: alto + 50,
+                    child: CustomPaint(painter: PintorCielo(hora: ahora, tamAstro: 52)),
+                  ),
+                  Positioned.fill(
+                    child: SafeArea(
+                      bottom: false,
+                      child: Center(
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Container(
+                            key: const Key('hb_hora'),
+                            padding: const EdgeInsets.fromLTRB(12, 6, 13, 6),
+                            decoration: BoxDecoration(
+                              color: c.vidrio,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: c.vidrioBorde),
+                            ),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(iconoDe(ahora), size: 14, color: c.tinta),
+                              const SizedBox(width: 7),
+                              Text('${saludoDe(ahora)} · ${horaCorta(ahora)}',
+                                  style: cf(size: 12.5, w: FontWeight.w700, color: c.tinta)),
+                            ]),
                           ),
-                          label: Text('Entrar con contraseña', style: cf(size: 15, w: FontWeight.w700)),
-                        ),
+                          const SizedBox(height: 22),
+                          Container(
+                            width: 78, height: 78,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: EP.blanco,
+                              shape: BoxShape.circle,
+                              boxShadow: [BoxShadow(color: c.vidrio, spreadRadius: 8)],
+                            ),
+                            child: Text(nombre.isEmpty ? '?' : nombre[0],
+                                style: cf(size: 30, w: FontWeight.w800, color: EP.verde)),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(nombre.isEmpty ? 'Hola' : 'Hola, $nombre', key: const Key('hb_hola'),
+                              textAlign: TextAlign.center,
+                              style: cf(size: 28, w: FontWeight.w800, ls: -0.4, color: c.tinta)),
+                          if (sub.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(sub, textAlign: TextAlign.center, style: cf(size: 14, color: c.sub)),
+                          ],
+                        ]),
                       ),
-                    const SizedBox(height: 6),
-                    TextButton(
-                      key: const Key('hb_cambiar_usuario'),
-                      onPressed: _cambiarUsuario,
-                      child: Text(nombre.isEmpty ? 'Cambiar de usuario' : '¿No eres $nombre? Cambiar de usuario',
-                          textAlign: TextAlign.center, style: cf(size: 13.5, w: FontWeight.w600, color: EP.verde)),
                     ),
-                  ]),
+                  ),
                 ]),
               ),
-            ),
-          ),
-        )),
-      ),
-    );
+              ConstrainedBox(
+                constraints: BoxConstraints(minHeight: math.max(0, caja.maxHeight - alto)),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(28, 30, 28, 20),
+                  decoration: BoxDecoration(
+                    color: t.fondo,
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        // Alto mínimo: así «Entrar con contraseña» queda abajo.
+                        constraints: BoxConstraints(
+                          maxWidth: 380,
+                          minHeight: math.max(0, caja.maxHeight - alto - 50 - MediaQuery.paddingOf(context).bottom),
+                        ),
+                        child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                          Column(children: [
+                            if (_conContrasena) _formContrasena(auth) else _botonHuella(),
+                            if (_aviso != null) ...[
+                              const SizedBox(height: 16),
+                              Container(
+                                key: const Key('hb_aviso'),
+                                width: double.infinity,
+                                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                                decoration: BoxDecoration(color: EP.ambarFondo, borderRadius: BorderRadius.circular(12)),
+                                child: Text(_aviso!, textAlign: TextAlign.center,
+                                    style: cf(size: 13, color: EP.ambar, h: 1.4)),
+                              ),
+                            ],
+                          ]),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 24),
+                            child: Column(children: [
+                              if (!_conContrasena)
+                                SizedBox(
+                                  width: double.infinity,
+                                  height: 50,
+                                  child: OutlinedButton.icon(
+                                    key: const Key('hb_con_contrasena'),
+                                    onPressed: () => setState(() {
+                                      _conContrasena = true;
+                                      _aviso = null;
+                                    }),
+                                    icon: const Icon(Icons.lock_outline_rounded, size: 18, color: EP.gris),
+                                    style: OutlinedButton.styleFrom(
+                                      backgroundColor: EP.blanco,
+                                      side: const BorderSide(color: EP.borde, width: 1.5),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                    ),
+                                    label: Text('Entrar con contraseña', style: cf(size: 15, w: FontWeight.w700)),
+                                  ),
+                                ),
+                              const SizedBox(height: 6),
+                              TextButton(
+                                key: const Key('hb_cambiar_usuario'),
+                                onPressed: _cambiarUsuario,
+                                child: Text(nombre.isEmpty ? 'Cambiar de usuario' : '¿No eres $nombre? Cambiar de usuario',
+                                    textAlign: TextAlign.center,
+                                    style: cf(size: 13.5, w: FontWeight.w600, color: EP.verde)),
+                              ),
+                            ]),
+                          ),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ]),
+          );
+        }),
+      );
+    });
   }
 
   Widget _botonHuella() => Column(children: [
@@ -311,7 +368,7 @@ class _PantallaBloqueoState extends State<PantallaBloqueo> {
             customBorder: const CircleBorder(),
             onTap: _pidiendo ? null : _pedirHuella,
             child: Container(
-              width: 132, height: 132,
+              width: 124, height: 124,
               decoration: BoxDecoration(
                 color: EP.blanco,
                 shape: BoxShape.circle,
