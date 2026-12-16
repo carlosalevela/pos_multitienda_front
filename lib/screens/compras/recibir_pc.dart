@@ -21,7 +21,7 @@ import 'movil/recibir_reglas.dart';
 const _bg = Color(0xFFF4F6FA);
 const _borde = Color(0xFFE1E5EB);
 const _suave = Color(0xFFFAFBFC);
-const _tinta = Color(0xFF191C1E);
+const _tinta = Color(0xFF0F1A14);
 const _gris = Color(0xFF5B6170);
 const _gris2 = Color(0xFF8A90A0);
 const _verde = Color(0xFF059669);
@@ -39,7 +39,7 @@ const _bodBarra = Color(0xFFC2410C);
 const _azul = Color(0xFF075985);
 const _azulFondo = Color(0xFFE0F2FE);
 const _rojo = Color(0xFFB91C1C);
-const _oscuro = Color(0xFF1A1A2E);
+const _oscuro = Color(0xFF0F1A14);
 const _mesa = Color(0xFF525866);
 const _coloresTienda = [Color(0xFF0E7490), Color(0xFF4F46E5), Color(0xFF0D9488), Color(0xFF7C3AED),
     Color(0xFF2563EB), Color(0xFFBE185D)];
@@ -493,7 +493,7 @@ class _RecibirPcState extends State<RecibirPc> {
             Expanded(
               child: Text('${f['nombre'] ?? 'Factura'}${f['size_kb'] != null ? ' · ${f['size_kb']} KB' : ''}',
                   maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: cf(size: 12, w: FontWeight.w700, color: const Color(0xFFE5E7EB))),
+                  style: cf(size: 12, w: FontWeight.w700, color: const Color(0xFFD1FAE5))),
             ),
             if (widget.onAbrirFactura != null) _botonOscuro('Abrir aparte', widget.onAbrirFactura!),
             if (widget.onSubirFactura != null) _botonOscuro(_subiendo ? 'Leyendo…' : 'Cambiar', _subiendo ? null : _subir),
@@ -1234,7 +1234,7 @@ class _RecibirPcState extends State<RecibirPc> {
           FilledButton.icon(
             onPressed: _guardando || _subiendo || problema != null ? null : _confirmar,
             style: FilledButton.styleFrom(
-              backgroundColor: _verde, disabledBackgroundColor: const Color(0xFF4B5563),
+              backgroundColor: _verde, disabledBackgroundColor: const Color(0xFF3F5249),
               minimumSize: const Size(0, 48), padding: const EdgeInsets.symmetric(horizontal: 22),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
@@ -1243,7 +1243,7 @@ class _RecibirPcState extends State<RecibirPc> {
                     child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
                 : const Icon(Icons.check_rounded, size: 19),
             label: Text('Confirmar recepción', style: cf(size: 15, w: FontWeight.w800,
-                color: problema != null ? const Color(0xFF9CA3AF) : Colors.white)),
+                color: problema != null ? const Color(0xFF6B7A73) : Colors.white)),
           ),
           if ((_error ?? problema) != null)
             ConstrainedBox(

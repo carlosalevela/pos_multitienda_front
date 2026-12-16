@@ -62,11 +62,22 @@ class RegistroMovimientoDiario extends StatelessWidget {
   final RegistroMovimientoData data;
   final double anchoDiseno;
 
+  /// Pinta de amarillo las filas que tienen números (las que hay que copiar
+  /// al papel). Solo en pantalla; el PDF sale sin color.
+  final bool resaltar;
+
+  /// Sin las firmas de abajo (en el cierre no caben y no se copian).
+  final bool conFirmas;
+
   const RegistroMovimientoDiario({
     super.key,
     required this.data,
     this.anchoDiseno = 960,
+    this.resaltar = false,
+    this.conFirmas = true,
   });
+
+  static const Color amarillo = Color(0xFFFEF9C3);
 
   static const int _fConcepto = 27;
   static const int _fNum      = 4;
@@ -101,7 +112,7 @@ class RegistroMovimientoDiario extends StatelessWidget {
               _filaMovimiento(data.totalGeneral!, destacada: true),
             _filaMovimiento(data.totalEntregado, destacada: true),
             _observaciones(),
-            _firmas(),
+            if (conFirmas) _firmas(),
           ],
         ),
       ),
@@ -205,11 +216,13 @@ class RegistroMovimientoDiario extends StatelessWidget {
       ));
     }
 
+    final conNumeros = f.nota == null && (f.cantidad != 0 || f.total != 0);
     return _fila(
       alto:        destacada ? 34 : 30,
       borde:       destacada ? _gruesa : _fina,
       bordeArriba: destacada ? _gruesa : null,
       celdas:      celdas,
+      fondo:       resaltar && conNumeros ? amarillo : null,
     );
   }
 
@@ -259,10 +272,12 @@ class RegistroMovimientoDiario extends StatelessWidget {
     double alto = 30,
     BorderSide borde = _fina,
     BorderSide? bordeArriba,
+    Color? fondo,
   }) {
     return Container(
       constraints: BoxConstraints(minHeight: alto),
       decoration: BoxDecoration(
+        color: fondo,
         border: Border(bottom: borde, top: bordeArriba ?? BorderSide.none),
       ),
       child: IntrinsicHeight(

@@ -8,6 +8,7 @@ import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../../../providers/auth_provider.dart';
@@ -29,6 +30,9 @@ import '../../../services/registro_diario_builder.dart';
 import '../../../services/update_service.dart';
 import 'caja_estilo.dart';
 import 'pdf/cierre_pdf.dart';
+import 'vista_ticket.dart';
+
+part 'corte_caja_pc.dart';
 
 // ════════════════════════════════════════════════════════════════
 // Aviso antes de contar
@@ -54,28 +58,214 @@ class _AvisoContar extends StatefulWidget {
 class _AvisoContarState extends State<_AvisoContar> {
   bool _conte = false;
 
+  static const _pasos = [
+    ('sacar', 'Saca todo el efectivo del cajón', 'Billetes, monedas y también la base con la que abriste.'),
+    ('contar', 'Cuéntalo con calma',
+        'Separa por valor. En el siguiente paso la app te ayuda a sumar billete por billete.'),
+    ('escribir', 'Escribe el total que te dio', 'La app te dice si cuadra con lo que debía haber.'),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    Widget paso(String n, String t, String d) => Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              width: 30, height: 30, alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: CJ.verdeFondo, shape: BoxShape.circle,
-                border: Border.all(color: CJ.mentaClara),
+    SesionCaja? s;
+    try {
+      s = context.read<CajaProvider>().sesionActiva;
+    } catch (_) {}
+    final info = s == null
+        ? null
+        : [
+            if (s.empleadoNombre.isNotEmpty) 'Turno de ${primerNombre(s.empleadoNombre)}',
+            'desde ${desdeCuando(s.fecha_apertura)}',
+            '${s.numTransacciones} venta${s.numTransacciones == 1 ? '' : 's'}',
+          ].join(' · ');
+    final ancho = MediaQuery.sizeOf(context).width >= 760;
+
+    Widget linea(int i) {
+      final (icono, t, d) = _pasos[i];
+      final ultimo = i == _pasos.length - 1;
+      return IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Column(children: [
+            _fichaIcono(icono, lado: 40, borde: CJ.borde),
+            if (!ultimo)
+              Expanded(
+                child: Container(
+                  width: 2,
+                  constraints: const BoxConstraints(minHeight: 14),
+                  margin: const EdgeInsets.symmetric(vertical: 4),
+                  color: CJ.borde,
+                ),
               ),
-              child: Text(n, style: ct(14, w: FontWeight.w800, color: CJ.verde)),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
+          ]),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(top: 1, bottom: ultimo ? 0 : 12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(t, style: ct(15, w: FontWeight.w700)),
-                Text(d, style: ct(13, color: CJ.gris, h: 1.45)),
+                Text('PASO ${i + 1}', style: ct(11, w: FontWeight.w800, color: const Color(0xFF059669), ls: .5)),
+                const SizedBox(height: 2),
+                Text(t, style: ct(14.5, w: FontWeight.w800)),
+                const SizedBox(height: 2),
+                Text(d, style: ct(12.5, color: CJ.gris2, h: 1.45)),
               ]),
             ),
+          ),
+        ]),
+      );
+    }
+
+    Widget chip(String t, bool si) => Padding(
+          padding: const EdgeInsets.only(top: 7),
+          child: Row(children: [
+            Container(
+              width: 18, height: 18,
+              decoration: BoxDecoration(
+                color: si ? CJ.menta : const Color(0x40FECACA),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(si ? Icons.check_rounded : Icons.close_rounded, size: 12,
+                  color: si ? CJ.oscuro : const Color(0xFFFECACA)),
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text(t, style: ct(12.5, color: CJ.mentaTexto))),
           ]),
         );
+
+    final billete = Container(
+      width: ancho ? 58 : 48, height: ancho ? 58 : 48,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: CJ.blanco, borderRadius: BorderRadius.circular(ancho ? 18 : 14)),
+      child: IconoCierre('efectivo', tam: ancho ? 36 : 30),
+    );
+    final titulos = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      Text('ANTES DE CERRAR', style: ct(11.5, w: FontWeight.w800, color: CJ.menta, ls: .6)),
+      const SizedBox(height: 4),
+      Text('Primero cuenta el efectivo', style: ct(ancho ? 23 : 20, w: FontWeight.w800, color: CJ.blanco, h: 1.15)),
+    ]);
+    const degradado = LinearGradient(
+      colors: [CJ.oscuro, CJ.verde, Color(0xFF059669)],
+      stops: [0, .7, 1],
+      begin: Alignment.topLeft, end: Alignment.bottomRight,
+    );
+
+    final izquierda = Container(
+      width: 270,
+      decoration: const BoxDecoration(gradient: degradado),
+      child: Stack(children: [
+        Positioned(
+          right: -40, bottom: -40,
+          child: Container(
+            width: 170, height: 170,
+            decoration: BoxDecoration(color: CJ.menta.withValues(alpha: .12), shape: BoxShape.circle),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            billete,
+            const SizedBox(height: 14),
+            titulos,
+            if (info != null) ...[
+              const SizedBox(height: 12),
+              Text(info, style: ct(12.5, color: CJ.mentaClara, h: 1.5)),
+            ],
+            const Spacer(),
+            const SizedBox(height: 14),
+            Container(height: 1, color: Colors.white.withValues(alpha: .15)),
+            const SizedBox(height: 12),
+            Text('QUÉ SE CUENTA', style: ct(11, w: FontWeight.w800, color: CJ.menta, ls: .5)),
+            chip('Billetes y monedas', true),
+            chip('La base del turno', true),
+            chip('Vouchers y comprobantes', false),
+            chip('Tu plata personal', false),
+          ]),
+        ),
+      ]),
+    );
+
+    final derecha = Padding(
+      padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 0; i < _pasos.length; i++) linea(i),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: CJ.ambarClaro,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: CJ.ambarBorde),
+          ),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: 20, height: 20,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(color: Color(0xFFFDE68A), shape: BoxShape.circle),
+              child: Text('!', style: ct(12, w: FontWeight.w800, color: CJ.ambar)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text.rich(TextSpan(children: [
+                TextSpan(text: 'Escribe lo que de verdad contaste. ', style: ct(12.5, w: FontWeight.w700, color: CJ.ambar)),
+                const TextSpan(text: 'Si sobra o falta no pasa nada malo: se anota y el administrador lo revisa.'),
+              ]), style: ct(12.5, color: CJ.ambar, h: 1.45)),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 14),
+        InkWell(
+          key: const Key('aviso_check'),
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => setState(() => _conte = !_conte),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 46),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: _conte ? CJ.linea : CJ.blanco,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _conte ? CJ.verde : CJ.borde2, width: 1.5),
+            ),
+            child: Row(children: [
+              Container(
+                width: 22, height: 22,
+                decoration: BoxDecoration(
+                  color: _conte ? CJ.verde : CJ.blanco,
+                  borderRadius: BorderRadius.circular(7),
+                  border: _conte ? null : Border.all(color: CJ.gris2, width: 1.5),
+                ),
+                child: _conte ? const Icon(Icons.check_rounded, size: 16, color: CJ.blanco) : null,
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text('Ya saqué y conté todo el efectivo del cajón',
+                  style: ct(14, w: FontWeight.w700, color: _conte ? CJ.oscuro : CJ.tinta))),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Wrap(alignment: WrapAlignment.end, spacing: 10, runSpacing: 10, children: [
+          BotonBorde('Todavía no', alto: 44, borde: CJ.borde, color: CJ.tinta2,
+              onTap: () => Navigator.pop(context, false)),
+          SizedBox(
+            height: 44,
+            child: ElevatedButton(
+              key: const Key('aviso_seguir'),
+              onPressed: _conte ? () => Navigator.pop(context, true) : null,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: CJ.verde, foregroundColor: CJ.blanco, elevation: 0,
+                disabledBackgroundColor: CJ.linea, disabledForegroundColor: CJ.gris2,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('Escribir lo que conté', style: ct(14, w: FontWeight.w800,
+                    color: _conte ? CJ.blanco : CJ.gris2)),
+                const SizedBox(width: 8),
+                const Icon(Icons.arrow_forward_rounded, size: 18),
+              ]),
+            ),
+          ),
+        ]),
+      ]),
+    );
 
     return Dialog(
       backgroundColor: CJ.blanco,
@@ -83,109 +273,23 @@ class _AvisoContarState extends State<_AvisoContar> {
       insetPadding: const EdgeInsets.all(20),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 620),
+        constraints: BoxConstraints(maxWidth: ancho ? 800 : 560),
         child: SingleChildScrollView(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              color: CJ.oscuro,
-              padding: const EdgeInsets.fromLTRB(26, 22, 26, 22),
-              child: Row(children: [
-                Container(
-                  width: 54, height: 54,
-                  decoration: BoxDecoration(color: CJ.menta, borderRadius: BorderRadius.circular(16)),
-                  child: const Icon(Icons.payments_outlined, size: 28, color: CJ.oscuro),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('ANTES DE CERRAR', style: ct(12.5, w: FontWeight.w700, color: CJ.mentaClara, ls: .4)),
-                    Text('Primero cuenta el efectivo', style: ct(24, w: FontWeight.w800, color: CJ.blanco, h: 1.15)),
+          child: ancho
+              ? IntrinsicHeight(
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    izquierda,
+                    Expanded(child: derecha),
                   ]),
-                ),
-              ]),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(26, 20, 26, 6),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                paso('1', 'Saca todo el efectivo del cajón', 'Billetes, monedas y también la base con la que abriste.'),
-                paso('2', 'Cuéntalo con calma', 'Si puedes, dos veces. Separa los billetes por valor para no perderte.'),
-                paso('3', 'Escribe el total que te dio', 'La app te muestra si cuadra después de que lo escribas.'),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: CJ.ambarClaro,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: CJ.ambarBorde),
+                )
+              : Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    decoration: const BoxDecoration(gradient: degradado),
+                    padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
+                    child: Row(children: [billete, const SizedBox(width: 14), Expanded(child: titulos)]),
                   ),
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Icon(Icons.warning_amber_rounded, size: 20, color: CJ.ambar2),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text.rich(TextSpan(children: [
-                        TextSpan(text: 'Escribe lo que de verdad contaste. ',
-                            style: ct(13.5, w: FontWeight.w700, color: const Color(0xFF78350F))),
-                        const TextSpan(text: 'Si sobra o falta plata no pasa nada malo: se anota con una nota y el '
-                            'administrador lo revisa. Lo que sí es un problema es esconderlo.'),
-                      ]), style: ct(13.5, color: const Color(0xFF78350F), h: 1.45)),
-                    ),
-                  ]),
-                ),
-                const SizedBox(height: 14),
-                InkWell(
-                  key: const Key('aviso_check'),
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => setState(() => _conte = !_conte),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: _conte ? const Color(0xFFF3FBF7) : CJ.blanco,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: _conte ? CJ.verde : CJ.borde2, width: 1.5),
-                    ),
-                    child: Row(children: [
-                      Container(
-                        width: 22, height: 22,
-                        decoration: BoxDecoration(
-                          color: _conte ? CJ.verde : CJ.blanco,
-                          borderRadius: BorderRadius.circular(6),
-                          border: _conte ? null : Border.all(color: CJ.gris2, width: 1.5),
-                        ),
-                        child: _conte ? const Icon(Icons.check_rounded, size: 16, color: CJ.blanco) : null,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(child: Text('Ya saqué y conté todo el efectivo del cajón',
-                          style: ct(14.5, w: FontWeight.w700, color: _conte ? CJ.oscuro : CJ.tinta))),
-                    ]),
-                  ),
-                ),
-              ]),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(26, 14, 26, 20),
-              child: Wrap(alignment: WrapAlignment.end, spacing: 12, runSpacing: 10, children: [
-                BotonBorde('Todavía no', alto: 46, onTap: () => Navigator.pop(context, false)),
-                SizedBox(
-                  height: 46,
-                  child: ElevatedButton(
-                    key: const Key('aviso_seguir'),
-                    onPressed: _conte ? () => Navigator.pop(context, true) : null,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: CJ.verde, foregroundColor: CJ.blanco, elevation: 0,
-                      disabledBackgroundColor: CJ.linea, disabledForegroundColor: CJ.gris2,
-                      padding: const EdgeInsets.symmetric(horizontal: 22),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text('Escribir lo que conté', style: ct(15, w: FontWeight.w800,
-                          color: _conte ? CJ.blanco : CJ.gris2)),
-                      const SizedBox(width: 8),
-                      const Icon(Icons.arrow_forward_rounded, size: 18),
-                    ]),
-                  ),
-                ),
-              ]),
-            ),
-          ]),
+                  derecha,
+                ]),
         ),
       ),
     );
@@ -210,7 +314,7 @@ const _denominaciones = <(String, int, bool)>[
   ('m1000', 1000, false), ('m500', 500, false), ('m200', 200, false), ('m100', 100, false), ('m50', 50, false),
 ];
 
-const _motivosRapidos = ['Di mal un cambio', 'Gasto sin registrar', 'Venta mal registrada', 'No sé'];
+const _motivosRapidos = ['Di mal un cambio', 'Gasto sin registrar', 'Venta mal registrada', 'No sé qué pasó'];
 
 class _CorteCajaDialogState extends State<CorteCajaDialog> {
   // Overlay de la app (no el del diálogo): el formato se dibuja ahí para
@@ -229,6 +333,12 @@ class _CorteCajaDialogState extends State<CorteCajaDialog> {
     for (final (k, _, _) in _denominaciones) k: TextEditingController(),
   };
   List<Map<String, dynamic>> _resumenCuentas = [];
+  List<Map<String, dynamic>> _separadosDia = [];
+
+  // Vista del recibo (paso 2): se vuelve a armar si cambia lo contado o la nota.
+  String? _ticketClave;
+  Future<List<int>>? _ticketFut;
+  final _reciboScroll = ScrollController();
 
   // ── Datos del cierre ya hecho (para el paso Listo) ──
   int?    _p4SesionId;
@@ -254,6 +364,9 @@ class _CorteCajaDialogState extends State<CorteCajaDialog> {
     if (mounted) setState(() {});
   }
 
+  /// Para las piezas del computador (corte_caja_pc.dart).
+  void _cambiar(VoidCallback f) => setState(f);
+
   Future<void> _cargar() async {
     setState(() => _cargando = true);
     final cont = context.read<CajaProvider>();
@@ -277,6 +390,15 @@ class _CorteCajaDialogState extends State<CorteCajaDialog> {
     final data = await CuentaBancariaService()
         .resumen(tiendaId, sesionId: resumen.sesionId);
     if (mounted) setState(() => _resumenCuentas = data);
+    // Separados del turno: salen en el recibo (igual que al imprimir).
+    final fa = resumen.fechaApertura;
+    final fecha = fa.length >= 10 ? fa.substring(0, 10) : DateTime.now().toString().substring(0, 10);
+    try {
+      final sep = await ContabilidadService()
+          .getSeparadosDia(fecha, tiendaId)
+          .timeout(const Duration(seconds: 8));
+      if (mounted) setState(() => _separadosDia = sep);
+    } catch (_) {}
   }
 
   @override
@@ -285,6 +407,7 @@ class _CorteCajaDialogState extends State<CorteCajaDialog> {
     _montoCtrl.dispose();
     _notaCtrl.dispose();
     _notaFoco.dispose();
+    _reciboScroll.dispose();
     for (final c in _billetes.values) {
       c.dispose();
     }
@@ -314,6 +437,25 @@ class _CorteCajaDialogState extends State<CorteCajaDialog> {
     return Dialog.fullscreen(
       backgroundColor: CJ.fondo,
       child: LayoutBuilder(builder: (context, c) {
+        // Computador: cada paso en una sola pantalla, sin bajar.
+        if (r != null && c.maxWidth >= 1280 && c.maxHeight >= 560) {
+          final Widget cuerpo = _paso == 1
+              ? _contarPc(r, c.maxWidth)
+              : _paso == 2 ? _revisarPc(r, c.maxWidth) : _listoPc(r, c.maxWidth);
+          return Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
+              child: _cabecera(r, true),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 14),
+                child: cuerpo,
+              ),
+            ),
+            _barra(r, cont, true),
+          ]);
+        }
         final ancho = c.maxWidth >= 900;
         final Widget cuerpo;
         if (r == null) {
@@ -367,12 +509,16 @@ class _CorteCajaDialogState extends State<CorteCajaDialog> {
           ),
         )
       else
-        const IconoTile(Icons.lock_outline_rounded, fondo: CJ.verde, color: CJ.blanco, lado: 40),
+        Container(
+          width: 40, height: 40,
+          decoration: const BoxDecoration(color: CJ.mentaTexto, shape: BoxShape.circle),
+          child: const Icon(Icons.check_rounded, size: 22, color: CJ.verde),
+        ),
       const SizedBox(width: 14),
       Flexible(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text('Cerrar caja', style: ct(21, w: FontWeight.w800, h: 1.1)),
-          if (sub.isNotEmpty) Text(sub, style: ct(13, color: CJ.gris)),
+          Text('Cerrar caja', style: ct(19, w: FontWeight.w800, h: 1.1)),
+          if (sub.isNotEmpty) Text(sub, style: ct(12.5, color: CJ.gris)),
         ]),
       ),
     ]);
@@ -478,7 +624,7 @@ class _CorteCajaDialogState extends State<CorteCajaDialog> {
           BotonMenta(
             _cuadra(r) ? 'Cerrar caja' : 'Cerrar caja con ${dif > 0 ? '+' : ''}${plata(dif)}',
             key: const Key('cierre_cerrar'),
-            icono: Icons.lock_outline_rounded,
+            icono: Icons.arrow_forward_rounded, iconoDespues: true,
             cargando: cont.procesando,
             onTap: faltaNota ? null : () => _cerrar(cont),
           ),
@@ -488,7 +634,7 @@ class _CorteCajaDialogState extends State<CorteCajaDialog> {
           Expanded(
             child: Text.rich(TextSpan(children: [
               TextSpan(text: '¿Ya lo pasaste al papel? ', style: ct(14, w: FontWeight.w700, color: CJ.blanco)),
-              const TextSpan(text: 'Al tocar «Listo» sale el recibo y se envía el cierre.'),
+              const TextSpan(text: 'Al tocar «Listo» sale el recibo y le llega el cierre al administrador.'),
             ]), style: ct(ancho ? 14 : 12.5, color: CJ.mentaTexto)),
           ),
           const SizedBox(width: 14),
@@ -1370,12 +1516,9 @@ class _CorteCajaDialogState extends State<CorteCajaDialog> {
   }) async {
     String? error;
     try {
-      final ps = tipoPapel == '58mm' ? PaperSize.mm58 : PaperSize.mm80;
       final usaWindows = !kIsWeb && await WindowsPrinterService.hasSavedPrinter();
       final usaUsb = !usaWindows && ThermalPrinterService.isWebUsbSupported;
       if (!usaWindows && !usaUsb) return; // sin impresora térmica configurada
-
-      final ventasNorm = _normalizarVentas(sesion.ventasDetalle);
 
       // Separados del turno (misma fecha de apertura)
       final fechaSep = sesion.fechaApertura.length >= 10
@@ -1390,21 +1533,8 @@ class _CorteCajaDialogState extends State<CorteCajaDialog> {
         } catch (_) {}
       }
 
-      final bytes = await ThermalPrinterService.buildCierreTurno(
-        sesion:         _toSesionCaja(sesion),
-        empresaNombre:  sesion.tiendaNombre,
-        metodosPago:    _metodosPagoDesdeHistorial(sesion),
-        totalGastos:    sesion.gastosTotal,
-        nit: nit, direccion: dir, telefono: tel,
-        paperSize:      ps,
-        resumenCuentas: _resumenCuentas,
-        gastosSesion:   sesion.gastosDetalle,
-        ventasDia:      ventasNorm,
-        abonosDia:      sesion.abonosDetalle,
-        devolucionesDia: sesion.devolucionesDetalle,
-        separadosDia:   separadosDia,
-        topProductos:   _calcTopProductos(ventasNorm),
-      );
+      final bytes = await _bytesCierre(sesion,
+          tipoPapel: tipoPapel, nit: nit, dir: dir, tel: tel, separadosDia: separadosDia);
 
       if (usaWindows) {
         final ok = await WindowsPrinterService.printRaw(bytes);
@@ -1430,6 +1560,46 @@ class _CorteCajaDialogState extends State<CorteCajaDialog> {
               tipoPapel: tipoPapel, nit: nit, dir: dir, tel: tel,
               tiendaId: tiendaId, messenger: messenger));
     }
+  }
+
+  /// Los bytes del recibo del cierre. Los usan la impresora y la vista previa
+  /// del paso 2, así lo que se ve en pantalla es lo mismo que sale.
+  Future<List<int>> _bytesCierre(
+    SesionHistorial sesion, {
+    required dynamic tipoPapel,
+    required String nit,
+    required String dir,
+    required String tel,
+    required List<Map<String, dynamic>> separadosDia,
+  }) {
+    final ventasNorm = _normalizarVentas(sesion.ventasDetalle);
+    return ThermalPrinterService.buildCierreTurno(
+      sesion:         _toSesionCaja(sesion),
+      empresaNombre:  sesion.tiendaNombre,
+      metodosPago:    _metodosPagoDesdeHistorial(sesion),
+      totalGastos:    sesion.gastosTotal,
+      nit: nit, direccion: dir, telefono: tel,
+      paperSize:      tipoPapel == '58mm' ? PaperSize.mm58 : PaperSize.mm80,
+      resumenCuentas: _resumenCuentas,
+      gastosSesion:   sesion.gastosDetalle,
+      ventasDia:      ventasNorm,
+      abonosDia:      sesion.abonosDetalle,
+      devolucionesDia: sesion.devolucionesDetalle,
+      separadosDia:   separadosDia,
+      topProductos:   _calcTopProductos(ventasNorm),
+    );
+  }
+
+  /// El recibo como saldría si se cierra ahora con lo contado y la nota.
+  Future<List<int>> _armarTicket(ResumenCierre r) {
+    final cfg = context.read<ConfigProvider>();
+    final sesion = sesionDesdeResumen(r,
+        montoFinal: _contado ?? 0,
+        observaciones: _notaCtrl.text.trim(),
+        cuentasResumen: _resumenCuentas);
+    return _bytesCierre(sesion,
+        tipoPapel: cfg.tipoPapel, nit: cfg.nit, dir: cfg.direccion, tel: cfg.telefono,
+        separadosDia: _separadosDia);
   }
 
   void _avisarCierre(ScaffoldMessengerState? messenger, String msg,

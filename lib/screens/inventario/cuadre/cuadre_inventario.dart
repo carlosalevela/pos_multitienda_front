@@ -37,13 +37,13 @@ import '../widgets/inventario_movil.dart'
 
 class _K {
   // Computador (la de Inventario escritorio)
-  static const fondo    = Color(0xFFF7F9FB);
-  static const borde    = Color(0xFFE0E3E5);
-  static const tinta    = Color(0xFF191C1E);
-  static const gris     = Color(0xFF45464D);
-  static const gris2    = Color(0xFF76777D);
-  static const verde    = Color(0xFF006C49);
-  static const superf   = Color(0xFFF2F4F6);
+  static const fondo    = Color(0xFFECFDF5);
+  static const borde    = Color(0xFFD1FAE5);
+  static const tinta    = Color(0xFF0F1A14);
+  static const gris     = Color(0xFF3F5249);
+  static const gris2    = Color(0xFF6B7A73);
+  static const verde    = Color(0xFF047857);
+  static const superf   = Color(0xFFF0FDF8);
 
   // Celular (la de Inventario móvil)
   static const mFondo   = Color(0xFFF0FDF4);

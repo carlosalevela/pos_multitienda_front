@@ -6,6 +6,11 @@ class VentaResumenModel {
   final double   total;
   final String   estado;
   final DateTime createdAt;
+  /// Es un separado pagado (SEP-…), no una factura. [createdAt] es el día en
+  /// que quedó pagado.
+  final bool     separado;
+  /// Lo que se llevó, para mostrarlo en la tarjeta («Blusa lino ×2»).
+  final List<String> productos;
 
   const VentaResumenModel({
     required this.id,
@@ -14,7 +19,12 @@ class VentaResumenModel {
     required this.total,
     required this.estado,
     required this.createdAt,
+    this.separado = false,
+    this.productos = const [],
   });
+
+  /// Clave única: una venta y un separado pueden tener el mismo id.
+  String get clave => '${separado ? 's' : 'v'}$id';
 
   factory VentaResumenModel.fromJson(Map<String, dynamic> j) =>
       VentaResumenModel(
@@ -24,7 +34,26 @@ class VentaResumenModel {
         total:         double.tryParse(j['total'].toString()) ?? 0,
         estado:        j['estado']         as String? ?? '',
         createdAt:     DateTime.parse(j['created_at'] as String).toLocal(),
+        separado:      j['separado'] == true,
+        productos:     _productosDe(j),
       );
+
+  /// «productos» (separados) o «detalles» (ventas).
+  static List<String> _productosDe(Map<String, dynamic> j) {
+    final p = j['productos'];
+    if (p is List) return p.map((e) => e.toString()).toList();
+    final d = j['detalles'];
+    if (d is! List) return const [];
+    return [
+      for (final x in d.whereType<Map>())
+        () {
+          final n = (x['producto_nombre'] ?? '').toString();
+          final c = double.tryParse('${x['cantidad']}') ?? 1;
+          if (c == 1) return n;
+          return '$n ×${c == c.roundToDouble() ? c.toStringAsFixed(0) : c}';
+        }(),
+    ];
+  }
 }
 
 
@@ -42,6 +71,8 @@ class VentaDisponibleModel {
   final int?                       clienteId;
   /// Lo que se pagó con bono y aún no ha vuelto: vuelve como saldo a favor.
   final double                     pagadoConBono;
+  /// Es un separado pagado: [ventaId] es el id del separado.
+  final bool                       separado;
 
   const VentaDisponibleModel({
     required this.ventaId,
@@ -54,6 +85,7 @@ class VentaDisponibleModel {
     this.clienteNombre = 'Consumidor Final',
     this.clienteId,
     this.pagadoConBono = 0,
+    this.separado = false,
   });
 
   factory VentaDisponibleModel.fromJson(Map<String, dynamic> j) =>
@@ -67,6 +99,7 @@ class VentaDisponibleModel {
         clienteNombre:  j['cliente_nombre'] as String? ?? 'Consumidor Final',
         clienteId:      j['cliente_id'] as int?,
         pagadoConBono:  double.tryParse(j['pagado_con_bono']?.toString() ?? '') ?? 0,
+        separado:       j['separado'] == true,
         productos: (j['productos'] as List? ?? [])
             .map((p) => ProductoDisponibleModel.fromJson(p))
             .toList(),

@@ -75,7 +75,7 @@ class _EmpresasListPanelState extends State<EmpresasListPanel> {
               style: GoogleFonts.poppins(
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
-                color: const Color(0xFF1A1A2E),
+                color: const Color(0xFF0F1A14),
               ),
             ),
           ),

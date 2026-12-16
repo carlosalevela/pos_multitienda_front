@@ -24,6 +24,8 @@ class AccionesDetalleSep {
   final VoidCallback? onEntregar;
   final VoidCallback? onEnviarBono;
   final VoidCallback? onImprimirBono;
+  /// Volver a imprimir un abono ya hecho: copias 'cliente' y/o 'comercio'.
+  final void Function(AbonoSeparado a, List<String> copias)? onReimprimirAbono;
 
   const AccionesDetalleSep({
     required this.onLlamar,
@@ -35,6 +37,7 @@ class AccionesDetalleSep {
     this.onEntregar,
     this.onEnviarBono,
     this.onImprimirBono,
+    this.onReimprimirAbono,
   });
 }
 
@@ -326,6 +329,31 @@ class SeparadoDetalleMovil extends StatelessWidget {
           ]),
         ),
         Text(pesosCO(a.monto), style: cf(size: 13.5, w: FontWeight.w800)),
+        if (acciones.onReimprimirAbono != null)
+          PopupMenuButton<List<String>>(
+            key: Key('sepm_reimprimir_${a.id}'),
+            tooltip: 'Volver a imprimir este abono',
+            icon: const Icon(Icons.print_outlined, size: 19, color: CM.gris),
+            color: Colors.white,
+            surfaceTintColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: CM.borde)),
+            elevation: 6,
+            onSelected: (c) => acciones.onReimprimirAbono!(a, c),
+            itemBuilder: (_) => [
+              for (final (c, t, sub) in const [
+                (['cliente'], 'Copia del cliente', 'La que se lleva el cliente'),
+                (['comercio'], 'Copia del comercio', 'Con espacio para la firma'),
+                (['cliente', 'comercio'], 'Las dos copias', 'Cliente y comercio'),
+              ])
+                PopupMenuItem(
+                  value: c,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    Text(t, style: cf(size: 13.5, w: FontWeight.w700)),
+                    Text(sub, style: cf(size: 11.5, color: CM.gris2)),
+                  ]),
+                ),
+            ],
+          ),
       ]),
     );
   }

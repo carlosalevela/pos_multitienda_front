@@ -6,17 +6,17 @@ import '../../../models/bono.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../services/bono_service.dart';
 
-const _kGreen     = Color(0xFF006C49);
+const _kGreen     = Color(0xFF047857);
 const _kGreenLight = Color(0xFFECFDF5);
 const _kPurple    = Color(0xFF7C3AED);
 const _kPurpleLight = Color(0xFFF5F3FF);
 const _kAmber     = Color(0xFFB45309);
 const _kRed       = Color(0xFFBA1A1A);
 const _kRedLight  = Color(0xFFFFF1F2);
-const _kSurface   = Color(0xFFF7F9FB);
+const _kSurface   = Color(0xFFECFDF5);
 const _kBorder    = Color(0xFFE2E4E6);
-const _kText      = Color(0xFF191C1E);
-const _kMuted     = Color(0xFF76777D);
+const _kText      = Color(0xFF0F1A14);
+const _kMuted     = Color(0xFF6B7A73);
 
 class ReporteBonos extends StatefulWidget {
   const ReporteBonos({super.key});

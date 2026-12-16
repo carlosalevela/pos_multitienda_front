@@ -5,7 +5,7 @@ import '../../../models/alerta_separado.dart';
 
 const _colorError   = Color(0xFFA12C7B);
 const _colorWarning = Color(0xFFDA7101);
-const _teal         = Color(0xFF01696F);
+const _teal         = Color(0xFF0D9488);
 
 class AlertasBadge extends StatelessWidget {
   final int                  total;

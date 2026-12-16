@@ -21,6 +21,7 @@ import '../models/item_carrito.dart';
 import '../models/devolucion_model.dart';
 import '../models/separado.dart';
 import 'documento_service.dart';
+import 'metodo_pago_texto.dart';
 import 'windows_printer_service.dart';
 
 // ── Estilo ──────────────────────────────────────────────────────
@@ -258,14 +259,8 @@ class _Pago {
 }
 
 String _medio(String m) => switch (m) {
-      'efectivo' => 'Efectivo',
-      'tarjeta' => 'Tarjeta',
-      'transferencia' => 'Transferencia',
-      'bono' => 'Bono',
-      'credito' => 'Crédito',
       'devolucion' || 'nota_credito' => 'Cambio (lo devuelto)',
-      'mixto' => 'Pago mixto',
-      _ => m.isEmpty ? 'Efectivo' : m[0].toUpperCase() + m.substring(1),
+      _ => textoMetodoPago(m),
     };
 
 String _corto(String? n) {
@@ -470,7 +465,7 @@ class ReciboPdfService {
       r.encabezado(dev.tiendaNombre, nit: nit, direccion: direccion, telefono: telefono, iva: false),
       r.etiqueta(esCambio ? 'CAMBIO' : 'DEVOLUCIÓN'),
       r.numero(devId, [
-        'Venta ${dev.ventaNumero}',
+        '${dev.ventaNumero.startsWith('SEP') ? 'Separado' : 'Venta'} ${dev.ventaNumero}',
         _fechaHora(dev.createdAt.toLocal()),
         if (dev.empleadoNombre.isNotEmpty) 'Atendió: ${_corto(dev.empleadoNombre)}',
       ]),
@@ -677,12 +672,71 @@ class ReciboPdfService {
   }
 
   // ══════════════════════════════════════════════════════════════
+  //  BONO DE REGALO (vendido en Bonos)
+  // ══════════════════════════════════════════════════════════════
+
+  /// El recibo del bono de regalo cuando no hay impresora térmica: antes
+  /// no salía nada.
+  static Future<Uint8List> bonoRegaloBytes({
+    required String codigo, required double valor, required String metodoPago,
+    required String tiendaNombre, String cajeroNombre = '', String numeroFactura = '',
+    double montoRecibido = 0, double vuelta = 0, String fechaVencimiento = '',
+    String nit = '', String direccion = '', String telefono = '',
+  }) async {
+    final r = await _R.cargar();
+    final vence = DateTime.tryParse(fechaVencimiento);
+    return r.documento([
+      r.encabezado(tiendaNombre, nit: nit, direccion: direccion, telefono: telefono, iva: false),
+      r.etiqueta('BONO DE REGALO'),
+      r.numero(numeroFactura.isEmpty ? codigo : numeroFactura, [
+        _fechaHora(DateTime.now()),
+        if (cajeroNombre.isNotEmpty) 'Atendió: ${_corto(cajeroNombre)}',
+      ]),
+      pw.Container(
+        padding: const pw.EdgeInsets.symmetric(vertical: 10),
+        decoration: pw.BoxDecoration(border: pw.Border.all(color: _verdeLn, width: 1),
+            borderRadius: pw.BorderRadius.circular(6), color: _verdeBg),
+        child: pw.Column(children: [
+          pw.Text(codigo, style: r.s(15, f: r.xbold, ls: 2)),
+          pw.SizedBox(height: 3),
+          pw.Text(_p(valor), style: r.s(20, f: r.xbold, c: _verde)),
+        ]),
+      ),
+      pw.SizedBox(height: 6),
+      r.par('Pagó con', _medio(metodoPago)),
+      if (metodoPago == 'efectivo' && montoRecibido > 0) ...[
+        r.par('Recibido', _p(montoRecibido)),
+        if (vuelta > 0) r.par('Vueltas', _p(vuelta)),
+      ],
+      if (vence != null) r.par('Válido hasta', _fecha(vence)),
+      r.codigo(codigo),
+      r.pie('Úsalo como pago en la tienda',
+          'Si compras algo de mayor valor pagas la diferencia; si es de menor valor, '
+          'el resto queda en el bono. No se cambia por dinero.'),
+    ]);
+  }
+
+  static Future<void> imprimirBonoRegalo({
+    required String codigo, required double valor, required String metodoPago,
+    required String tiendaNombre, String cajeroNombre = '', String numeroFactura = '',
+    double montoRecibido = 0, double vuelta = 0, String fechaVencimiento = '',
+    String nit = '', String direccion = '', String telefono = '',
+  }) async {
+    final bytes = await bonoRegaloBytes(codigo: codigo, valor: valor, metodoPago: metodoPago,
+        tiendaNombre: tiendaNombre, cajeroNombre: cajeroNombre, numeroFactura: numeroFactura,
+        montoRecibido: montoRecibido, vuelta: vuelta, fechaVencimiento: fechaVencimiento,
+        nit: nit, direccion: direccion, telefono: telefono);
+    await _abrirPdf(bytes, 'Bono_$codigo.pdf');
+  }
+
+  // ══════════════════════════════════════════════════════════════
   //  ABONO A SEPARADO
   // ══════════════════════════════════════════════════════════════
 
   static Future<Uint8List> reciboAbonoBytes({
     required Separado separado, required double monto, required String metodoPago,
     String nit = '', String direccion = '', String telefono = '', DateTime? fecha,
+    List<String> copias = const [], bool reimpresion = false,
   }) async {
     final r = await _R.cargar();
     final s = separado;
@@ -690,22 +744,37 @@ class ReciboPdfService {
     // [separado] es como estaba antes de este abono.
     final abonado = s.abonoAcumulado + monto;
     final falta = (s.total - abonado).clamp(0.0, double.infinity);
-    return r.documento([
+    return r.documentoVarias([
+      for (final copia in (copias.isEmpty ? const <String?>[null] : copias))
+        _hojaAbono(r, s, sepId, copia, monto, metodoPago, abonado, falta, fecha, reimpresion,
+            nit: nit, direccion: direccion, telefono: telefono),
+    ]);
+  }
+
+  static List<pw.Widget> _hojaAbono(_R r, Separado s, String sepId, String? copia, double monto, String metodoPago,
+      double abonado, double falta, DateTime? fecha, bool reimpresion,
+      {String nit = '', String direccion = '', String telefono = ''}) {
+    final comercio = copia == 'comercio';
+    return [
       r.encabezado(s.tiendaNombre, nit: nit, direccion: direccion, telefono: telefono, iva: false),
-      r.etiqueta('ABONO'),
-      r.numero(sepId, [_fechaHora(fecha ?? DateTime.now())]),
+      r.etiqueta(copia == null ? 'ABONO' : comercio ? 'ABONO · COPIA COMERCIO' : 'ABONO · COPIA CLIENTE'),
+      if (reimpresion) r.copia(),
+      r.numero(sepId, [_fechaHora((fecha ?? DateTime.now()).toLocal())]),
       r.lbl('Cliente'),
       r.item(s.clienteNombre, fuerte: true),
-      r.total('ABONÓ HOY', monto),
+      r.total(reimpresion ? 'ABONÓ' : 'ABONÓ HOY', monto),
       r.par('Por ${_medio(metodoPago).toLowerCase()}', _p(monto)),
       r.lbl('El separado'),
       r.par('Total', _p(s.total)),
-      r.par('Abonado hasta hoy', _p(abonado)),
+      r.par(reimpresion ? 'Abonado hasta ese día' : 'Abonado hasta hoy', _p(abonado)),
       r.avance(s.total > 0 ? (abonado / s.total).toDouble() : 0),
       if (falta > 0) r.caja('FALTA', falta, tono: 'a') else r.caja('¡PAGADO! LISTO PARA RECOGER', 0),
       r.codigo(sepId),
-      r.pie('¡Gracias!', 'Guarda este comprobante con el del separado.'),
-    ]);
+      if (comercio)
+        r.firma('Firma del cliente', 'Confirmo este abono a mi separado')
+      else
+        r.pie('¡Gracias!', 'Guarda este comprobante con el del separado.'),
+    ];
   }
 
   /// Genera el recibo del abono en PDF, lo guarda (local + servidor) y,
@@ -719,9 +788,17 @@ class ReciboPdfService {
     String            direccion = '',
     String            telefono  = '',
     bool              abrir     = true,
+    DateTime?         fecha,
+    List<String>      copias    = const [],
+    bool              reimpresion = false,
   }) async {
     final bytes = await reciboAbonoBytes(separado: separado, monto: monto, metodoPago: metodoPago,
-        nit: nit, direccion: direccion, telefono: telefono);
+        nit: nit, direccion: direccion, telefono: telefono, fecha: fecha, copias: copias, reimpresion: reimpresion);
+    if (reimpresion) {
+      // Ya quedó guardado cuando se abonó: solo se muestra.
+      await _abrirPdf(bytes, 'Abono_SEP-${separado.id}_copia.pdf');
+      return;
+    }
     // La referencia usa el id numérico porque así lo busca el detalle del
     // abono en Reportes ("abono_<id>_").
     await DocumentoService.instance.guardarAbono(

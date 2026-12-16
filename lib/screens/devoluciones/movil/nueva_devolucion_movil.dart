@@ -40,6 +40,8 @@ class PedidoDev {
   final String? destinoDiferencia;
   /// Motivo y quién autoriza (tiendas que piden autorización para devolver plata).
   final Autorizacion? autorizacion;
+  /// [ventaId] es un separado pagado (va a /devoluciones/separado/).
+  final bool separado;
 
   const PedidoDev({
     required this.tipo,
@@ -54,6 +56,7 @@ class PedidoDev {
     this.imprimir = true,
     this.destinoDiferencia,
     this.autorizacion,
+    this.separado = false,
   });
 }
 
@@ -195,7 +198,7 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
     setState(() => _ocupado = false);
     final validas = l.where((v) => v.estado != 'anulada').toList();
     if (validas.isEmpty) {
-      _aviso('No se encontró la factura "$numero".');
+      _aviso('No se encontró "$numero" en facturas ni en separados pagados.');
       return;
     }
     await _elegirVenta(validas.first);
@@ -369,6 +372,7 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
     final pedido = PedidoDev(
       tipo: _tipo!,
       ventaId: _disp!.ventaId,
+      separado: _disp!.separado,
       detalles: detalles,
       reemplazos: [
         for (final x in _lleva.where((x) => x.cantidad > 0)) {'producto': x.producto.id, 'cantidad': x.cantidad},
@@ -604,14 +608,14 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
             if (t.trim().isNotEmpty && lista.isEmpty) _buscarFactura(t.trim());
           },
           style: cf(size: 13.5),
-          decoration: _deco('Número de factura o cliente', icono: Icons.search_rounded),
+          decoration: _deco('Factura, separado (SEP-58) o cliente', icono: Icons.search_rounded),
         ),
         if (q.isNotEmpty && lista.isEmpty) ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => _buscarFactura(_buscaVenta.text.trim()),
             icon: const Icon(Icons.search_rounded, size: 17),
-            label: Text('Buscar la factura "${_buscaVenta.text.trim()}" en todas las fechas',
+            label: Text('Buscar "${_buscaVenta.text.trim()}" en facturas y separados',
                 style: cf(size: 12.5, w: FontWeight.w700, color: CM.verdeOs)),
             style: OutlinedButton.styleFrom(foregroundColor: CM.verdeOs, minimumSize: const Size(0, 44),
                 side: const BorderSide(color: CM.borde2, width: 1.5),
@@ -665,6 +669,14 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
                 Text(v.numeroFactura, style: cf(size: 13.5, w: FontWeight.w800)),
+                if (v.separado) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(20)),
+                    child: Text('Separado pagado', style: cf(size: 10.5, w: FontWeight.w800, color: CM.ambar)),
+                  ),
+                ],
                 const Spacer(),
                 Text(horaCorta(v.createdAt), style: cf(size: 11, w: FontWeight.w600, color: CM.gris2)),
               ]),

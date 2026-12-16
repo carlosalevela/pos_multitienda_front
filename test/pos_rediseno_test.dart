@@ -24,6 +24,7 @@ import 'package:pos_multitienda_app/providers/config_provider.dart';
 import 'package:pos_multitienda_app/providers/notificaciones_provider.dart';
 import 'package:pos_multitienda_app/providers/pos_provider.dart';
 import 'package:pos_multitienda_app/screens/pos/pos_carrito_widgets.dart';
+import 'package:pos_multitienda_app/screens/pos/pos_estilo.dart';
 import 'package:pos_multitienda_app/screens/pos/pos_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -56,6 +57,9 @@ List<Map<String, dynamic>> _productos() => [
       _p(9, 'PULSERA CUERO NEGRA', 22900),
     ];
 
+/// Con avisos: 1 producto por acabarse y separados vencidos / por vencer.
+var _conAvisos = false;
+
 class _Falso implements HttpClientAdapter {
   @override
   Future<ResponseBody> fetch(RequestOptions o, Stream<Uint8List>? cuerpo, Future<void>? _) async {
@@ -67,7 +71,7 @@ class _Falso implements HttpClientAdapter {
       final q = '${o.queryParameters['q'] ?? ''}'.toLowerCase();
       final cat = o.queryParameters['categoria'];
       r = o.queryParameters['alerta'] != null
-          ? <dynamic>[]
+          ? (_conAvisos ? _productos().take(1).toList() : <dynamic>[])
           : _productos().where((p) =>
               (q.isEmpty || '${p['nombre']}'.toLowerCase().contains(q)) &&
               (cat == null || '${p['categoria']}' == '$cat')).toList();
@@ -76,6 +80,9 @@ class _Falso implements HttpClientAdapter {
     } else if (ruta.startsWith('/config/impresion/')) {
       r = {'tipo_papel': '80mm', 'nit': '[NIT DE LA TIENDA]', 'direccion': '[DIRECCIÓN]',
            'telefono': '[TELÉFONO]', 'mensaje_pie': '[POLÍTICA DE CAMBIOS DE LA TIENDA]'};
+    } else if (ruta.startsWith('/bonos/validar')) {
+      r = {'id': 7, 'codigo': '${o.queryParameters['codigo']}', 'valor_original': '100000', 'saldo': '80000',
+           'estado': 'activo', 'esta_vigente': true, 'fecha_vencimiento': '2027-03-31', 'estado_real': 'activo'};
     } else if (ruta.startsWith('/config/cuentas/')) {
       r = [
         {'id': 1, 'nombre': 'Nequi de la tienda', 'tipo': 'nequi', 'tipo_display': 'Nequi',
@@ -84,7 +91,18 @@ class _Falso implements HttpClientAdapter {
          'numero': 'Terminal 01', 'activo': true, 'orden': 2},
       ];
     } else if (ruta.startsWith('/clientes/separados/alertas')) {
-      r = {'total_alertas': 0, 'vencidos': [], 'por_vencer': []};
+      r = _conAvisos
+          ? {
+              'total_alertas': 3,
+              'vencidos': [
+                {'cliente': 'maria esperanza', 'dias_restantes': -13, 'saldo_pendiente': '1180.0'},
+                {'cliente': 'maria esperanza', 'dias_restantes': -14, 'saldo_pendiente': '2500.0'},
+              ],
+              'por_vencer': [
+                {'cliente': 'laura gómez', 'dias_restantes': 2, 'saldo_pendiente': '45000.0'},
+              ],
+            }
+          : {'total_alertas': 0, 'vencidos': [], 'por_vencer': []};
     } else if (ruta == '/ventas/' && o.method == 'POST') {
       final datos = Map<String, dynamic>.from(o.data as Map);
       _ventas.add(datos);
@@ -200,7 +218,7 @@ Finder _mayorDe(String clave) =>
 
 String _estado(WidgetTester t) {
   final w = find.descendant(of: find.byKey(const Key('pos_estado_pago')), matching: find.byType(Text));
-  return (t.widget<Text>(w).data ?? '');
+  return (t.widget<Text>(w).data ?? '').replaceFirst('✓ ', '');
 }
 
 void main() {
@@ -230,6 +248,108 @@ void main() {
     expect(sin.precioUnitario, 29900, reason: 'tienda sin mayoreo: nunca por mayor');
   });
 
+  testWidgets('avisos de la campana: centrados, con nombres bonitos y montos en pesos', (t) async {
+    _conAvisos = true;
+    addTearDown(() => _conAvisos = false);
+    await _abrir(t, const Size(1440, 900));
+    await t.pump(const Duration(milliseconds: 300));
+    await _tocar(t, find.byKey(const Key('pos_campana')));
+    final panel = find.byKey(const Key('avisos_panel'));
+    expect(panel, findsOneWidget);
+    final c = t.getRect(panel).center;
+    expect((c.dx - 720).abs(), lessThan(2), reason: 'centrado a lo ancho');
+    expect((c.dy - 450).abs(), lessThan(2), reason: 'centrado a lo alto');
+    expect(find.text('Se están acabando'), findsOneWidget);
+    expect(find.text('1 producto necesita reposición'), findsOneWidget);
+    expect(find.text('Maria Esperanza'), findsNWidgets(2));
+    expect(find.text('Venció hace 13 días'), findsOneWidget);
+    expect(find.text('\$1.180'), findsOneWidget);
+    expect(find.text('Laura Gómez'), findsOneWidget);
+    expect(find.text('Vence en 2 días'), findsOneWidget);
+    await _foto(t, 'pos_avisos.png');
+    await _tocar(t, find.byKey(const Key('avisos_cerrar')));
+    expect(panel, findsNothing);
+  });
+
+  test('nombreBonito e iniciales', () {
+    expect(nombreBonito('  maria   esperazna '), 'Maria Esperazna');
+    expect(iniciales('Maria Esperazna'), 'ME');
+    expect(iniciales(''), '?');
+  });
+
+  testWidgets('computador bajo (zoom de Windows): Cobrar se compacta y todo cabe sin desplazar', (t) async {
+    await _abrir(t, const Size(1536, 640));
+    for (final n in ['ARETE LARGO PLUMA', 'ARETE TOPO TRÉBOL', 'PULSERA TEJIDA AZUL', 'COLLAR PERLA CORAZÓN']) {
+      await t.tap(find.text(n).first);
+      await t.pump();
+    }
+    await t.pump(const Duration(milliseconds: 300));
+    await _tocar(t, find.byKey(const Key('pos_cobrar')));
+    await t.enterText(find.byKey(const Key('pos_recibe')), '200000');
+    await t.pump();
+    await _foto(t, 'pos_pc_8_cobrar_bajo.png');
+    // Los billetes y el botón se ven completos dentro de la pantalla.
+    for (final k in ['pos_exacto', 'pos_confirmar']) {
+      final r = t.getRect(find.byKey(Key(k)));
+      expect(r.bottom, lessThanOrEqualTo(640), reason: '$k se sale por abajo');
+    }
+    final billete = t.getRect(find.byKey(const Key('pos_exacto')));
+    final tarjeta = t.getRect(find.byKey(const Key('pos_confirmar')));
+    expect(billete.bottom, lessThan(tarjeta.top), reason: 'los billetes no quedan tapados');
+    // Los 4 productos se ven en «Lo que lleva».
+    for (final n in ['ARETE LARGO PLUMA', 'COLLAR PERLA CORAZÓN']) {
+      final r = t.getRect(find.text(n).last);
+      expect(r.bottom, lessThan(640 - 200), reason: '$n debe verse en la lista');
+    }
+
+    // Transferencia, tarjeta y dos formas también caben sin desplazar.
+    for (final (m, foto) in [('transferencia', 'pos_pc_10_transf_bajo.png'), ('tarjeta', 'pos_pc_11_tarjeta_bajo.png'),
+        ('mixto', 'pos_pc_12_mixto_bajo.png')]) {
+      await _tocar(t, find.byKey(Key('metodo_$m')));
+      if (m == 'mixto') {
+        await t.enterText(find.byKey(const Key('pos_mixto_efectivo')), '50000');
+        await t.pump();
+      }
+      await _foto(t, foto);
+      final v = find.byKey(const Key('pos_verificado'));
+      if (v.evaluate().isNotEmpty) {
+        expect(t.getRect(v).bottom, lessThan(t.getRect(find.byKey(const Key('pos_confirmar'))).top - 22),
+            reason: '«Ya vi el comprobante» se corta en $m');
+      }
+    }
+
+    // Bono en 3 pasos: código, el bono y lo que falta.
+    await _tocar(t, find.byKey(const Key('metodo_bono')));
+    await t.enterText(find.byKey(const Key('pos_bono_codigo')), 'BON-123456');
+    await t.pump();
+    await _tocar(t, find.byKey(const Key('pos_bono_validar')));
+    await _esperar(t);
+    expect(find.byKey(const Key('pos_bono_tarjeta')), findsOneWidget);
+    expect(find.text('✓ Validado'), findsOneWidget);
+    expect(find.text('Vence el 31/03/2027'), findsOneWidget);
+    expect(find.byKey(const Key('pos_bono_falta')), findsOneWidget);
+    await _tocar(t, find.byKey(const Key('bono_otro_efectivo')));
+    await _foto(t, 'pos_pc_13_bono_bajo.png');
+    expect(t.getRect(find.byKey(const Key('pos_bono_efectivo'))).bottom,
+        lessThan(t.getRect(find.byKey(const Key('pos_confirmar'))).top), reason: 'el campo del bono se tapa');
+    await _tocar(t, find.byKey(const Key('metodo_efectivo')));
+
+    // Venta guardada también cabe; si pagó exacto, en grande va el valor de la venta (no «$0»).
+    await _tocar(t, find.byKey(const Key('pos_exacto')));
+    await _tocar(t, find.byKey(const Key('pos_confirmar')));
+    await _esperar(t);
+    expect(find.text('Venta de'), findsOneWidget);
+    expect(find.text('🎯 Pagó exacto'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('venta_banda')), matching: find.text('\$0')), findsNothing);
+    // «Nueva venta» queda pegado debajo de la lista, no al fondo.
+    expect(t.getRect(find.byKey(const Key('venta_nueva'))).top - t.getRect(find.byKey(const Key('venta_llevo'))).bottom,
+        lessThan(20));
+    await _foto(t, 'pos_pc_9_lista_bajo.png');
+    for (final k in ['venta_nueva', 'venta_whatsapp']) {
+      expect(t.getRect(find.byKey(Key(k))).bottom, lessThanOrEqualTo(640), reason: '$k se sale por abajo');
+    }
+  });
+
   testWidgets('computador: vender, MAYOR a mano, cobrar en efectivo y venta lista', (t) async {
     final pos = await _abrir(t, const Size(1440, 900));
 
@@ -257,25 +377,36 @@ void main() {
 
     // ② Cobrar
     await _tocar(t, find.byKey(const Key('pos_cobrar')));
-    expect(find.text('¿Cómo paga?'), findsOneWidget);
+    expect(find.textContaining('¿Cómo paga?'), findsOneWidget);
     expect(_estado(t), 'Escribe cuánto recibe');
-    expect(t.widget<FilledButton>(find.byKey(const Key('pos_confirmar'))).onPressed, isNull);
+    expect(t.widget<PosToque>(find.byKey(const Key('pos_confirmar'))).onTap, isNull);
     await _foto(t, 'pos_pc_2_cobrar.png');
 
     await t.enterText(find.byKey(const Key('pos_recibe')), '150000');
     await t.pump();
     expect(_estado(t), 'Falta \$36.000');
-    expect(find.text('Falta'), findsOneWidget);
+    expect(find.text('⚠️ Falta'), findsOneWidget);
     await t.enterText(find.byKey(const Key('pos_recibe')), '200000');
     await t.pump();
     expect(find.text('200.000'), findsOneWidget, reason: 'se escribe con puntos de miles');
     expect(_estado(t), 'Devuelve \$14.000');
     await _foto(t, 'pos_pc_3_efectivo.png');
 
+    // «Le pagó con»: los billetes sugeridos llenan lo que recibe.
+    await _tocar(t, find.byKey(const Key('pos_billete_190000')));
+    expect(find.text('190.000'), findsOneWidget);
+    expect(_estado(t), 'Devuelve \$4.000');
+    await _tocar(t, find.byKey(const Key('pos_exacto')));
+    expect(_estado(t), 'Pagó exacto');
+    await t.enterText(find.byKey(const Key('pos_recibe')), '200000');
+    await t.pump();
+    expect(_estado(t), 'Devuelve \$14.000');
+
     // Transferencia: la única cuenta que no es datáfono se elige sola.
     await _tocar(t, find.byKey(const Key('metodo_transferencia')));
-    expect(find.text('DILE AL CLIENTE QUE ENVÍE'), findsOneWidget);
-    expect(find.text('\$186.000 a Nequi de la tienda'), findsOneWidget);
+    expect(find.text('Dile al cliente que envíe'), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const Key('pos_dile_monto'))).data, '\$186.000');
+    expect(find.text('Nequi de la tienda', findRichText: true), findsWidgets);
     expect(_estado(t), 'Revisa el comprobante');
     await _foto(t, 'pos_pc_4_transferencia.png');
 
@@ -296,8 +427,10 @@ void main() {
     expect(det[2]['precio_unitario'], '11900.0');
 
     // ③ Venta lista
-    expect(find.text('Venta guardada'), findsOneWidget);
+    expect(find.textContaining('Venta guardada'), findsOneWidget);
     expect(find.text('Devuelve al cliente'), findsOneWidget);
+    expect(t.getRect(find.byKey(const Key('venta_nueva'))).top - t.getRect(find.byKey(const Key('venta_llevo'))).bottom,
+        lessThan(20), reason: 'sin hueco entre la lista y «Nueva venta»');
     expect(find.text('\$14.000'), findsWidgets);
     expect(find.byKey(const Key('recibo_vista')), findsOneWidget);
     await _foto(t, 'pos_pc_5_lista.png');
@@ -321,11 +454,11 @@ void main() {
 
     await t.sendKeyEvent(LogicalKeyboardKey.f2);
     await t.pump(const Duration(milliseconds: 300));
-    expect(find.text('¿Cómo paga?'), findsOneWidget, reason: 'F2 lleva a Cobrar');
+    expect(find.textContaining('¿Cómo paga?'), findsOneWidget, reason: 'F2 lleva a Cobrar');
 
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pump(const Duration(milliseconds: 300));
-    expect(find.text('¿Cómo paga?'), findsNothing, reason: 'Esc vuelve a Vender');
+    expect(find.textContaining('¿Cómo paga?'), findsNothing, reason: 'Esc vuelve a Vender');
 
     await t.sendKeyEvent(LogicalKeyboardKey.f2);
     await t.pump(const Duration(milliseconds: 300));
@@ -334,7 +467,7 @@ void main() {
     await t.testTextInput.receiveAction(TextInputAction.done); // Enter en «Recibe»
     await _esperar(t);
     expect(_ventas, hasLength(1));
-    expect(find.text('Venta guardada'), findsOneWidget);
+    expect(find.textContaining('Venta guardada'), findsOneWidget);
 
     // Enter en el teléfono del WhatsApp no empieza otra venta.
     await _tocar(t, find.byKey(const Key('venta_whatsapp')));
@@ -342,14 +475,14 @@ void main() {
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.pump(const Duration(milliseconds: 300));
-    expect(find.text('Venta guardada'), findsOneWidget);
+    expect(find.textContaining('Venta guardada'), findsOneWidget);
 
     // Fuera del campo, Enter sí: venta nueva.
     FocusManager.instance.primaryFocus?.unfocus();
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.pump(const Duration(milliseconds: 300));
-    expect(find.text('Venta guardada'), findsNothing);
+    expect(find.textContaining('Venta guardada'), findsNothing);
     expect(find.text('Todavía no hay productos'), findsOneWidget);
 
     // Y F2 en «Venta lista» también.
@@ -361,7 +494,7 @@ void main() {
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.f2); // F2 confirma
     await _esperar(t);
-    expect(find.text('Venta guardada'), findsOneWidget);
+    expect(find.textContaining('Venta guardada'), findsOneWidget);
     await t.sendKeyEvent(LogicalKeyboardKey.f2);
     await t.pump(const Duration(milliseconds: 300));
     expect(find.text('Todavía no hay productos'), findsOneWidget);
@@ -370,12 +503,11 @@ void main() {
 
   testWidgets('computador: muchos productos → «Ver los N productos» con la lista editable', (t) async {
     final pos = await _abrir(t, const Size(1366, 768));
-    // Vista de tarjetas pequeñas: caben todos los productos.
-    await t.tap(find.byTooltip('Pequeño'));
-    await t.pump(const Duration(milliseconds: 300));
     for (final n in ['ARETE LARGO PLUMA', 'ARETE TOPO TRÉBOL', 'PULSERA TEJIDA AZUL', 'COLLAR PERLA CORAZÓN',
         'COLLAR ESTRELLA DORADO', 'ARETE ARGOLLA DORADA', 'TOBILLERA CONCHAS', 'ANILLO PLATA CORAZÓN',
         'PULSERA CUERO NEGRA']) {
+      await t.ensureVisible(find.text(n).first);
+      await t.pump();
       await t.tap(find.text(n).first);
       await t.pump();
     }
@@ -406,6 +538,27 @@ void main() {
     await t.tap(find.text('Listo'));
     await t.pump(const Duration(milliseconds: 400));
     await _cerrar(t);
+  });
+
+  testWidgets('computador: «Nueva cuenta» deja la actual en espera y se puede volver (también con F4)', (t) async {
+    final pos = await _abrir(t, const Size(1440, 900));
+    await t.tap(find.text('PULSERA TEJIDA AZUL').first);
+    await t.pump();
+    expect(find.text('✓ 1 en la cuenta'), findsOneWidget, reason: 'la tarjeta queda marcada');
+    await _tocar(t, find.byKey(const Key('pos_nueva_cuenta')));
+    expect(pos.carrito, isEmpty);
+    expect(pos.ticketsParkados, hasLength(1));
+    expect(find.textContaining('En espera · \$19.900'), findsOneWidget);
+    // Otra cuenta con F4.
+    await t.tap(find.text('ARETE LARGO PLUMA').first);
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.f4);
+    await t.pump();
+    expect(pos.ticketsParkados, hasLength(2));
+    // Volver a la primera.
+    await _tocar(t, find.byKey(const Key('pos_cuenta_espera_0')));
+    expect(pos.carrito.single.producto.nombre, 'PULSERA TEJIDA AZUL');
+    expect(pos.ticketsParkados, hasLength(1));
   });
 
   testWidgets('tienda sin mayoreo: no aparece nada de por mayor', (t) async {
@@ -445,7 +598,7 @@ void main() {
 
     expect(_ventas.single['metodo_pago'], 'transferencia');
     expect(_ventas.single['cuenta_destino'], 1);
-    expect(find.text('Venta guardada'), findsOneWidget);
+    expect(find.textContaining('Venta guardada'), findsOneWidget);
     expect(find.text('Total cobrado'), findsOneWidget);
     await _foto(t, 'pos_movil_4_lista.png');
     await _tocar(t, find.byKey(const Key('venta_ver_recibo')));

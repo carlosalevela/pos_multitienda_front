@@ -357,6 +357,7 @@ class InventarioService {
   Future<Map<String, dynamic>> getTopProductos({
     int? tiendaId,
     int  limite = 5,
+    String? fechaIni, // yyyy-MM-dd: solo lo vendido desde ese día
   }) async {
     try {
       final r = await ApiClient.instance.get(
@@ -364,6 +365,7 @@ class InventarioService {
         queryParameters: {
           'limite': limite.toString(),
           if (tiendaId != null) 'tienda_id': tiendaId.toString(),
+          'fecha_ini': ?fechaIni,
         },
       );
       final List data = r.data is List ? r.data : [];

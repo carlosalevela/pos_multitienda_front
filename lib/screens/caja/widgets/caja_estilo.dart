@@ -4,26 +4,27 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../../../models/sesion_historial.dart';
+import '../../admin_inicio/dock_escritorio.dart' show IconoModulo;
 
 /// Colores de la caja del cajero (computador).
 class CJ {
-  static const fondo      = Color(0xFFEEF3F1);
+  static const fondo      = Color(0xFFECFDF5);
   static const oscuro     = Color(0xFF064E3B);
-  static const verde      = Color(0xFF006C49);
+  static const verde      = Color(0xFF047857);
   static const verde2     = Color(0xFF047857);
   static const menta      = Color(0xFF6EE7B7);
   static const mentaClara = Color(0xFFA7F3D0);
   static const mentaTexto = Color(0xFFD1FAE5);
-  static const verdeFondo = Color(0xFFE8FFF4);
+  static const verdeFondo = Color(0xFFECFDF5);
   static const blanco     = Color(0xFFFFFFFF);
-  static const cabecera   = Color(0xFFFAFCFB);
-  static const borde      = Color(0xFFE1E8E5);
-  static const borde2     = Color(0xFFD5DDE5);
-  static const linea      = Color(0xFFEEF1F4);
-  static const tinta      = Color(0xFF111827);
-  static const tinta2     = Color(0xFF374151);
-  static const gris       = Color(0xFF5B6170);
-  static const gris2      = Color(0xFF9AA3AF);
+  static const cabecera   = Color(0xFFFFFFFF);
+  static const borde      = Color(0xFFD1FAE5);
+  static const borde2     = Color(0xFFA7F3D0);
+  static const linea      = Color(0xFFF0FDF8);
+  static const tinta      = Color(0xFF0F1A14);
+  static const tinta2     = Color(0xFF3F5249);
+  static const gris       = Color(0xFF4F5F57);
+  static const gris2      = Color(0xFF6B7A73);
   static const ambar      = Color(0xFF92400E);
   static const ambar2     = Color(0xFFB45309);
   static const ambarFondo = Color(0xFFFEF3C7);
@@ -185,15 +186,15 @@ class SeccionCaja extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: CJ.blanco,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(color: CJ.borde),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           Container(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
             decoration: const BoxDecoration(
               color: CJ.cabecera,
-              border: Border(bottom: BorderSide(color: CJ.borde)),
+              border: Border(bottom: BorderSide(color: CJ.linea)),
             ),
             child: Row(children: [
               if (icono != null) ...[icono!, const SizedBox(width: 10)],
@@ -212,7 +213,7 @@ class SeccionCaja extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
               decoration: const BoxDecoration(
                 color: CJ.cabecera,
-                border: Border(top: BorderSide(color: CJ.borde)),
+                border: Border(top: BorderSide(color: CJ.linea)),
               ),
               child: pie,
             ),
@@ -256,10 +257,14 @@ class BotonBorde extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (icono != null) ...[Icon(icono, size: 17, color: color == CJ.tinta ? CJ.gris : color), const SizedBox(width: 8)],
-            Text(texto, style: ct(13.5, w: FontWeight.w700, color: color)),
-          ]),
+          // Si no cabe, se achica un poco en vez de salirse del botón.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (icono != null) ...[Icon(icono, size: 17, color: color == CJ.tinta ? CJ.gris : color), const SizedBox(width: 8)],
+              Text(texto, style: ct(13.5, w: FontWeight.w700, color: color)),
+            ]),
+          ),
         ),
       );
 }
@@ -408,4 +413,145 @@ class ListaCierres extends StatelessWidget {
     final d = fechaDe(s.fechaCierre) ?? fechaDe(s.fechaApertura);
     return d == null ? 'Cierre #${s.id}' : cuandoCerro(d);
   }
+}
+
+// ── Piezas del rediseño (menta claro, con la barra de módulos) ──
+
+/// Tarjeta blanca con borde menta, como las del Inicio.
+class TarjetaCaja extends StatelessWidget {
+  final Widget child;
+  final EdgeInsets padding;
+  const TarjetaCaja({super.key, required this.child, this.padding = const EdgeInsets.fromLTRB(20, 18, 20, 18)});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: padding,
+        decoration: BoxDecoration(
+          color: CJ.blanco,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: CJ.borde),
+        ),
+        child: child,
+      );
+}
+
+/// Encabezado de la caja: ícono, título, estado y botones.
+class CabeceraCaja extends StatelessWidget {
+  final String titulo;
+  final String? estado;           // «Abierta» / «Cerrada»
+  final bool abierta;
+  final String subtitulo;
+  final List<Widget> botones;
+  const CabeceraCaja({super.key, required this.titulo, this.estado, this.abierta = false,
+      required this.subtitulo, this.botones = const []});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = abierta ? CJ.verde : CJ.ambar2;
+    return Row(children: [
+      const IconoModulo(icono: 'caja', fondo: Color(0xFFCCFBF1), tam: 48),
+      const SizedBox(width: 14),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: ct(26, w: FontWeight.w800, color: CJ.oscuro, ls: -.4, h: 1.15)),
+          const SizedBox(height: 4),
+          Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 4, children: [
+            if (estado != null)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                decoration: BoxDecoration(
+                  color: abierta ? CJ.mentaTexto : CJ.ambarFondo,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Container(width: 7, height: 7, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+                  const SizedBox(width: 6),
+                  Text(estado!, style: ct(12.5, w: FontWeight.w700, color: color)),
+                ]),
+              ),
+            Text(subtitulo, style: ct(13.5, color: CJ.tinta2)),
+          ]),
+        ]),
+      ),
+      for (final b in botones) ...[const SizedBox(width: 12), b],
+    ]);
+  }
+}
+
+/// Botón principal verde oscuro (Cerrar caja).
+class BotonOscuro extends StatelessWidget {
+  final String texto;
+  final IconData icono;
+  final VoidCallback? onTap;
+  const BotonOscuro(this.texto, {super.key, required this.icono, this.onTap});
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(13),
+          boxShadow: const [BoxShadow(color: Color(0x29064E3B), blurRadius: 14, offset: Offset(0, 4))],
+        ),
+        child: SizedBox(
+          height: 46,
+          child: ElevatedButton.icon(
+            onPressed: onTap,
+            icon: Icon(icono, size: 18),
+            label: Text(texto, style: ct(15, w: FontWeight.w800, color: CJ.blanco)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: CJ.oscuro, foregroundColor: CJ.blanco, elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Botón naranja «Probar» (equipos antes de abrir).
+class BotonProbar extends StatelessWidget {
+  final String texto;
+  final VoidCallback? onTap;
+  const BotonProbar({super.key, this.texto = 'Probar', this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xFFF59E0B), Color(0xFFD97706)]),
+            borderRadius: BorderRadius.circular(11),
+            boxShadow: const [BoxShadow(color: Color(0x4DD97706), blurRadius: 10, offset: Offset(0, 4))],
+          ),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(11),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.play_arrow_rounded, size: 17, color: CJ.blanco),
+                const SizedBox(width: 4),
+                Text(texto, style: ct(13, w: FontWeight.w800, color: CJ.blanco)),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Pastilla verde «✓ Lista».
+class ChipLista extends StatelessWidget {
+  final String texto;
+  const ChipLista({super.key, this.texto = 'Lista'});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(color: CJ.mentaTexto, borderRadius: BorderRadius.circular(99)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.check_rounded, size: 16, color: CJ.verde),
+          const SizedBox(width: 5),
+          Text(texto, style: ct(13, w: FontWeight.w800, color: const Color(0xFF065F46))),
+        ]),
+      );
 }

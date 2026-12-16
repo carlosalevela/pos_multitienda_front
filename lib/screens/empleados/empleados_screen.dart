@@ -7,16 +7,16 @@ import 'widgets/empleado_form_dialog.dart';
 
 // ── palette (mirrors admin dashboard) ─────────────────────────────────────────
 class _C {
-  static const bg          = Color(0xFFF5F7F8);
+  static const bg          = Color(0xFFECFDF5);
   static const surface     = Color(0xFFFFFFFF);
-  static const border      = Color(0xFFE5E7EB);
-  static const divider     = Color(0xFFEEF1F4);
-  static const textPrimary = Color(0xFF111827);
-  static const textSecond  = Color(0xFF6B7280);
-  static const textFaint   = Color(0xFF9CA3AF);
-  static const green       = Color(0xFF61DDAA);
-  static const greenLight  = Color(0xFFE8FFF4);
-  static const greenDark   = Color(0xFF0B7A53);
+  static const border      = Color(0xFFD1FAE5);
+  static const divider     = Color(0xFFF0FDF8);
+  static const textPrimary = Color(0xFF0F1A14);
+  static const textSecond  = Color(0xFF4F5F57);
+  static const textFaint   = Color(0xFF6B7A73);
+  static const green       = Color(0xFF34D399);
+  static const greenLight  = Color(0xFFECFDF5);
+  static const greenDark   = Color(0xFF065F46);
   static const amber       = Color(0xFFB45309);
   static const amberLight  = Color(0xFFFEF3C7);
   static const rose        = Color(0xFFBE123C);

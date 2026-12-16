@@ -209,13 +209,13 @@ class _NominaScreenState extends State<NominaScreen> {
   }
 
   bool get _esMovil => MediaQuery.sizeOf(context).width < 600;
-  Color get _acento => _esMovil ? const Color(0xFF059669) : const Color(0xFF006C49);
+  Color get _acento => _esMovil ? const Color(0xFF059669) : const Color(0xFF047857);
 
   void _aviso(String t, {bool error = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(t),
-      backgroundColor: error ? const Color(0xFFB91C1C) : const Color(0xFF006C49),
+      backgroundColor: error ? const Color(0xFFB91C1C) : const Color(0xFF047857),
       behavior: SnackBarBehavior.floating,
     ));
   }
@@ -608,7 +608,7 @@ Widget _tipoChip(String tipo) => tipo == 'nomina'
 
 TextField _campo(TextEditingController c, VoidCallback onCambio,
         {String? hint, bool decimal = false, bool enabled = true,
-        Color borde = const Color(0xFFD1D5DB), TextAlign align = TextAlign.right}) =>
+        Color borde = const Color(0xFFA7F3D0), TextAlign align = TextAlign.right}) =>
     TextField(
       controller: c,
       enabled: enabled,
@@ -619,14 +619,14 @@ TextField _campo(TextEditingController c, VoidCallback onCambio,
       decoration: InputDecoration(
         isDense: true,
         hintText: hint,
-        hintStyle: gf(size: 12, color: const Color(0xFF9CA3AF)),
+        hintStyle: gf(size: 12, color: const Color(0xFF6B7A73)),
         contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8),
             borderSide: BorderSide(color: borde, width: 1.3)),
         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8),
-            borderSide: const BorderSide(color: Color(0xFF006C49), width: 1.6)),
+            borderSide: const BorderSide(color: Color(0xFF047857), width: 1.6)),
         disabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8),
-            borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+            borderSide: const BorderSide(color: Color(0xFFD1FAE5))),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
       ),
     );
@@ -636,11 +636,11 @@ TextField _campo(TextEditingController c, VoidCallback onCambio,
 // ══════════════════════════════════════════════════════════════
 
 class _D {
-  static const bg = Color(0xFFF5F7F8);
-  static const border = Color(0xFFE5E7EB);
-  static const second = Color(0xFF6B7280);
-  static const green = Color(0xFF61DDAA);
-  static const greenDark = Color(0xFF006C49);
+  static const bg = Color(0xFFECFDF5);
+  static const border = Color(0xFFD1FAE5);
+  static const second = Color(0xFF4F5F57);
+  static const green = Color(0xFF34D399);
+  static const greenDark = Color(0xFF047857);
   static const rose = Color(0xFFBE123C);
 }
 
@@ -923,13 +923,13 @@ class NominaEscritorio extends StatelessWidget {
     final b = f.base;
     final minimo = f.esNomina && f.ganaMinimo;
     String m(int v) => v == 0 ? '—' : pesosNomina(v);
-    const gris = Color(0xFF9CA3AF);
+    const gris = Color(0xFF6B7A73);
     Widget num(String t, int i, {Color? color}) => SizedBox(
         width: w[i],
         child: Padding(
           padding: const EdgeInsets.only(top: 9),
           child: Text(t, textAlign: TextAlign.right,
-              style: gf(size: 12.5, color: color ?? const Color(0xFF111827))),
+              style: gf(size: 12.5, color: color ?? const Color(0xFF0F1A14))),
         ));
     final problema = f.problema(q);
     final v = f.valorNum;
@@ -1039,7 +1039,7 @@ class NominaEscritorio extends StatelessWidget {
             color: on ? (nom ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7)) : Colors.white,
             child: Text(t, style: gf(size: 9.5, w: FontWeight.w800,
                 color: on ? (nom ? const Color(0xFF15803D) : const Color(0xFFB45309))
-                    : const Color(0xFF9CA3AF))),
+                    : const Color(0xFF6B7A73))),
           ),
         ),
       );
@@ -1086,7 +1086,7 @@ class _M {
   static const borde = Color(0xFFA7F3D0);
   static const verde = Color(0xFF059669);
   static const verdeOs = Color(0xFF047857);
-  static const gris = Color(0xFF6B7280);
+  static const gris = Color(0xFF4F5F57);
 }
 
 class NominaMovil extends StatelessWidget {
@@ -1536,10 +1536,10 @@ class _VistaMes extends StatelessWidget {
   Widget _kv(String k, int v, {bool b = false, bool mut = false}) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(children: [
-          Expanded(child: Text(k, style: gf(size: 12.5, color: mut ? _M.gris : const Color(0xFF111827),
+          Expanded(child: Text(k, style: gf(size: 12.5, color: mut ? _M.gris : const Color(0xFF0F1A14),
               w: b ? FontWeight.w700 : FontWeight.w400))),
           Text(pesosNomina(v), style: gf(size: 12.5, w: FontWeight.w800,
-              color: mut ? _M.gris : const Color(0xFF111827))),
+              color: mut ? _M.gris : const Color(0xFF0F1A14))),
         ]),
       );
 
@@ -1612,7 +1612,7 @@ class _VistaMes extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                 child: Text(c[i], textAlign: i < 2 ? TextAlign.left : TextAlign.right,
                     style: gf(size: 12.5, w: tot || i == 0 || i == 7 ? FontWeight.w800 : FontWeight.w500,
-                        color: i == 6 && !tot ? _D.rose : const Color(0xFF111827))),
+                        color: i == 6 && !tot ? _D.rose : const Color(0xFF0F1A14))),
               ),
           ],
         );
@@ -1793,7 +1793,7 @@ class _VistaPersonas extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
                 _tipoChip(p.tipo),
-                const Icon(Icons.chevron_right_rounded, color: Color(0xFF9CA3AF)),
+                const Icon(Icons.chevron_right_rounded, color: Color(0xFF6B7A73)),
               ]),
             ),
           ),
@@ -1861,7 +1861,7 @@ class _PersonaDetalleState extends State<PersonaDetalle> {
 
   void _msg(String t, {bool error = false}) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(t), behavior: SnackBarBehavior.floating,
-        backgroundColor: error ? const Color(0xFFB91C1C) : const Color(0xFF006C49)));
+        backgroundColor: error ? const Color(0xFFB91C1C) : const Color(0xFF047857)));
 
   Future<String?> _hacer(Future<void> Function() f, VoidCallback cerrar, String ok) async {
     try {
@@ -2169,7 +2169,7 @@ class _PersonaDetalleState extends State<PersonaDetalle> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE5E7EB))),
+          border: Border.all(color: const Color(0xFFD1FAE5))),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -2218,7 +2218,7 @@ class _PersonaDetalleState extends State<PersonaDetalle> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(7),
-              border: Border.all(color: const Color(0xFFE5E7EB))),
+              border: Border.all(color: const Color(0xFFD1FAE5))),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(i, size: 14, color: const Color(0xFF334155)),
             const SizedBox(width: 4),
@@ -2258,7 +2258,7 @@ class _ListaPagosState extends State<_ListaPagos> {
               margin: const EdgeInsets.only(top: 8),
               padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
               decoration: BoxDecoration(borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE5E7EB))),
+                  border: Border.all(color: const Color(0xFFD1FAE5))),
               child: Row(children: [
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(pesosNomina(p.valor), style: gf(size: 14, w: FontWeight.w800)),

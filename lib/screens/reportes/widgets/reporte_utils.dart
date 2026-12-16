@@ -3,7 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/constants.dart';
 
 // ── Colores globales de la feature ────────────────────
-const kDark = Color(0xFF1A1A2E);
+const kDark = Color(0xFF0F1A14);
 const kAccent = Color(Constants.primaryColor);
 const kDevColor = Color(0xFFD32F2F);
 const kNetoColor = Color(0xFF00897B);

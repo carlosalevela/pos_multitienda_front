@@ -65,7 +65,7 @@ class _TabVentasState extends State<TabVentas> {
   static const _danger   = Color(0xFFBA1A1A);
   static const _dangerBg = Color(0xFFFFDAD6);
   static const _warning  = Color(0xFFF59E0B);
-  static const _green    = Color(0xFF006C49);
+  static const _green    = Color(0xFF047857);
   static const _greenBg  = Color(0xFFDCFCE7);
   static const _surfLow  = Color(0xFFF8FAFC);
 

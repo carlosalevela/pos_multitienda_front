@@ -19,6 +19,8 @@ import '../models/item_carrito.dart';
 import '../models/separado.dart';
 import '../models/sesion_caja.dart';
 import '../models/sesion_historial.dart';
+import 'metodo_pago_texto.dart';
+import 'ticket_texto.dart';
 
 // Importación condicional: web usa WebUSB real; desktop usa stubs vacíos.
 import 'thermal_usb_web.dart' if (dart.library.io) 'thermal_usb_stub.dart' as _impl;
@@ -70,7 +72,7 @@ class ThermalPrinterService {
   /// Útil para enviarlo por otro canal (ej. WindowsPrinterService).
   static Future<List<int>> buildDrawerBytes() async {
     final profile = await CapabilityProfile.load();
-    final gen     = Generator(PaperSize.mm80, profile);
+    final gen     = Generator(PaperSize.mm80, profile, codec: codecTicket);
     return gen.drawer(pin: PosDrawer.pin2);
   }
 
@@ -78,7 +80,7 @@ class ThermalPrinterService {
 
   static Future<List<int>> buildTestPage() async {
     final profile = await CapabilityProfile.load();
-    final gen     = Generator(PaperSize.mm80, profile);
+    final gen     = Generator(PaperSize.mm80, profile, codec: codecTicket);
     final now     = DateFormat('dd/MM/yyyy  HH:mm:ss').format(DateTime.now());
 
     return [
@@ -137,7 +139,7 @@ class ThermalPrinterService {
         ? dev.aBono
         : (dev.tipoDiferencia == 'saldo_favor' ? (dev.diferencia ?? 0) : 0.0);
     final profile  = await CapabilityProfile.load();
-    final gen      = Generator(paperSize, profile);
+    final gen      = Generator(paperSize, profile, codec: codecTicket);
     final fmt      = NumberFormat('#,##0', 'es_CO');
     final fecha    = DateFormat('dd/MM/yyyy').format(dev.createdAt);
     final hora     = DateFormat('HH:mm:ss').format(dev.createdAt);
@@ -179,8 +181,10 @@ class ThermalPrinterService {
         PosColumn(text: devId,          width: 5, styles: PosStyles(bold: true, align: PosAlign.right)),
       ]),
       ...gen.row([
-        PosColumn(text: 'Fact. orig.:',  width: 7, styles: const PosStyles()),
-        PosColumn(text: dev.ventaNumero, width: 5, styles: PosStyles(align: PosAlign.right)),
+        // Un separado pagado no tiene factura: va su número SEP-….
+        PosColumn(text: dev.ventaNumero.startsWith('SEP') ? 'Separado:' : 'Fact. orig.:',
+            width: 5, styles: const PosStyles()),
+        PosColumn(text: dev.ventaNumero, width: 7, styles: PosStyles(align: PosAlign.right)),
       ]),
       ...gen.row([
         PosColumn(text: 'Empleado:',      width: 5, styles: const PosStyles()),
@@ -248,12 +252,18 @@ class ThermalPrinterService {
       ],
 
       // ── Método y diferencia ─────────────────────────────────
-      if (!esCambio && dev.reembolsado > 0)
+      if (!esCambio && dev.reembolsado > 0) ...[
+        ...gen.row([
+          PosColumn(text: 'Se le devolvio:', width: 7, styles: PosStyles(bold: true)),
+          PosColumn(text: '\$${fmt.format(dev.reembolsado)}', width: 5,
+              styles: PosStyles(align: PosAlign.right, bold: true)),
+        ]),
         ...gen.row([
           PosColumn(text: 'Metodo:', width: 4, styles: const PosStyles()),
           PosColumn(text: _metodoLabel(dev.metodoDevolucion), width: 8,
               styles: PosStyles(align: PosAlign.right)),
         ]),
+      ],
       if (dev.abonadoCredito > 0)
         ...gen.row([
           PosColumn(text: 'Abonado a su deuda:', width: 8, styles: const PosStyles()),
@@ -339,17 +349,7 @@ class ThermalPrinterService {
     return bytes;
   }
 
-  static String _metodoLabel(String m) => switch (m) {
-    'transferencia'      => 'Transferencia',
-    'tarjeta'            => 'Tarjeta',
-    'mixto'              => 'Pago mixto',
-    'nota_credito'       => 'Nota credito',
-    'bono'               => 'Bono de regalo',
-    'bono_efectivo'      => 'Bono + Efectivo',
-    'bono_tarjeta'       => 'Bono + Tarjeta',
-    'bono_transferencia' => 'Bono + Transferencia',
-    _                    => 'Efectivo',
-  };
+  static String _metodoLabel(String m) => textoMetodoPago(m);
 
   // ── Builder recibo de venta ───────────────────────────────
 
@@ -376,12 +376,16 @@ class ThermalPrinterService {
     String                     mensajePie    = '',
     PaperSize                  paperSize     = PaperSize.mm80,
     bool                       esCopia       = false,
+    /// Pago mixto: cómo se pagó lo que no fue efectivo ([montoTarjeta]).
+    String                     metodoOtro    = 'tarjeta',
+    /// Fecha de la venta (al reimprimir una vieja). null = ahora.
+    DateTime?                  fecha,
   }) async {
     final profile    = await CapabilityProfile.load();
-    final gen        = Generator(paperSize, profile);
+    final gen        = Generator(paperSize, profile, codec: codecTicket);
     final fmt        = NumberFormat('#,##0', 'es_CO');
-    final now        = DateTime.now();
-    final fecha      = DateFormat('dd/MM/yyyy').format(now);
+    final now        = (fecha ?? DateTime.now()).toLocal();
+    final dia        = DateFormat('dd/MM/yyyy').format(now);
     final hora       = DateFormat('HH:mm:ss').format(now);
     final subtotal   = items.fold(0.0, (s, i) => s + i.subtotal);
     final totalItems = items.fold(0,   (s, i) => s + i.cantidad);
@@ -421,7 +425,7 @@ class ThermalPrinterService {
         ]),
       ...gen.row([
         PosColumn(text: 'Fecha:', width: 4, styles: const PosStyles()),
-        PosColumn(text: fecha, width: 8, styles: PosStyles(align: PosAlign.right)),
+        PosColumn(text: dia, width: 8, styles: PosStyles(align: PosAlign.right)),
       ]),
       ...gen.row([
         PosColumn(text: 'Hora:', width: 4, styles: const PosStyles()),
@@ -535,7 +539,7 @@ class ThermalPrinterService {
           ]),
         if (montoTarjeta > 0)
           ...gen.row([
-            PosColumn(text: 'Tarjeta:', width: 6, styles: const PosStyles()),
+            PosColumn(text: '${textoMetodoPago(metodoOtro)}:', width: 6, styles: const PosStyles()),
             PosColumn(text: '\$${fmt.format(montoTarjeta)}', width: 6, styles: PosStyles(align: PosAlign.right)),
           ]),
         if (vuelto > 0)
@@ -608,7 +612,7 @@ class ThermalPrinterService {
     PaperSize paperSize        = PaperSize.mm80,
   }) async {
     final profile = await CapabilityProfile.load();
-    final gen     = Generator(paperSize, profile);
+    final gen     = Generator(paperSize, profile, codec: codecTicket);
     final fmt     = NumberFormat('#,##0', 'es_CO');
     final now     = DateTime.now();
     final fecha   = DateFormat('dd/MM/yyyy').format(now);
@@ -627,13 +631,7 @@ class ThermalPrinterService {
     final titleW  = tNombre.length <= maxCh     ? PosTextSize.size2 : PosTextSize.size1;
     final titleH  = tNombre.length <= maxCh * 2 ? PosTextSize.size2 : PosTextSize.size1;
 
-    final metodoDisplay = switch (metodoPago) {
-      'tarjeta'       => 'Tarjeta',
-      'transferencia' => 'Transferencia',
-      'nequi'         => 'Nequi / Daviplata',
-      'daviplata'     => 'Nequi / Daviplata',
-      _               => 'Efectivo',
-    };
+    final metodoDisplay = textoMetodoPago(metodoPago);
 
     return [
       ...gen.setGlobalCodeTable('CP850'),
@@ -776,7 +774,7 @@ class ThermalPrinterService {
   }) async {
     final comercio = copia == 'comercio';
     final profile = await CapabilityProfile.load();
-    final gen     = Generator(paperSize, profile);
+    final gen     = Generator(paperSize, profile, codec: codecTicket);
     final fmt     = NumberFormat('#,##0', 'es_CO');
     final fecha   = DateFormat('dd/MM/yyyy').format(separado.createdAt);
     final hora    = DateFormat('HH:mm').format(separado.createdAt);
@@ -949,12 +947,19 @@ class ThermalPrinterService {
     String            direccion = '',
     String            telefono  = '',
     PaperSize         paperSize = PaperSize.mm80,
+    /// Fecha del abono (al reimprimir uno viejo). null = ahora.
+    DateTime?         fecha,
+    /// null = recibo de siempre; 'cliente' o 'comercio' (con firma).
+    String?           copia,
+    /// Reimpresión de un abono ya registrado: lo dice arriba.
+    bool              reimpresion = false,
   }) async {
+    final comercio   = copia == 'comercio';
     final profile    = await CapabilityProfile.load();
-    final gen        = Generator(paperSize, profile);
+    final gen        = Generator(paperSize, profile, codec: codecTicket);
     final fmt        = NumberFormat('#,##0', 'es_CO');
-    final now        = DateTime.now();
-    final fecha      = DateFormat('dd/MM/yyyy').format(now);
+    final now        = (fecha ?? DateTime.now()).toLocal();
+    final dia        = DateFormat('dd/MM/yyyy').format(now);
     final hora       = DateFormat('HH:mm:ss').format(now);
     final sepId      = 'SEP-${separado.id}';
     final nuevoSaldo = (separado.saldoPendiente - monto).clamp(0.0, double.infinity);
@@ -978,6 +983,11 @@ class ThermalPrinterService {
       ...gen.hr(),
       ...gen.text('RECIBO DE ABONO',
         styles: PosStyles(align: PosAlign.center, bold: true)),
+      if (copia != null)
+        ...gen.text(comercio ? ' COPIA COMERCIO ' : ' COPIA CLIENTE ',
+          styles: PosStyles(align: PosAlign.center, bold: true, reverse: true)),
+      if (reimpresion)
+        ...gen.text('REIMPRESION', styles: PosStyles(align: PosAlign.center)),
       ...gen.hr(),
 
       // ── Info ───────────────────────────────────────────────
@@ -988,7 +998,7 @@ class ThermalPrinterService {
       ]),
       ...gen.row([
         PosColumn(text: 'Fecha:', width: 4, styles: const PosStyles()),
-        PosColumn(text: fecha, width: 8, styles: PosStyles(align: PosAlign.right)),
+        PosColumn(text: dia, width: 8, styles: PosStyles(align: PosAlign.right)),
       ]),
       ...gen.row([
         PosColumn(text: 'Hora:', width: 4, styles: const PosStyles()),
@@ -1053,6 +1063,14 @@ class ThermalPrinterService {
       ),
       ...gen.emptyLines(1),
 
+      if (comercio) ...[
+        ...gen.emptyLines(3),
+        ...gen.text('________________________________',
+          styles: PosStyles(align: PosAlign.center)),
+        ...gen.text('Firma del cliente',
+          styles: PosStyles(align: PosAlign.center, bold: true)),
+        ...gen.emptyLines(1),
+      ],
       // ── Footer ─────────────────────────────────────────────
       ...gen.text('Conserve este recibo de abono',
         styles: PosStyles(align: PosAlign.center)),
@@ -1089,7 +1107,7 @@ class ThermalPrinterService {
         sesion.ingresosSepTarjeta +
         sesion.ingresosSepTransferencia;
     final profile = await CapabilityProfile.load();
-    final gen     = Generator(paperSize, profile);
+    final gen     = Generator(paperSize, profile, codec: codecTicket);
     final fmt     = NumberFormat('#,##0', 'es_CO');
     final fechaAp = DateFormat('dd/MM/yy HH:mm').format(sesion.fecha_apertura);
     final fechaCi = sesion.fecha_cierre != null
@@ -1100,17 +1118,7 @@ class ThermalPrinterService {
     // 80mm: width-8=28ch, prefix 6ch → 22ch available → 20 fills col cleanly
     final maxNombre = paperSize == PaperSize.mm58 ? 14 : 20;
 
-    String _ml(String m) => switch (m) {
-      'tarjeta'            => 'Tarjeta',
-      'transferencia'      => 'Transf.',
-      'mixto'              => 'Mixto',
-      'credito'            => 'Credito',
-      'bono'               => 'Bono',
-      'bono_efectivo'      => 'Bono+Ef.',
-      'bono_tarjeta'       => 'Bono+Tar.',
-      'bono_transferencia' => 'Bono+Tra.',
-      _                    => 'Efectivo',
-    };
+    String _ml(String m) => textoMetodoPago(m, corto: true);
 
     // Título adaptativo: size2x2 ≤16 chars, solo height >16, normal bold >24
     final tNombre     = sesion.tiendaNombre.toUpperCase();
@@ -1537,7 +1545,7 @@ class ThermalPrinterService {
     PaperSize                paperSize = PaperSize.mm80,
   }) async {
     final profile  = await CapabilityProfile.load();
-    final gen      = Generator(paperSize, profile);
+    final gen      = Generator(paperSize, profile, codec: codecTicket);
     final fmt      = NumberFormat('#,##0', 'es_CO');
     final fechaAp  = _parseFechaHoraISO(sesion.fechaApertura);
     final fechaCi  = _parseFechaHoraISO(sesion.fechaCierre);
@@ -1847,17 +1855,13 @@ class ThermalPrinterService {
     Generator gen, List<Map<String, dynamic>> devs, NumberFormat fmt) {
     if (devs.isEmpty) return [];
 
-    String _fmtMetodo(String m) => switch (m.toLowerCase()) {
-      'tarjeta'       => 'Tarjeta',
-      'transferencia' => 'Transf.',
-      'nota_credito'  => 'N.Crédito',
-      _               => 'Efectivo',
-    };
+    String _fmtMetodo(String m) => textoMetodoPago(m, corto: true);
 
     String _fmtTipo(String tipo, String tipoDif, double dif) {
       if (tipo != 'cambio') return 'Devolución';
       if (tipoDif == 'cobrar'   && dif > 0) return 'Cambio+Cobro';
       if (tipoDif == 'devolver' && dif > 0) return 'Cambio+Dev.';
+      if (tipoDif == 'saldo_favor') return 'Cambio+Bono';
       return 'Cambio Exacto';
     }
 
@@ -1873,10 +1877,13 @@ class ThermalPrinterService {
       final metodo   = d['metodo']          as String? ?? '';
       final reempl   = d['producto_reemplazo'] as String? ?? '';
       final total    = (d['total_devuelto'] as num?)?.toDouble() ?? 0.0;
+      final aBono    = (d['a_bono'] as num?)?.toDouble() ?? 0.0;
+      final bono     = d['bono_codigo'] as String? ?? '';
 
       final label = _fmtTipo(tipo, tipoDif, dif);
       bytes.addAll(gen.row([
-        PosColumn(text: venta.isNotEmpty ? 'FAC #$venta' : '—',
+        // Ya viene con su prefijo (FAC-… o SEP-… si era un separado).
+        PosColumn(text: venta.isNotEmpty ? venta : 'DEV-${d['id'] ?? ''}',
             width: 6, styles: PosStyles(bold: true)),
         PosColumn(text: label,
             width: 6, styles: PosStyles(bold: true, align: PosAlign.right)),
@@ -1915,16 +1922,27 @@ class ThermalPrinterService {
             PosColumn(text: '\$${fmt.format(dif)} ${_fmtMetodo(metodo)}',
                 width: 6, styles: PosStyles(bold: true, align: PosAlign.right)),
           ]));
-        } else {
+        } else if (aBono <= 0) {
           bytes.addAll(gen.text('  Mismo valor (sin cobro)',
               styles: const PosStyles()));
         }
       } else {
-        // Devolución simple
+        // Devolución: lo que salió en plata (lo que quedó en bono va abajo).
+        final plata = (total - aBono).clamp(0.0, double.infinity);
+        if (plata > 0 || aBono <= 0) {
+          bytes.addAll(gen.row([
+            PosColumn(text: '  - Dev.:', width: 6, styles: const PosStyles()),
+            PosColumn(text: '\$${fmt.format(plata)} ${_fmtMetodo(metodo)}',
+                width: 6, styles: PosStyles(bold: true, align: PosAlign.right)),
+          ]));
+        }
+      }
+      // Lo que quedó en saldo a favor: no salió de la caja.
+      if (aBono > 0) {
         bytes.addAll(gen.row([
-          PosColumn(text: '  - Dev.:', width: 6, styles: const PosStyles()),
-          PosColumn(text: '\$${fmt.format(total)} ${_fmtMetodo(metodo)}',
-              width: 6, styles: PosStyles(bold: true, align: PosAlign.right)),
+          PosColumn(text: '  A bono:', width: 5, styles: const PosStyles()),
+          PosColumn(text: '\$${fmt.format(aBono)}${bono.isEmpty ? '' : ' $bono'}',
+              width: 7, styles: PosStyles(bold: true, align: PosAlign.right)),
         ]));
       }
     }

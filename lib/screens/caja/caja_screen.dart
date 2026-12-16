@@ -100,7 +100,7 @@ class _CajaScreenState extends State<CajaScreen>
     return FadeTransition(
       opacity: _fadeAnim,
       child: Container(
-        color: const Color(0xFFF7F9FB),
+        color: const Color(0xFFECFDF5),
         child: Padding(
           padding: movil ? const EdgeInsets.fromLTRB(12, 12, 12, 0) : const EdgeInsets.fromLTRB(28, 24, 28, 0),
           child: Column(
@@ -161,7 +161,7 @@ class _CajaScreenState extends State<CajaScreen>
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFE0E3E5)),
+          border: Border.all(color: const Color(0xFFD1FAE5)),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           const Icon(Icons.history_rounded, size: 15, color: Color(0xFF0F172A)),
@@ -188,9 +188,9 @@ class _CajaScreenState extends State<CajaScreen>
         width: 44, height: 44,
         decoration: BoxDecoration(
           color: esAdmin
-              ? const Color(0xFFECEEF0)
+              ? const Color(0xFFD1FAE5)
               : abierta
-                  ? const Color(0xFF6CF8BB)
+                  ? const Color(0xFF6EE7B7)
                   : const Color(0xFFFEF3C7),
           borderRadius: BorderRadius.circular(12),
         ),
@@ -201,9 +201,9 @@ class _CajaScreenState extends State<CajaScreen>
                   ? Icons.lock_open_rounded
                   : Icons.point_of_sale_rounded,
           color: esAdmin
-              ? const Color(0xFF45464D)
+              ? const Color(0xFF3F5249)
               : abierta
-                  ? const Color(0xFF006C49)
+                  ? const Color(0xFF047857)
                   : const Color(0xFFB45309),
           size: 22,
         ),
@@ -213,7 +213,7 @@ class _CajaScreenState extends State<CajaScreen>
         Text('Caja',
             style: GoogleFonts.inter(
                 fontSize: 22, fontWeight: FontWeight.w700,
-                color: const Color(0xFF191C1E), letterSpacing: -0.3)),
+                color: const Color(0xFF0F1A14), letterSpacing: -0.3)),
         Text(
           esAdmin
               ? 'Historial de turnos'
@@ -223,10 +223,10 @@ class _CajaScreenState extends State<CajaScreen>
           style: GoogleFonts.inter(
               fontSize: 13, fontWeight: FontWeight.w500,
               color: esAdmin
-                  ? const Color(0xFF76777D)
+                  ? const Color(0xFF6B7A73)
                   : abierta
-                      ? const Color(0xFF006C49)
-                      : const Color(0xFF76777D)),
+                      ? const Color(0xFF047857)
+                      : const Color(0xFF6B7A73)),
         ),
       ]),
     ]);

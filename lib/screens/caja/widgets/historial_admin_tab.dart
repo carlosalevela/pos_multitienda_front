@@ -222,12 +222,7 @@ class _HistorialAdminTabState extends State<HistorialAdminTab> {
       color: Colors.transparent,
       child: InkWell(                                        // ← NUEVO
         borderRadius: BorderRadius.circular(14),
-        onTap: () => showModalBottomSheet(                   // ← NUEVO
-          context: context,
-          isScrollControlled: true,
-          backgroundColor: Colors.transparent,
-          builder: (_) => DetalleCierreSheet(sesion: s),
-        ),
+        onTap: () => DetalleCierreSheet.mostrar(context, s),
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(

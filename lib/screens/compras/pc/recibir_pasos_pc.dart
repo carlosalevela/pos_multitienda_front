@@ -18,20 +18,20 @@ import '../movil/recibir_reglas.dart';
 import 'recibir_pasos_reglas.dart';
 
 // Paleta verde de la app.
-const _bg = Color(0xFFF5F7F8);
+const _bg = Color(0xFFECFDF5);
 const _blanco = Colors.white;
 const _borde = Color(0xFFE1E5EB);
 const _linea = Color(0xFFEEF1F5);
 const _suave = Color(0xFFFAFBFC);
-const _tinta = Color(0xFF111827);
+const _tinta = Color(0xFF0F1A14);
 const _gris = Color(0xFF5B6170);
-const _gris2 = Color(0xFF6B7280);
-const _gris3 = Color(0xFF9CA3AF);
-const _verde = Color(0xFF006C49);
+const _gris2 = Color(0xFF4F5F57);
+const _gris3 = Color(0xFF6B7A73);
+const _verde = Color(0xFF047857);
 const _verdeBarra = Color(0xFF059669);
-const _verdeFondo = Color(0xFFE8FFF4);
+const _verdeFondo = Color(0xFFECFDF5);
 const _verdeBorde = Color(0xFFA7F3D0);
-const _menta = Color(0xFF61DDAA);
+const _menta = Color(0xFF34D399);
 const _oscuro = Color(0xFF064E3B);
 const _oscuroTexto = Color(0xFFA7F3D0);
 const _ambar = Color(0xFF92400E);

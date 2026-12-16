@@ -10,7 +10,7 @@ class Constants {
   static const String moneda = '\$';
 
   // Colores del sistema
-  static const int primaryColor    = 0xFF1E88E5;
+  static const int primaryColor    = 0xFF047857; // verde de la paleta del celular
   static const int secondaryColor  = 0xFF26C6DA;
   static const int backgroundColor = 0xFFF5F5F5;
   static const int successColor    = 0xFF43A047;

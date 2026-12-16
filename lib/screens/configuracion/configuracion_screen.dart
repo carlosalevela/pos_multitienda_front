@@ -256,7 +256,7 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(msg),
-        backgroundColor: ok ? const Color(0xFF0B7A53) : const Color(0xFFBE123C),
+        backgroundColor: ok ? const Color(0xFF065F46) : const Color(0xFFBE123C),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
@@ -297,7 +297,7 @@ class _ConfiguracionScreenState extends State<ConfiguracionScreen>
     });
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F9FB),
+      backgroundColor: const Color(0xFFECFDF5),
       body: Column(
         children: [
           if (!movil) _Header(tienda: nombreTienda),
@@ -409,13 +409,13 @@ class _TiendaPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: const Color(0xFFE8FFF4),
+      color: const Color(0xFFECFDF5),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
         children: [
-          const Icon(Icons.store_rounded, size: 18, color: Color(0xFF006C49)),
+          const Icon(Icons.store_rounded, size: 18, color: Color(0xFF047857)),
           const SizedBox(width: 8),
-          const Text('Tienda:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF006C49))),
+          const Text('Tienda:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF047857))),
           const SizedBox(width: 10),
           Expanded(
             child: cargando
@@ -424,10 +424,10 @@ class _TiendaPicker extends StatelessWidget {
                     child: DropdownButton<Tienda>(
                       value: seleccionada,
                       hint: const Text('Selecciona una tienda',
-                          style: TextStyle(fontSize: 13, color: Color(0xFF6B7280))),
+                          style: TextStyle(fontSize: 13, color: Color(0xFF4F5F57))),
                       isExpanded: true,
                       isDense: true,
-                      style: const TextStyle(fontSize: 13, color: Color(0xFF111827)),
+                      style: const TextStyle(fontSize: 13, color: Color(0xFF0F1A14)),
                       items: { for (final t in tiendas) t.id: t }
                           .values
                           .map((t) => DropdownMenuItem(
@@ -460,10 +460,10 @@ class _EmptyPicker extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.store_outlined, size: 56, color: Color(0xFFD1D5DB)),
+          Icon(Icons.store_outlined, size: 56, color: Color(0xFFA7F3D0)),
           SizedBox(height: 12),
           Text('Selecciona una tienda para ver su configuración',
-              style: TextStyle(fontSize: 14, color: Color(0xFF6B7280))),
+              style: TextStyle(fontSize: 14, color: Color(0xFF4F5F57))),
         ],
       ),
     );
@@ -482,25 +482,25 @@ class _Header extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(bottom: BorderSide(color: Color(0xFFE0E3E5))),
+        border: Border(bottom: BorderSide(color: Color(0xFFD1FAE5))),
       ),
       child: Row(children: [
         Container(
           padding: const EdgeInsets.all(9),
           decoration: BoxDecoration(
-            color: const Color(0xFFE8FFF4),
+            color: const Color(0xFFECFDF5),
             borderRadius: BorderRadius.circular(10),
           ),
-          child: const Icon(Icons.settings_rounded, color: Color(0xFF006C49), size: 20),
+          child: const Icon(Icons.settings_rounded, color: Color(0xFF047857), size: 20),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Configuración',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFF191C1E))),
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFF0F1A14))),
             if (tienda.isNotEmpty)
               Text(tienda,
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF76777D))),
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF6B7A73))),
           ]),
         ),
       ]),
@@ -520,9 +520,9 @@ class _TabBar extends StatelessWidget {
       color: Colors.white,
       child: TabBar(
         controller:  controller,
-        labelColor:  const Color(0xFF006C49),
-        unselectedLabelColor: const Color(0xFF6B7280),
-        indicatorColor: const Color(0xFF006C49),
+        labelColor:  const Color(0xFF047857),
+        unselectedLabelColor: const Color(0xFF4F5F57),
+        indicatorColor: const Color(0xFF047857),
         labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
         tabs: const [
           Tab(icon: Icon(Icons.tune_outlined,           size: 18), text: 'General'),
@@ -543,7 +543,7 @@ Widget _label(String text) => Padding(
   padding: const EdgeInsets.only(bottom: 6),
   child: Text(text,
     style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600,
-        color: Color(0xFF374151), letterSpacing: 0.3)),
+        color: Color(0xFF3F5249), letterSpacing: 0.3)),
 );
 
 Widget _field(TextEditingController ctrl, {
@@ -556,25 +556,25 @@ Widget _field(TextEditingController ctrl, {
   enabled:      enabled,
   maxLines:     maxLines,
   keyboardType: keyboardType,
-  style: const TextStyle(fontSize: 14, color: Color(0xFF111827)),
+  style: const TextStyle(fontSize: 14, color: Color(0xFF0F1A14)),
   decoration: InputDecoration(
     hintText:  hint,
-    hintStyle: const TextStyle(color: Color(0xFF9CA3AF)),
+    hintStyle: const TextStyle(color: Color(0xFF6B7A73)),
     filled:    true,
-    fillColor: enabled ? Colors.white : const Color(0xFFF9FAFB),
+    fillColor: enabled ? Colors.white : const Color(0xFFF0FDF8),
     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+        borderSide: const BorderSide(color: Color(0xFFD1FAE5))),
     enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+        borderSide: const BorderSide(color: Color(0xFFD1FAE5))),
     focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Color(0xFF006C49), width: 1.5)),
+        borderSide: const BorderSide(color: Color(0xFF047857), width: 1.5)),
     disabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+        borderSide: const BorderSide(color: Color(0xFFD1FAE5))),
   ),
 );
 
@@ -589,7 +589,7 @@ Widget _guardarBtn({required VoidCallback onTap, required bool guardando}) =>
             : const Icon(Icons.save_outlined, size: 16),
         label: Text(guardando ? 'Guardando…' : 'Guardar cambios'),
         style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF006C49),
+          backgroundColor: const Color(0xFF047857),
           foregroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -603,7 +603,7 @@ Widget _card({required Widget child}) => Container(
   decoration: BoxDecoration(
     color: Colors.white,
     borderRadius: BorderRadius.circular(12),
-    border: Border.all(color: const Color(0xFFE5E7EB)),
+    border: Border.all(color: const Color(0xFFD1FAE5)),
   ),
   child: child,
 );
@@ -612,7 +612,7 @@ Widget _sectionTitle(String title) => Padding(
   padding: const EdgeInsets.only(bottom: 16),
   child: Text(title,
     style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700,
-        color: Color(0xFF111827))),
+        color: Color(0xFF0F1A14))),
 );
 
 // ── Tab General ───────────────────────────────────────────────
@@ -666,10 +666,10 @@ class _TabGeneral extends StatelessWidget {
                 value:    metodosPago.contains(m),
                 onChanged: puedeEditar ? (v) => onMetodoPago(m, v ?? false) : null,
                 title: Text(_labelMetodo(m),
-                    style: const TextStyle(fontSize: 13, color: Color(0xFF374151))),
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF3F5249))),
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
-                activeColor: const Color(0xFF006C49),
+                activeColor: const Color(0xFF047857),
               ),
             ),
           ],
@@ -739,21 +739,21 @@ class _TabMayoreo extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE8FFF4),
+                  color: const Color(0xFFECFDF5),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(Icons.business_rounded,
-                    size: 16, color: Color(0xFF006C49)),
+                    size: 16, color: Color(0xFF047857)),
               ),
               const SizedBox(width: 8),
               const Text('Configuración empresa (global)',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700,
-                      color: Color(0xFF111827))),
+                      color: Color(0xFF0F1A14))),
             ]),
             const SizedBox(height: 4),
             const Text(
               'Afecta a todas las tiendas y productos de la empresa.',
-              style: TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)),
+              style: TextStyle(fontSize: 11, color: Color(0xFF6B7A73)),
             ),
             const SizedBox(height: 16),
 
@@ -762,21 +762,21 @@ class _TabMayoreo extends StatelessWidget {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: empresaManejaM
-                    ? const Color(0xFFE8FFF4)
-                    : const Color(0xFFF9FAFB),
+                    ? const Color(0xFFECFDF5)
+                    : const Color(0xFFF0FDF8),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                   color: empresaManejaM
-                      ? const Color(0xFF61DDAA)
-                      : const Color(0xFFE5E7EB),
+                      ? const Color(0xFF34D399)
+                      : const Color(0xFFD1FAE5),
                 ),
               ),
               child: Row(children: [
                 Icon(
                   empresaManejaM ? Icons.storefront_rounded : Icons.storefront_outlined,
                   color: empresaManejaM
-                      ? const Color(0xFF0B7A53)
-                      : const Color(0xFF9CA3AF),
+                      ? const Color(0xFF065F46)
+                      : const Color(0xFF6B7A73),
                   size: 24,
                 ),
                 const SizedBox(width: 10),
@@ -789,15 +789,15 @@ class _TabMayoreo extends StatelessWidget {
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                       color: empresaManejaM
-                          ? const Color(0xFF0B7A53)
-                          : const Color(0xFF374151),
+                          ? const Color(0xFF065F46)
+                          : const Color(0xFF3F5249),
                     ),
                   ),
                 ),
                 Switch(
                   value:           empresaManejaM,
                   onChanged:       puedeEditarEmpresa ? onChangeEmpresa : null,
-                  activeThumbColor: const Color(0xFF006C49),
+                  activeThumbColor: const Color(0xFF047857),
                   activeTrackColor: const Color(0xFFB3D9CD),
                 ),
               ]),
@@ -819,18 +819,18 @@ class _TabMayoreo extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE8FFF4),
+                    color: const Color(0xFFECFDF5),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Text('unidades',
-                      style: TextStyle(fontSize: 13, color: Color(0xFF006C49),
+                      style: TextStyle(fontSize: 13, color: Color(0xFF047857),
                           fontWeight: FontWeight.w600)),
                 ),
               ]),
               const SizedBox(height: 6),
               const Text(
                 'Los productos sin umbral propio usarán este valor. Cada producto puede tener su propio umbral desde Inventario.',
-                style: TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)),
+                style: TextStyle(fontSize: 11, color: Color(0xFF6B7A73)),
               ),
             ],
 
@@ -849,7 +849,7 @@ class _TabMayoreo extends StatelessWidget {
                       ? 'Guardando…'
                       : 'Guardar config empresa'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF006C49),
+                    backgroundColor: const Color(0xFF047857),
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(
                         horizontal: 16, vertical: 10),
@@ -876,30 +876,30 @@ class _TabMayoreo extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(Icons.store_outlined,
-                    size: 16, color: Color(0xFF0B7A53)),
+                    size: 16, color: Color(0xFF065F46)),
               ),
               const SizedBox(width: 8),
               const Text('Configuración de esta tienda',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700,
-                      color: Color(0xFF111827))),
+                      color: Color(0xFF0F1A14))),
             ]),
             const SizedBox(height: 4),
             const Text(
               'Solo afecta a esta tienda, sin importar la config de empresa.',
-              style: TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)),
+              style: TextStyle(fontSize: 11, color: Color(0xFF6B7A73)),
             ),
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: habilitadoTienda
-                    ? const Color(0xFFE8FFF4)
-                    : const Color(0xFFF9FAFB),
+                    ? const Color(0xFFECFDF5)
+                    : const Color(0xFFF0FDF8),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                   color: habilitadoTienda
-                      ? const Color(0xFF61DDAA)
-                      : const Color(0xFFE5E7EB),
+                      ? const Color(0xFF34D399)
+                      : const Color(0xFFD1FAE5),
                 ),
               ),
               child: Row(children: [
@@ -908,8 +908,8 @@ class _TabMayoreo extends StatelessWidget {
                       ? Icons.check_circle_rounded
                       : Icons.block_rounded,
                   color: habilitadoTienda
-                      ? const Color(0xFF0B7A53)
-                      : const Color(0xFF9CA3AF),
+                      ? const Color(0xFF065F46)
+                      : const Color(0xFF6B7A73),
                   size: 22,
                 ),
                 const SizedBox(width: 10),
@@ -925,8 +925,8 @@ class _TabMayoreo extends StatelessWidget {
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: habilitadoTienda
-                              ? const Color(0xFF0B7A53)
-                              : const Color(0xFF374151),
+                              ? const Color(0xFF065F46)
+                              : const Color(0xFF3F5249),
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -935,7 +935,7 @@ class _TabMayoreo extends StatelessWidget {
                             ? 'Los productos aplicarán precio mayoreo al alcanzar el umbral.'
                             : 'Todos los productos venderán al precio normal aquí.',
                         style: const TextStyle(
-                            fontSize: 11, color: Color(0xFF6B7280)),
+                            fontSize: 11, color: Color(0xFF4F5F57)),
                       ),
                     ],
                   ),
@@ -943,7 +943,7 @@ class _TabMayoreo extends StatelessWidget {
                 Switch(
                   value:           habilitadoTienda,
                   onChanged:       puedeEditar ? onChangeTienda : null,
-                  activeThumbColor: const Color(0xFF006C49),
+                  activeThumbColor: const Color(0xFF047857),
                   activeTrackColor: const Color(0xFFB3D9CD),
                 ),
               ]),
@@ -965,19 +965,19 @@ class _TabMayoreo extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(
                       horizontal: 10, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF3F4F6),
+                    color: const Color(0xFFF0FDF8),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                    border: Border.all(color: const Color(0xFFD1FAE5)),
                   ),
                   child: const Text('unidades',
                       style: TextStyle(
-                          fontSize: 12, color: Color(0xFF6B7280))),
+                          fontSize: 12, color: Color(0xFF4F5F57))),
                 ),
               ]),
               const SizedBox(height: 6),
               const Text(
                 'Si dejas vacío, se usará el umbral global de la empresa.',
-                style: TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)),
+                style: TextStyle(fontSize: 11, color: Color(0xFF6B7A73)),
               ),
             ],
             if (puedeEditar) ...[
@@ -995,7 +995,7 @@ class _TabMayoreo extends StatelessWidget {
                       ? 'Guardando…'
                       : 'Guardar config tienda'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0B7A53),
+                    backgroundColor: const Color(0xFF065F46),
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(
                         horizontal: 16, vertical: 10),
@@ -1077,11 +1077,11 @@ class _TabSeparados extends StatelessWidget {
               onChanged: puedeEditar ? onPolitica : null,
               title: Text(e.value.$1,
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600,
-                      color: Color(0xFF374151))),
+                      color: Color(0xFF3F5249))),
               subtitle: Text(e.value.$2,
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF4F5F57))),
               contentPadding: EdgeInsets.zero,
-              activeColor: const Color(0xFF006C49),
+              activeColor: const Color(0xFF047857),
             )),
           ],
         )),
@@ -1119,8 +1119,8 @@ class _TabDevoluciones extends StatelessWidget {
     required this.onGuardar,
   });
 
-  static const _sub = TextStyle(fontSize: 12, color: Color(0xFF6B7280));
-  static const _tit = TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF374151));
+  static const _sub = TextStyle(fontSize: 12, color: Color(0xFF4F5F57));
+  static const _tit = TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF3F5249));
 
   @override
   Widget build(BuildContext context) {
@@ -1159,7 +1159,7 @@ class _TabDevoluciones extends StatelessWidget {
                     title: Text(e.$2, style: _tit),
                     subtitle: Text(e.$3, style: _sub),
                     contentPadding: EdgeInsets.zero,
-                    activeColor: const Color(0xFF006C49),
+                    activeColor: const Color(0xFF047857),
                   ),
               ]),
             ),
@@ -1178,7 +1178,7 @@ class _TabDevoluciones extends StatelessWidget {
                   'del cliente y no sale plata de la caja.', style: _sub),
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
-              activeColor: const Color(0xFF006C49),
+              activeColor: const Color(0xFF047857),
             ),
             const SizedBox(height: 8),
             _label('Días para usar el saldo a favor'),
@@ -1204,7 +1204,7 @@ class _TabDevoluciones extends StatelessWidget {
                       : 'Sale de la caja o de una cuenta.', style: _sub),
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
-              activeColor: const Color(0xFF006C49),
+              activeColor: const Color(0xFF047857),
             ),
             if (exigeIgualOMas) ...[
               const SizedBox(height: 8),
@@ -1282,11 +1282,11 @@ class _TabImpresion extends StatelessWidget {
               onChanged:  puedeEditar ? onTipoPapel : null,
               title: Text(e.value.$1,
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600,
-                      color: Color(0xFF374151))),
+                      color: Color(0xFF3F5249))),
               subtitle: Text(e.value.$2,
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF4F5F57))),
               contentPadding: EdgeInsets.zero,
-              activeColor: const Color(0xFF006C49),
+              activeColor: const Color(0xFF047857),
             )),
           ],
         )),
@@ -1300,13 +1300,13 @@ class _TabImpresion extends StatelessWidget {
                 IconButton(
                   onPressed: puedeEditar && copias > 1 ? () => onCopias(copias - 1) : null,
                   icon: const Icon(Icons.remove_circle_outline),
-                  color: const Color(0xFF006C49),
+                  color: const Color(0xFF047857),
                 ),
                 Text('$copias', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                 IconButton(
                   onPressed: puedeEditar && copias < 5 ? () => onCopias(copias + 1) : null,
                   icon: const Icon(Icons.add_circle_outline),
-                  color: const Color(0xFF006C49),
+                  color: const Color(0xFF047857),
                 ),
               ],
             ),
@@ -1314,16 +1314,16 @@ class _TabImpresion extends StatelessWidget {
               value:    mostrarLogo,
               onChanged: puedeEditar ? onMostrarLogo : null,
               title: const Text('Mostrar logo en recibo',
-                  style: TextStyle(fontSize: 13, color: Color(0xFF374151))),
-              activeThumbColor: const Color(0xFF006C49),
+                  style: TextStyle(fontSize: 13, color: Color(0xFF3F5249))),
+              activeThumbColor: const Color(0xFF047857),
               contentPadding: EdgeInsets.zero,
             ),
             SwitchListTile(
               value:    mostrarNit,
               onChanged: puedeEditar ? onMostrarNit : null,
               title: const Text('Mostrar NIT / RUT en recibo',
-                  style: TextStyle(fontSize: 13, color: Color(0xFF374151))),
-              activeThumbColor: const Color(0xFF006C49),
+                  style: TextStyle(fontSize: 13, color: Color(0xFF3F5249))),
+              activeThumbColor: const Color(0xFF047857),
               contentPadding: EdgeInsets.zero,
             ),
             const SizedBox(height: 12),
@@ -1347,7 +1347,7 @@ class _TabImpresion extends StatelessWidget {
             const SizedBox(height: 6),
             const Text(
               'Nombre referencial guardado en la configuración.',
-              style: TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)),
+              style: TextStyle(fontSize: 11, color: Color(0xFF6B7A73)),
             ),
           ],
         )),
@@ -1417,7 +1417,7 @@ class _TabFidelizacionState extends State<_TabFidelizacion> {
     setState(() => _guardandoSugerir = false);
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
       content: Text('Configuración guardada'),
-      backgroundColor: Color(0xFF0B7A53),
+      backgroundColor: Color(0xFF065F46),
       behavior: SnackBarBehavior.floating,
     ));
   }
@@ -1466,7 +1466,7 @@ class _TabFidelizacionState extends State<_TabFidelizacion> {
         content: Text(
           'Se eliminará el tier "${tier.nombre}". Los clientes que estén en este tier '
           'quedarán sin tier hasta que lo reconfigures.',
-          style: const TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+          style: const TextStyle(fontSize: 13, color: Color(0xFF4F5F57)),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false),
@@ -1500,7 +1500,7 @@ class _TabFidelizacionState extends State<_TabFidelizacion> {
     try {
       return Color(int.parse(hex.replaceFirst('#', '0xFF')));
     } catch (_) {
-      return const Color(0xFF76777D);
+      return const Color(0xFF6B7A73);
     }
   }
 
@@ -1526,9 +1526,9 @@ class _TabFidelizacionState extends State<_TabFidelizacion> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Tiers de fidelización',
                       style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700,
-                          color: Color(0xFF111827))),
+                          color: Color(0xFF0F1A14))),
                   Text('Los clientes suben de tier según su total acumulado de compras.',
-                      style: TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
+                      style: TextStyle(fontSize: 11, color: Color(0xFF6B7A73))),
                 ]),
               ),
             ]),
@@ -1576,17 +1576,17 @@ class _TabFidelizacionState extends State<_TabFidelizacion> {
               Row(children: [
                 Text(tier.nombre,
                     style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700,
-                        color: Color(0xFF111827))),
+                        color: Color(0xFF0F1A14))),
                 if (!tier.activo) ...[
                   const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF3F4F6),
+                      color: const Color(0xFFF0FDF8),
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: const Text('Inactivo',
-                        style: TextStyle(fontSize: 10, color: Color(0xFF9CA3AF))),
+                        style: TextStyle(fontSize: 10, color: Color(0xFF6B7A73))),
                   ),
                 ],
               ]),
@@ -1594,7 +1594,7 @@ class _TabFidelizacionState extends State<_TabFidelizacion> {
               Text(
                 'Desde \$${_fmt.format(tier.umbralMin)}'
                 '${tier.umbralMax != null ? " hasta \$${_fmt.format(tier.umbralMax!)}" : " en adelante"}',
-                style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                style: const TextStyle(fontSize: 12, color: Color(0xFF4F5F57)),
               ),
               const SizedBox(height: 2),
               Text(
@@ -1607,7 +1607,7 @@ class _TabFidelizacionState extends State<_TabFidelizacion> {
               IconButton(
                 onPressed: () => _abrirFormulario(tier),
                 icon: const Icon(Icons.edit_outlined, size: 18),
-                color: const Color(0xFF006C49),
+                color: const Color(0xFF047857),
                 tooltip: 'Editar',
               ),
               IconButton(
@@ -1624,7 +1624,7 @@ class _TabFidelizacionState extends State<_TabFidelizacion> {
               child: Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
                 child: Text('No hay tiers configurados. ¡Agrega el primero!',
-                    style: TextStyle(fontSize: 13, color: Color(0xFF9CA3AF))),
+                    style: TextStyle(fontSize: 13, color: Color(0xFF6B7A73))),
               ),
             )),
         ],
@@ -1637,7 +1637,7 @@ class _TabFidelizacionState extends State<_TabFidelizacion> {
               icon: const Icon(Icons.add_rounded, size: 18),
               label: const Text('Agregar tier'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF006C49),
+                backgroundColor: const Color(0xFF047857),
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -1657,16 +1657,16 @@ class _TabFidelizacionState extends State<_TabFidelizacion> {
                   color: const Color(0xFFECFDF5),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(Icons.person_add_rounded, size: 16, color: Color(0xFF0B7A53)),
+                child: const Icon(Icons.person_add_rounded, size: 16, color: Color(0xFF065F46)),
               ),
               const SizedBox(width: 8),
               const Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Sugerir registrar cliente',
                       style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700,
-                          color: Color(0xFF111827))),
+                          color: Color(0xFF0F1A14))),
                   Text('Muestra un aviso en el POS cuando la venta supera el monto configurado.',
-                      style: TextStyle(fontSize: 11, color: Color(0xFF9CA3AF))),
+                      style: TextStyle(fontSize: 11, color: Color(0xFF6B7A73))),
                 ]),
               ),
             ]),
@@ -1675,13 +1675,13 @@ class _TabFidelizacionState extends State<_TabFidelizacion> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: _sugerirCliente
-                    ? const Color(0xFFE8FFF4)
-                    : const Color(0xFFF9FAFB),
+                    ? const Color(0xFFECFDF5)
+                    : const Color(0xFFF0FDF8),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                   color: _sugerirCliente
-                      ? const Color(0xFF61DDAA)
-                      : const Color(0xFFE5E7EB),
+                      ? const Color(0xFF34D399)
+                      : const Color(0xFFD1FAE5),
                 ),
               ),
               child: Row(children: [
@@ -1690,8 +1690,8 @@ class _TabFidelizacionState extends State<_TabFidelizacion> {
                       ? Icons.notifications_active_rounded
                       : Icons.notifications_off_outlined,
                   color: _sugerirCliente
-                      ? const Color(0xFF0B7A53)
-                      : const Color(0xFF9CA3AF),
+                      ? const Color(0xFF065F46)
+                      : const Color(0xFF6B7A73),
                   size: 22,
                 ),
                 const SizedBox(width: 10),
@@ -1703,8 +1703,8 @@ class _TabFidelizacionState extends State<_TabFidelizacion> {
                     style: TextStyle(
                       fontSize: 13, fontWeight: FontWeight.w600,
                       color: _sugerirCliente
-                          ? const Color(0xFF0B7A53)
-                          : const Color(0xFF374151),
+                          ? const Color(0xFF065F46)
+                          : const Color(0xFF3F5249),
                     ),
                   ),
                 ),
@@ -1713,8 +1713,8 @@ class _TabFidelizacionState extends State<_TabFidelizacion> {
                   onChanged: widget.puedeEditar
                       ? (v) => setState(() => _sugerirCliente = v)
                       : null,
-                  activeThumbColor: const Color(0xFF0B7A53),
-                  activeTrackColor: const Color(0xFF61DDAA),
+                  activeThumbColor: const Color(0xFF065F46),
+                  activeTrackColor: const Color(0xFF34D399),
                 ),
               ]),
             ),
@@ -1731,7 +1731,7 @@ class _TabFidelizacionState extends State<_TabFidelizacion> {
               const Text(
                 'Si el total de la venta supera este monto y no hay cliente asociado, '
                 'el POS sugerirá registrarlo.',
-                style: TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)),
+                style: TextStyle(fontSize: 11, color: Color(0xFF6B7A73)),
               ),
             ],
             if (widget.puedeEditar) ...[
@@ -1746,7 +1746,7 @@ class _TabFidelizacionState extends State<_TabFidelizacion> {
                       : const Icon(Icons.save_outlined, size: 15),
                   label: Text(_guardandoSugerir ? 'Guardando…' : 'Guardar'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0B7A53),
+                    backgroundColor: const Color(0xFF065F46),
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -1815,7 +1815,7 @@ class _TierDialogState extends State<_TierDialog> {
 
   Color _hexColor(String hex) {
     try { return Color(int.parse(hex.replaceFirst('#', '0xFF'))); }
-    catch (_) { return const Color(0xFF76777D); }
+    catch (_) { return const Color(0xFF6B7A73); }
   }
 
   void _confirmar() {
@@ -1915,7 +1915,7 @@ class _TierDialogState extends State<_TierDialog> {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                           color: _colorHex == c
-                              ? const Color(0xFF111827)
+                              ? const Color(0xFF0F1A14)
                               : Colors.transparent,
                           width: 2.5,
                         ),
@@ -1965,15 +1965,15 @@ class _TierDialogState extends State<_TierDialog> {
                       Switch(
                         value: _activo,
                         onChanged: (v) => setState(() => _activo = v),
-                        activeThumbColor: const Color(0xFF006C49),
+                        activeThumbColor: const Color(0xFF047857),
                         activeTrackColor: const Color(0xFFB3D9CD),
                       ),
                       Text(_activo ? 'Activo' : 'Inactivo',
                           style: TextStyle(
                             fontSize: 13, fontWeight: FontWeight.w600,
                             color: _activo
-                                ? const Color(0xFF006C49)
-                                : const Color(0xFF9CA3AF),
+                                ? const Color(0xFF047857)
+                                : const Color(0xFF6B7A73),
                           )),
                     ]),
                   ])),
@@ -1987,12 +1987,12 @@ class _TierDialogState extends State<_TierDialog> {
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancelar',
-              style: TextStyle(color: Color(0xFF6B7280))),
+              style: TextStyle(color: Color(0xFF4F5F57))),
         ),
         ElevatedButton(
           onPressed: _confirmar,
           style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF006C49),
+            backgroundColor: const Color(0xFF047857),
             foregroundColor: Colors.white,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           ),
@@ -2004,15 +2004,15 @@ class _TierDialogState extends State<_TierDialog> {
 
   InputDecoration _inputDeco(String hint) => InputDecoration(
     hintText: hint,
-    hintStyle: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 13),
+    hintStyle: const TextStyle(color: Color(0xFF6B7A73), fontSize: 13),
     filled: true, fillColor: Colors.white,
     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+        borderSide: const BorderSide(color: Color(0xFFD1FAE5))),
     enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+        borderSide: const BorderSide(color: Color(0xFFD1FAE5))),
     focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Color(0xFF006C49), width: 1.5)),
+        borderSide: const BorderSide(color: Color(0xFF047857), width: 1.5)),
     errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8),
         borderSide: const BorderSide(color: Color(0xFFBE123C))),
   );
@@ -2042,10 +2042,10 @@ class _ConexionImpresoraCardState extends State<_ConexionImpresoraCard> {
   bool           _tieneCaja  = false;
   String?        _error;
 
-  static const _indigo = Color(0xFF006C49);
-  static const _green  = Color(0xFF0B7A53);
+  static const _indigo = Color(0xFF047857);
+  static const _green  = Color(0xFF065F46);
   static const _red    = Color(0xFFBE123C);
-  static const _grey   = Color(0xFF6B7280);
+  static const _grey   = Color(0xFF4F5F57);
 
   static const _kHasCaja = 'thermal_has_drawer';
 
@@ -2337,7 +2337,7 @@ class _ConexionImpresoraCardState extends State<_ConexionImpresoraCard> {
           _DeviceRow(
             icon: conectada ? Icons.print_rounded : Icons.print_outlined,
             iconColor: conectada ? _green : _grey,
-            iconBg: conectada ? const Color(0xFFECFDF5) : const Color(0xFFF3F4F6),
+            iconBg: conectada ? const Color(0xFFECFDF5) : const Color(0xFFF0FDF8),
             loading: _cargando || _cargandoWin,
             title: 'Impresora térmica',
             subtitle: (_cargando || _cargandoWin) ? 'Buscando…'
@@ -2519,7 +2519,7 @@ class _ConexionImpresoraCardState extends State<_ConexionImpresoraCard> {
                       else
                         Container(
                           decoration: BoxDecoration(
-                            border: Border.all(color: const Color(0xFFE5E7EB)),
+                            border: Border.all(color: const Color(0xFFD1FAE5)),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Column(
@@ -2538,7 +2538,7 @@ class _ConexionImpresoraCardState extends State<_ConexionImpresoraCard> {
                                   decoration: BoxDecoration(
                                     border: isLast ? null
                                         : const Border(bottom: BorderSide(
-                                            color: Color(0xFFE5E7EB))),
+                                            color: Color(0xFFD1FAE5))),
                                   ),
                                   child: Row(children: [
                                     Icon(
@@ -2561,12 +2561,12 @@ class _ConexionImpresoraCardState extends State<_ConexionImpresoraCard> {
                                             const Text('Predeterminada',
                                                 style: TextStyle(
                                                     fontSize: 11,
-                                                    color: Color(0xFF6B7280))),
+                                                    color: Color(0xFF4F5F57))),
                                         ],
                                       ),
                                     ),
                                     const Icon(Icons.chevron_right_rounded,
-                                        size: 16, color: Color(0xFF9CA3AF)),
+                                        size: 16, color: Color(0xFF6B7A73)),
                                   ]),
                                 ),
                               );
@@ -2578,7 +2578,7 @@ class _ConexionImpresoraCardState extends State<_ConexionImpresoraCard> {
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
                             '$ocultas impresora${ocultas > 1 ? 's' : ''} virtual${ocultas > 1 ? 'es' : ''} ocultada${ocultas > 1 ? 's' : ''} (PDF, Fax…)',
-                            style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)),
+                            style: const TextStyle(fontSize: 11, color: Color(0xFF6B7A73)),
                           ),
                         ),
                     ],
@@ -2623,7 +2623,7 @@ class _ConexionImpresoraCardState extends State<_ConexionImpresoraCard> {
           // SECCIÓN 2 — Caja de dinero
           // ══════════════════════════════════════════════════
           const SizedBox(height: 20),
-          const Divider(color: Color(0xFFE5E7EB)),
+          const Divider(color: Color(0xFFD1FAE5)),
           const SizedBox(height: 14),
 
           _DeviceRow(
@@ -2633,7 +2633,7 @@ class _ConexionImpresoraCardState extends State<_ConexionImpresoraCard> {
             iconColor: _tieneCaja ? const Color(0xFF92400E) : _grey,
             iconBg: _tieneCaja
                 ? const Color(0xFFFEF9C3)
-                : const Color(0xFFF3F4F6),
+                : const Color(0xFFF0FDF8),
             loading: false,
             title: 'Caja de dinero',
             subtitle: _tieneCaja
@@ -2685,8 +2685,8 @@ class _ConexionImpresoraCardState extends State<_ConexionImpresoraCard> {
             _InfoBanner(
               icon: Icons.info_outline_rounded,
               color: _grey,
-              bg: const Color(0xFFF9FAFB),
-              border: const Color(0xFFE5E7EB),
+              bg: const Color(0xFFF0FDF8),
+              border: const Color(0xFFD1FAE5),
               text: 'Activa este toggle si tienes una caja de dinero '
                   'conectada al puerto RJ-11 de la impresora.',
             ),
@@ -2726,14 +2726,14 @@ class _DeviceRow extends StatelessWidget {
       Container(
         width: 36, height: 36,
         decoration: BoxDecoration(
-          color: loading ? const Color(0xFFF3F4F6) : iconBg,
+          color: loading ? const Color(0xFFF0FDF8) : iconBg,
           borderRadius: BorderRadius.circular(8),
         ),
         child: loading
             ? const Padding(
                 padding: EdgeInsets.all(10),
                 child: CircularProgressIndicator(
-                    strokeWidth: 2, color: Color(0xFF006C49)))
+                    strokeWidth: 2, color: Color(0xFF047857)))
             : Icon(icon, size: 18, color: iconColor),
       ),
       const SizedBox(width: 10),
@@ -2741,7 +2741,7 @@ class _DeviceRow extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title,
               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700,
-                  color: Color(0xFF111827))),
+                  color: Color(0xFF0F1A14))),
           Text(subtitle,
               style: TextStyle(fontSize: 11, color: subtitleColor)),
         ]),

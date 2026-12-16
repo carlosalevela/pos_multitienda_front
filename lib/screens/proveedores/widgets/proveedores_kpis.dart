@@ -8,7 +8,7 @@ class ProveedoresKpis extends StatelessWidget {
   final ProveedoresProvider prov;
   const ProveedoresKpis({super.key, required this.prov});
 
-  static const _dark = Color(0xFF1A1A2E);
+  static const _dark = Color(0xFF0F1A14);
 
   @override
   Widget build(BuildContext context) {
@@ -17,7 +17,7 @@ class ProveedoresKpis extends StatelessWidget {
         icon:  Icons.store_rounded,
         label: 'Proveedores activos',
         valor: '${prov.totalProveedores}',
-        color: const Color(0xFF1976D2),
+        color: const Color(0xFF0D9488),
       )),
       const SizedBox(width: 12),
       Expanded(child: _kpiCard(

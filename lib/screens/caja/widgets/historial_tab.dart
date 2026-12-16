@@ -57,12 +57,7 @@ class HistorialTab extends StatelessWidget {
           final sesion = caja.historial[i];
           return HistorialCard(
             sesion: sesion,
-            onTap: () => showModalBottomSheet(
-              context: context,
-              isScrollControlled: true,
-              backgroundColor: Colors.transparent,
-              builder: (_) => DetalleCierreSheet(sesion: sesion),
-            ),
+            onTap: () => DetalleCierreSheet.mostrar(context, sesion),
           );
         },
       ),

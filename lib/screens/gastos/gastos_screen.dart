@@ -21,7 +21,7 @@ import 'gastos_formularios.dart';
 
 (Color, IconData) estiloCategoria(String c) => switch (c) {
       'Nómina'        => (const Color(0xFF0369A1), Icons.badge_outlined),
-      'Arriendo'      => (const Color(0xFF006C49), Icons.storefront_outlined),
+      'Arriendo'      => (const Color(0xFF047857), Icons.storefront_outlined),
       'Servicios'     => (const Color(0xFF16A34A), Icons.bolt_rounded),
       'Aseo'          => (const Color(0xFFD97706), Icons.cleaning_services_outlined),
       'Insumos'       => (const Color(0xFF0D9488), Icons.inventory_2_outlined),
@@ -177,7 +177,7 @@ class _GastosScreenState extends State<GastosScreen> {
   bool get _esMovil => MediaQuery.sizeOf(context).width < 600;
 
   Color get _acento =>
-      _esMovil ? const Color(0xFF059669) : const Color(0xFF006C49);
+      _esMovil ? const Color(0xFF059669) : const Color(0xFF047857);
 
   /// Abre un formulario: hoja abajo en el celular, diálogo en el computador.
   Future<void> _abrirFormulario(Widget Function(VoidCallback cerrar) hijo) {
@@ -235,7 +235,7 @@ class _GastosScreenState extends State<GastosScreen> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(aviso),
-        backgroundColor: const Color(0xFF006C49),
+        backgroundColor: const Color(0xFF047857),
         behavior: SnackBarBehavior.floating,
       ));
     }
@@ -436,15 +436,15 @@ String resumenMes(PanelGastos p) {
 // ══════════════════════════════════════════════════════════════
 
 class _D {
-  static const bg         = Color(0xFFF5F7F8);
+  static const bg         = Color(0xFFECFDF5);
   static const surface    = Colors.white;
-  static const border     = Color(0xFFE5E7EB);
-  static const divider    = Color(0xFFEEF1F4);
-  static const second     = Color(0xFF6B7280);
-  static const faint      = Color(0xFF9CA3AF);
-  static const green      = Color(0xFF61DDAA);
-  static const greenLight = Color(0xFFE8FFF4);
-  static const greenDark  = Color(0xFF006C49);
+  static const border     = Color(0xFFD1FAE5);
+  static const divider    = Color(0xFFF0FDF8);
+  static const second     = Color(0xFF4F5F57);
+  static const faint      = Color(0xFF6B7A73);
+  static const green      = Color(0xFF34D399);
+  static const greenLight = Color(0xFFECFDF5);
+  static const greenDark  = Color(0xFF047857);
   static const rose       = Color(0xFFBE123C);
 }
 
@@ -975,7 +975,7 @@ class _M {
   static const verdeOs = Color(0xFF047857);
   static const verde50 = Color(0xFFECFDF5);
   static const turq    = Color(0xFF0D9488);
-  static const gris    = Color(0xFF6B7280);
+  static const gris    = Color(0xFF4F5F57);
 }
 
 class GastosMovil extends StatelessWidget {

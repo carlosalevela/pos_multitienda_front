@@ -7,7 +7,7 @@ import '../../core/constants.dart';
 class ComprasTheme {
   ComprasTheme._();
 
-  static const Color dark   = Color(0xFF1A1A2E);
+  static const Color dark   = Color(0xFF0F1A14);
   static const Color accent = Color(Constants.primaryColor);
   static const Color bg     = Color(0xFFF4F6FA);
 

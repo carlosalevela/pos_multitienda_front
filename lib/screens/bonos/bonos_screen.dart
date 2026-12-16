@@ -11,21 +11,22 @@ import '../../providers/auth_provider.dart';
 import '../../providers/caja_provider.dart';
 import '../../providers/config_provider.dart';
 import '../../services/bono_service.dart';
+import '../../services/recibo_pdf_service.dart';
 import '../../services/thermal_printer_service.dart';
 import '../../services/windows_printer_service.dart';
 
 // ── Paleta (verde institucional) ──────────────────────────
-const _kGreen      = Color(0xFF006C49);
+const _kGreen      = Color(0xFF047857);
 const _kGreenLight = Color(0xFFECFDF5);
 const _kGreenDark  = Color(0xFF004D34);
 const _kAmber      = Color(0xFFB45309);
 const _kAmberLight = Color(0xFFFEF9C3);
 const _kRed        = Color(0xFFBA1A1A);
 const _kRedLight   = Color(0xFFFFF1F2);
-const _kSurface    = Color(0xFFF7F9FB);
+const _kSurface    = Color(0xFFECFDF5);
 const _kBorder     = Color(0xFFE2E4E6);
-const _kText       = Color(0xFF191C1E);
-const _kMuted      = Color(0xFF76777D);
+const _kText       = Color(0xFF0F1A14);
+const _kMuted      = Color(0xFF6B7A73);
 const _kCard       = Color(0xFFFFFFFF);
 
 class BonosScreen extends StatefulWidget {
@@ -283,7 +284,7 @@ class _BonosScreenState extends State<BonosScreen>
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF3F4F6),
+                  color: const Color(0xFFF0FDF8),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Column(children: [
@@ -829,6 +830,7 @@ class _PanelVenderState extends State<_PanelVender> {
       final tipoPapel = config.tipoPapel;
       final paperSize = tipoPapel == '58mm' ? PaperSize.mm58 : PaperSize.mm80;
 
+      var impreso = false;
       if (tipoPapel != 'pdf' && ThermalPrinterService.isWebUsbSupported) {
         final device = await ThermalPrinterService.getOrRequestDevice();
         if (device != null) {
@@ -849,6 +851,7 @@ class _PanelVenderState extends State<_PanelVender> {
             paperSize:        paperSize,
           );
           await ThermalPrinterService.printBytes(device, bytes);
+          impreso = true;
         }
       } else if (tipoPapel != 'pdf' && !kIsWeb &&
                  await WindowsPrinterService.hasSavedPrinter()) {
@@ -869,6 +872,16 @@ class _PanelVenderState extends State<_PanelVender> {
           paperSize:        paperSize,
         );
         await WindowsPrinterService.printRaw(bytes);
+        impreso = true;
+      }
+      // Sin impresora térmica (o el papel es PDF): antes no salía nada.
+      if (!impreso) {
+        await ReciboPdfService.imprimirBonoRegalo(
+          codigo: bono.codigo, valor: bono.valorOriginal, metodoPago: metodoPago,
+          tiendaNombre: auth.tiendaNombre, cajeroNombre: auth.nombre, numeroFactura: numeroFactura,
+          montoRecibido: montoRecibido, vuelta: vuelta, fechaVencimiento: bono.fechaVencimiento,
+          nit: config.nit, direccion: config.direccion, telefono: config.telefono,
+        );
       }
     } catch (_) {}
   }
@@ -1270,7 +1283,7 @@ class _PanelValidar extends StatelessWidget {
                     ? (bono.estaVigente
                         ? _kGreen.withValues(alpha: 0.15)
                         : _kRed.withValues(alpha: 0.1))
-                    : const Color(0xFFF3F4F6),
+                    : const Color(0xFFF0FDF8),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(
@@ -1547,7 +1560,7 @@ class _EstadoChip extends StatelessWidget {
     final color =
         vigente ? _kGreen : (estado == 'redimido' ? _kMuted : _kRed);
     final bg =
-        vigente ? _kGreenLight : const Color(0xFFF3F4F6);
+        vigente ? _kGreenLight : const Color(0xFFF0FDF8);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
@@ -1805,7 +1818,7 @@ class _BonoDetalleDialogState extends State<_BonoDetalleDialog> {
                   _label('Información'),
                   Container(
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF7F9FB),
+                      color: const Color(0xFFECFDF5),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: _kBorder),
                     ),

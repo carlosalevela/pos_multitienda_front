@@ -37,12 +37,12 @@ class _AveriasDialogState extends State<AveriasDialog> {
 
   // ── Colores ────────────────────────────────────────────
   static const _surface  = Colors.white;
-  static const _bg       = Color(0xFFF7F9FB);
-  static const _border   = Color(0xFFE5E7EB);
-  static const _text     = Color(0xFF111827);
-  static const _muted    = Color(0xFF6B7280);
-  static const _green    = Color(0xFF006C49);
-  static const _greenBg  = Color(0xFFE8FFF4);
+  static const _bg       = Color(0xFFECFDF5);
+  static const _border   = Color(0xFFD1FAE5);
+  static const _text     = Color(0xFF0F1A14);
+  static const _muted    = Color(0xFF4F5F57);
+  static const _green    = Color(0xFF047857);
+  static const _greenBg  = Color(0xFFECFDF5);
   static const _danger   = Color(0xFFBE123C);
   static const _dangerBg = Color(0xFFFFF1F2);
   static const _amber    = Color(0xFFB45309);
@@ -465,7 +465,7 @@ class _AveriasDialogState extends State<AveriasDialog> {
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
                           borderSide: const BorderSide(
-                            color: Color(0xFF006C49), width: 1.5),
+                            color: Color(0xFF047857), width: 1.5),
                         ),
                       ),
                     ),
@@ -540,7 +540,7 @@ class _AveriasDialogState extends State<AveriasDialog> {
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color:        sel ? bg : const Color(0xFFF3F4F6),
+          color:        sel ? bg : const Color(0xFFF0FDF8),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: sel ? color : Colors.transparent, width: 1.5),
@@ -584,11 +584,11 @@ class _AveriaDetalleDialog extends StatefulWidget {
 class _AveriaDetalleDialogState extends State<_AveriaDetalleDialog> {
   static const _amber    = Color(0xFFB45309);
   static const _amberBg  = Color(0xFFFEF3C7);
-  static const _text     = Color(0xFF111827);
-  static const _muted    = Color(0xFF6B7280);
-  static const _border   = Color(0xFFE5E7EB);
+  static const _text     = Color(0xFF0F1A14);
+  static const _muted    = Color(0xFF4F5F57);
+  static const _border   = Color(0xFFD1FAE5);
   static const _surface  = Colors.white;
-  static const _surfLow  = Color(0xFFF9FAFB);
+  static const _surfLow  = Color(0xFFF0FDF8);
 
   bool   _cargando = true;
   String? _error;
@@ -705,7 +705,7 @@ class _AveriaDetalleDialogState extends State<_AveriaDetalleDialog> {
                             padding: const EdgeInsets.all(40),
                             child: Column(mainAxisSize: MainAxisSize.min, children: [
                               const Icon(Icons.check_circle_outline_rounded,
-                                  color: Color(0xFF006C49), size: 36),
+                                  color: Color(0xFF047857), size: 36),
                               const SizedBox(height: 10),
                               Text('Sin movimientos de avería registrados',
                                   style: GoogleFonts.inter(

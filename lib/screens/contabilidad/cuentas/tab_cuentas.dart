@@ -24,13 +24,13 @@ import '../../inventario/widgets/inventario_movil.dart' show InventarioMovil;
 
 class _K {
   // Computador
-  static const borde  = Color(0xFFE0E3E5);
-  static const tinta  = Color(0xFF191C1E);
-  static const gris   = Color(0xFF45464D);
-  static const gris2  = Color(0xFF76777D);
-  static const verde  = Color(0xFF006C49);
+  static const borde  = Color(0xFFD1FAE5);
+  static const tinta  = Color(0xFF0F1A14);
+  static const gris   = Color(0xFF3F5249);
+  static const gris2  = Color(0xFF6B7A73);
+  static const verde  = Color(0xFF047857);
   static const verde50 = Color(0xFFE8F5EE);
-  static const superf = Color(0xFFF2F4F6);
+  static const superf = Color(0xFFF0FDF8);
   // Celular
   static const mBorde  = Color(0xFFD1FAE5);
   static const mTinta  = Color(0xFF0F172A);
@@ -1352,7 +1352,7 @@ class _SaldoInicialFormState extends State<SaldoInicialForm> {
 
   Color get _verde => widget.movil ? _K.mVerde : _K.verde;
   Color get _gris => widget.movil ? _K.mGris : _K.gris;
-  Color get _borde => widget.movil ? _K.mBorde : const Color(0xFFC6C6CD);
+  Color get _borde => widget.movil ? _K.mBorde : const Color(0xFFA7F3D0);
 
   Future<void> _elegirDia() async {
     final d = await showDatePicker(

@@ -48,7 +48,7 @@ Future<bool> verificarReporteAntesDe(
         Text('Caja aún abierta',
             style: GoogleFonts.poppins(
                 fontSize: 16, fontWeight: FontWeight.w700,
-                color: const Color(0xFF111827))),
+                color: const Color(0xFF0F1A14))),
       ]),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -57,7 +57,7 @@ Future<bool> verificarReporteAntesDe(
           Text(
             'Debes cerrar todas las cajas antes de exportar el reporte para evitar datos incompletos.',
             style: GoogleFonts.poppins(
-                fontSize: 13, color: const Color(0xFF374151)),
+                fontSize: 13, color: const Color(0xFF3F5249)),
           ),
           if (cajas.isNotEmpty) ...[
             const SizedBox(height: 14),
@@ -65,7 +65,7 @@ Future<bool> verificarReporteAntesDe(
                 style: GoogleFonts.poppins(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: const Color(0xFF6B7280))),
+                    color: const Color(0xFF4F5F57))),
             const SizedBox(height: 6),
             ...cajas.map((c) {
               final tienda   = c['tienda']   as String? ?? '';

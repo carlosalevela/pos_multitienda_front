@@ -98,7 +98,7 @@ class _EmpresaFormDialogState extends State<EmpresaFormDialog> {
       title: Container(
         padding: const EdgeInsets.all(20),
         decoration: const BoxDecoration(
-          color: Color(0xFF1A1A2E),
+          color: Color(0xFF0F1A14),
           borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
         ),
         child: Row(children: [

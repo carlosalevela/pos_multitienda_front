@@ -8,7 +8,7 @@ import '../../../models/cliente.dart';
 import '../../../providers/cliente_provider.dart';
 
 // Computador: el verde oscuro del sistema. Celular: la paleta verde claro.
-const _kGreenPc   = Color(0xFF006C49);
+const _kGreenPc   = Color(0xFF047857);
 const _kGreenMov  = Color(0xFF059669);
 const _kText      = Color(0xFF0F172A);
 const _kMuted     = Color(0xFF475569);

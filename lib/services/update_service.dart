@@ -6,7 +6,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import '../core/api_client.dart';
 
-const _currentVersion = '1.6.7';
+const _currentVersion = '1.6.8';
 
 /// Versión actual expuesta para mostrar en UI.
 const currentVersion = _currentVersion;
@@ -223,7 +223,7 @@ class UpdateService {
 // ── Piezas comunes ────────────────────────────────────────────
 
 class _P {
-  static const verde    = Color(0xFF006C49);
+  static const verde    = Color(0xFF047857);
   static const verdeMed = Color(0xFF059669);
   static const verdeBri = Color(0xFF10B981);
   static const menta    = Color(0xFFF0FDF4);
@@ -231,10 +231,10 @@ class _P {
   static const borde    = Color(0xFFA7F3D0);
   static const oscuro   = Color(0xFF064E3B);
   static const verdeOs  = Color(0xFF047857);
-  static const tinta    = Color(0xFF191C1E);
+  static const tinta    = Color(0xFF0F1A14);
   static const gris     = Color(0xFF475569);
   static const gris2    = Color(0xFF64748B);
-  static const linea    = Color(0xFFE0E3E5);
+  static const linea    = Color(0xFFD1FAE5);
   static const rojo     = Color(0xFFBA1A1A);
   static const rojo50   = Color(0xFFFFDAD6);
 }
@@ -942,7 +942,7 @@ class _MensajeActualizacionState extends State<MensajeActualizacion> {
                   style: OutlinedButton.styleFrom(
                     foregroundColor: _P.tinta,
                     minimumSize: const Size(0, 48),
-                    side: const BorderSide(color: Color(0xFFC6C6CD)),
+                    side: const BorderSide(color: Color(0xFFA7F3D0)),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
                   ),

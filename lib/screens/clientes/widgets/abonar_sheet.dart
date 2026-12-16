@@ -7,23 +7,20 @@ import 'package:provider/provider.dart';
 import '../../../models/cuenta_bancaria.dart';
 import '../../../models/pago_abono.dart';
 import '../../../models/separado.dart';
-import '../../../providers/auth_provider.dart';
 import '../../../providers/cliente_provider.dart';
 import '../../../providers/config_provider.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
-import '../../../services/recibo_pdf_service.dart';
-import '../../../services/thermal_printer_service.dart';
-import '../../../services/windows_printer_service.dart';
+import '../../separados/pc/abonar_pc.dart';
+import 'recibo_abono.dart';
 
 // ── Paleta ────────────────────────────────────────────────
-const _kTeal      = Color(0xFF006C49);
-const _kTealLight = Color(0xFFE8FFF4);
-const _kTealMid   = Color(0xFF01696F);
+const _kTeal      = Color(0xFF047857);
+const _kTealLight = Color(0xFFECFDF5);
+const _kTealMid   = Color(0xFF0D9488);
 const _kAmber     = Color(0xFFF59E0B);
-const _kText      = Color(0xFF191C1E);
-const _kMuted     = Color(0xFF76777D);
-const _kBorder    = Color(0xFFE0E3E5);
-const _kSurface   = Color(0xFFF7F9FB);
+const _kText      = Color(0xFF0F1A14);
+const _kMuted     = Color(0xFF6B7A73);
+const _kBorder    = Color(0xFFD1FAE5);
+const _kSurface   = Color(0xFFECFDF5);
 
 class AbonarSheet extends StatefulWidget {
   final Separado     separado;
@@ -43,6 +40,10 @@ class AbonarSheet extends StatefulWidget {
     required NumberFormat fmt,
     VoidCallback?         onAbonado,
   }) {
+    // En el computador: ventana en el centro, con todo a la vista.
+    if (MediaQuery.of(context).size.width >= 900) {
+      return AbonarPc.mostrar(context, separado: separado, onAbonado: onAbonado);
+    }
     return showModalBottomSheet(
       context:            context,
       isScrollControlled: true,
@@ -367,12 +368,10 @@ class _AbonarSheetState extends State<AbonarSheet> {
 
       if (!mounted) return;
       if (copias != null && copias > 0) {
-        await _imprimirReciboAbono(monto, metodoRecibo);
+        // Con 2: la del cliente y la del comercio (con la firma del cliente).
+        await imprimirReciboAbono(context, widget.separado, monto, metodoRecibo,
+            copias: copias == 2 ? const ['cliente', 'comercio'] : const ['cliente']);
         if (!mounted) return;
-        if (copias == 2) {
-          await _imprimirReciboAbono(monto, metodoRecibo);
-          if (!mounted) return;
-        }
       }
 
       final messenger = ScaffoldMessenger.of(context);
@@ -396,75 +395,7 @@ class _AbonarSheetState extends State<AbonarSheet> {
     }
   }
 
-  Future<void> _kickCajon() async {
-    try {
-      if (ThermalPrinterService.isWebUsbSupported) {
-        if (!await ThermalPrinterService.hasCashDrawer()) return;
-        final dev = await ThermalPrinterService.getAutoDevice();
-        if (dev != null) await ThermalPrinterService.kickDrawer(dev);
-      } else if (!kIsWeb && await ThermalPrinterService.hasCashDrawer()) {
-        final bytes = await ThermalPrinterService.buildDrawerBytes();
-        await WindowsPrinterService.printRaw(bytes);
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _imprimirReciboAbono(double monto, String metodo) async {
-    final auth          = context.read<AuthProvider>();
-    final config        = context.read<ConfigProvider>();
-    final empresaNombre = auth.empresaNombre.isNotEmpty
-        ? auth.empresaNombre
-        : widget.separado.tiendaNombre;
-
-    // Deja el respaldo en PDF (local + servidor) sin abrir nada.
-    // Se hace siempre, haya o no impresora térmica: antes el PDF solo se
-    // generaba cuando NO había impresora, así que los recibos impresos en
-    // térmica quedaban sin respaldo y el detalle en Reportes salía vacío.
-    Future<void> guardarRespaldo() async {
-      try {
-        await ReciboPdfService.imprimirReciboAbono(
-          separado: widget.separado, monto: monto,
-          metodoPago: metodo, empresaNombre: empresaNombre,
-          nit: config.nit, direccion: config.direccion,
-          telefono: config.telefono,
-          abrir: false,
-        );
-      } catch (_) {}
-    }
-
-    if (ThermalPrinterService.isWebUsbSupported) {
-      try {
-        final dev = await ThermalPrinterService.getAutoDevice();
-        if (dev != null) {
-          final bytes = await ThermalPrinterService.buildReciboAbono(
-            separado: widget.separado, monto: monto,
-            metodoPago: metodo, empresaNombre: empresaNombre,
-            nit: config.nit, direccion: config.direccion, telefono: config.telefono,
-          );
-          await ThermalPrinterService.printBytes(dev, bytes);
-          unawaited(guardarRespaldo());
-          return;
-        }
-      } catch (_) {}
-    } else if (!kIsWeb && await WindowsPrinterService.hasSavedPrinter()) {
-      try {
-        final bytes = await ThermalPrinterService.buildReciboAbono(
-          separado: widget.separado, monto: monto,
-          metodoPago: metodo, empresaNombre: empresaNombre,
-          nit: config.nit, direccion: config.direccion, telefono: config.telefono,
-        );
-        await WindowsPrinterService.printRaw(bytes);
-        unawaited(guardarRespaldo());
-        return;
-      } catch (_) {}
-    }
-    if (!mounted) return;
-    await ReciboPdfService.imprimirReciboAbono(
-      separado: widget.separado, monto: monto,
-      metodoPago: metodo, empresaNombre: empresaNombre,
-      nit: config.nit, direccion: config.direccion, telefono: config.telefono,
-    );
-  }
+  Future<void> _kickCajon() => abrirCajonAbono();
 
   // ── BUILD ─────────────────────────────────────────────────
   @override

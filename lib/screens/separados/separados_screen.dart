@@ -13,23 +13,29 @@ import '../../models/alerta_separado.dart';
 import '../../models/separado.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/cliente_provider.dart';
+import '../../providers/config_provider.dart';
 import '../../services/barcode_service.dart';
 import '../../services/cliente_service.dart';
 import '../../services/documento_service.dart';
+import '../../widgets/tablero_pc.dart' show FondoPuntos;
 import '../clientes/widgets/abonar_sheet.dart';
+import '../clientes/widgets/cliente_contacto.dart' show abrirWhatsAppNumero;
+import '../clientes/widgets/recibo_abono.dart' show reimprimirAbono;
 import '../clientes/widgets/separado_detalle_sheet.dart';
 import 'movil/separados_movil_screen.dart';
+import 'pc/separados_tablero.dart';
+import 'recibo_separado.dart';
 
 // ── Paleta (verde+blanco como los dashboards) ─────────────────
-const _kGreen      = Color(0xFF61DDAA);   // mint — igual que dashboard
-const _kGreenDark  = Color(0xFF0B7A53);   // verde oscuro para texto/iconos
-const _kGreenLight = Color(0xFFE8FFF4);
-const _kSurface    = Color(0xFFF7F9FB);
+const _kGreen      = Color(0xFF34D399);   // mint — igual que dashboard
+const _kGreenDark  = Color(0xFF065F46);   // verde oscuro para texto/iconos
+const _kGreenLight = Color(0xFFECFDF5);
+const _kSurface    = Color(0xFFECFDF5);
 const _kCard       = Colors.white;
 const _kBorder     = Color(0xFFE2E8F0);
-const _kText       = Color(0xFF191C1E);
-const _kTextSub    = Color(0xFF45464D);
-const _kTextMuted  = Color(0xFF76777D);
+const _kText       = Color(0xFF0F1A14);
+const _kTextSub    = Color(0xFF3F5249);
+const _kTextMuted  = Color(0xFF6B7A73);
 const _kRed        = Color(0xFFBA1A1A);
 const _kRedLight   = Color(0xFFFFDAD6);
 const _kAmber      = Color(0xFFF59E0B);
@@ -54,6 +60,9 @@ class SeparadosScreen extends StatelessWidget {
 class SeparadosEscritorio extends StatefulWidget {
   const SeparadosEscritorio({super.key});
 
+  /// Separado que se abre solo al entrar (p. ej. desde «Abonar» en el inicio).
+  static int? abrirAlEntrar;
+
   @override
   State<SeparadosEscritorio> createState() => _SeparadosScreenState();
 }
@@ -70,7 +79,12 @@ class _SeparadosScreenState extends State<SeparadosEscritorio> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _cargarTodo());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _cargarTodo();
+      final id = SeparadosEscritorio.abrirAlEntrar;
+      SeparadosEscritorio.abrirAlEntrar = null;
+      if (id != null) _onBarcode('$id');
+    });
     _barcodeSub = BarcodeService.instance.onBarcode.listen(_onBarcode);
   }
 
@@ -153,8 +167,13 @@ class _SeparadosScreenState extends State<SeparadosEscritorio> {
     ]);
   }
 
+  /// En un computador ancho va el tablero (activos, panel e historial a la
+  /// vez), que necesita todos los separados cargados.
+  bool get _esTablero => MediaQuery.sizeOf(context).width >= 900;
+
   Future<void> _cargarTab() async {
     if (!mounted) return;
+    if (_esTablero) return _cargarTodo();
     final auth = context.read<AuthProvider>();
     final prov = context.read<ClienteProvider>();
     final tid  = auth.tiendaId > 0 ? auth.tiendaId : null;
@@ -181,6 +200,25 @@ class _SeparadosScreenState extends State<SeparadosEscritorio> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final prov = context.watch<ClienteProvider>();
+
+    if (_esTablero) {
+      final admin = auth.rol == 'admin' || auth.rol == 'supervisor';
+      return FondoPuntos(
+        child: SeparadosTablero(
+          separados: prov.separados,
+          cargando: prov.cargando,
+          error: prov.error,
+          onRefrescar: _cargarTodo,
+          onAbonar: _abrirAbono,
+          onDetalle: _verDetalle,
+          onRecordar: _recordar,
+          onImprimir: _imprimir,
+          onReimprimirAbono: (s, a, c) => reimprimirAbono(context, s, a, copias: c),
+          onRecordarTodos: admin ? () => _enviarRecordatorios(auth) : null,
+          enviandoRecordatorios: _enviandoWa,
+        ),
+      );
+    }
 
     return Container(
       color: _kSurface,
@@ -1364,6 +1402,25 @@ class _SeparadosScreenState extends State<SeparadosEscritorio> {
       duration: const Duration(seconds: 8),
     ));
     if (hecho) await _cargarTab();
+  }
+
+  void _recordar(Separado s) {
+    final nombre = s.clienteNombre.trim().split(' ').first;
+    final tienda = context.read<AuthProvider>().tiendaNombre;
+    final dias = s.fechaLimite == null ? null : DateTime.tryParse(s.fechaLimite!);
+    const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
+        'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    final cuando = dias == null ? '' : ' La fecha límite es el ${dias.day} de ${meses[dias.month - 1]}.';
+    abrirWhatsAppNumero(context, s.clienteTelefono ?? '', s.clienteNombre,
+        mensaje: 'Hola $nombre, te saludamos de $tienda. Te recordamos que tu separado #${s.id} '
+            'tiene un saldo de ${_fmt.format(s.saldoPendiente)}.$cuando ¿Cuándo puedes pasar a abonar? Gracias.');
+  }
+
+  Future<void> _imprimir(Separado s) async {
+    final auth = context.read<AuthProvider>();
+    final cfg = context.read<ConfigProvider>();
+    final copias = await copiasGuardadas();
+    await imprimirReciboSeparado(s, empresa: auth.empresaNombre, cfg: cfg, copias: copias);
   }
 
   void _abrirAbono(Separado s) {

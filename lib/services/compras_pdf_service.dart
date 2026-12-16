@@ -145,6 +145,7 @@ class ComprasPDFService {
       fecha: _fechaHora(fecha),
       estado: switch (estado) {
         'recibida' => 'RECIBIDA',
+        'parcial' => 'RECIBIDA EN PARTE',
         'cancelada' => 'CANCELADA',
         'pendiente' => 'PENDIENTE',
         _ => '',
@@ -181,7 +182,12 @@ class ComprasPDFService {
     final c = await Carta.cargar();
     final productos = (resultado['productos'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
     final numero = _t(compra['numero_orden']).isEmpty ? '—' : _t(compra['numero_orden']);
-    final recibida = _fecha(compra['fecha_recepcion']) ?? DateTime.now();
+    // Recién recibida (trae «estado»): es ahora. [compra] es la orden como
+    // estaba antes, y en una segunda entrega traería la fecha de la primera.
+    final recibida = resultado.containsKey('estado')
+        ? DateTime.now()
+        : (_fecha(compra['fecha_recepcion']) ?? DateTime.now());
+    final parcial = _t(resultado['estado']) == 'parcial';
     final pedida = _fecha(compra['fecha_orden']);
 
     var unidades = 0.0, costoTotal = 0.0, ventaTotal = 0.0, nuevos = 0;
@@ -212,7 +218,8 @@ class ComprasPDFService {
         p['stock_actual'] != null ? cantidad(_n(p['stock_actual'])) : '—',
       ]);
     }
-    final total = compra['total'] != null ? _n(compra['total']) : costoTotal;
+    // Lo que llegó en esta entrega, no el total de la orden.
+    final total = resultado['valor_recibido'] != null ? _n(resultado['valor_recibido']) : costoTotal;
     final margenTotal = ventaTotal > 0 ? ((ventaTotal - costoTotal) / ventaTotal * 100).round() : null;
 
     return c.documento(
@@ -225,13 +232,13 @@ class ComprasPDFService {
       tipo: 'RECEPCIÓN DE MERCANCÍA',
       numero: numero,
       fecha: _fechaHora(recibida),
-      estado: 'RECIBIDA',
-      tonoEstado: 'v',
+      estado: parcial ? 'RECIBIDA EN PARTE' : 'RECIBIDA',
+      tonoEstado: parcial ? 'a' : 'v',
       pie: 'Recepción $numero · ${_t(compra['proveedor_nombre'])}',
       contenido: [
         c.kpis([
           Kpi('Costo recibido', pesos(total), tono: 'v'),
-          Kpi('Unidades', cantidad(unidades), sub: '${productos.length} productos'),
+          Kpi('Unidades', cantidad(unidades), sub: productos.length == 1 ? '1 producto' : '${productos.length} productos'),
           Kpi('Valor a precio venta', ventaTotal > 0 ? pesos(ventaTotal) : '—',
               sub: margenTotal != null ? 'margen $margenTotal%' : ''),
           Kpi('Productos nuevos', '$nuevos', sub: nuevos > 0 ? 'creados al recibir' : 'todos existían'),
@@ -242,6 +249,9 @@ class ComprasPDFService {
           ('Recibida', fechaCorta(recibida)),
           ('Pago', _pago(compra)),
         ]),
+        if (parcial)
+          c.nota('Llegó una parte del pedido. Lo que falta sigue pendiente en la orden $numero.',
+              titulo: 'Faltan productos', tono: 'a'),
         c.seccion('Mercancía recibida', sub: 'entró al inventario'),
         c.tabla(
           const [

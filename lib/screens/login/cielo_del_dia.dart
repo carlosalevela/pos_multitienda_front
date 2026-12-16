@@ -312,7 +312,7 @@ class PintorCielo extends CustomPainter {
           Paint()..color = const Color(0xFFFFD27A).withValues(alpha: .18 * c.noche));
     }
     final cuerpo = Color.lerp(Colors.white, const Color(0xFF2E4A45), c.noche)!;
-    final techo = Color.lerp(const Color(0xFF0B7A53), const Color(0xFF1F3A35), c.noche)!;
+    final techo = Color.lerp(const Color(0xFF065F46), const Color(0xFF1F3A35), c.noche)!;
     canvas.drawRRect(RRect.fromLTRBR(14, 36, 106, 92, const Radius.circular(3)), Paint()..color = cuerpo);
     canvas.drawPath(Path()..moveTo(8, 36)..lineTo(18, 18)..lineTo(102, 18)..lineTo(112, 36)..close(),
         Paint()..color = techo);

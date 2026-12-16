@@ -35,6 +35,9 @@ class Cliente {
   /// Lo que debe (separados activos + crédito). null si el servidor no lo
   /// mandó (versiones viejas).
   final SaldosCliente? saldos;
+  /// Cuándo compró por última vez, cuántas compras y cuánto este año.
+  /// null si el servidor no lo mandó (versiones viejas).
+  final ComprasCliente? compras;
 
   Cliente({
     required this.id,
@@ -50,6 +53,7 @@ class Cliente {
     this.totalAcumulado = 0,
     this.limiteCredito  = 0,
     this.saldos,
+    this.compras,
   });
 
   double get debe => saldos?.total ?? 0;
@@ -75,6 +79,9 @@ class Cliente {
         (j['limite_credito'] ?? '0').toString()),
     saldos: j['saldos'] is Map
         ? SaldosCliente.fromJson(Map<String, dynamic>.from(j['saldos'] as Map))
+        : null,
+    compras: j['compras'] is Map
+        ? ComprasCliente.fromJson(Map<String, dynamic>.from(j['compras'] as Map))
         : null,
   );
 
@@ -105,6 +112,7 @@ class Cliente {
     double?   totalAcumulado,
     double?   limiteCredito,
     SaldosCliente? saldos,
+    ComprasCliente? compras,
   }) =>
       Cliente(
         id:             id             ?? this.id,
@@ -120,6 +128,7 @@ class Cliente {
         totalAcumulado: totalAcumulado ?? this.totalAcumulado,
         limiteCredito:  limiteCredito  ?? this.limiteCredito,
         saldos:         saldos         ?? this.saldos,
+        compras:        compras        ?? this.compras,
       );
 
   // ✅ Nombre completo sin espacio doble cuando no hay apellido
@@ -135,6 +144,24 @@ class Cliente {
 
   @override
   int get hashCode => id.hashCode;
+}
+
+/// Cuándo compró por última vez, cuántas compras lleva y cuánto este año.
+class ComprasCliente {
+  final DateTime? ultima;
+  final int       numero;
+  final double    totalAnio;
+
+  const ComprasCliente({this.ultima, this.numero = 0, this.totalAnio = 0});
+
+  factory ComprasCliente.fromJson(Map<String, dynamic> j) {
+    final u = j['ultima'];
+    return ComprasCliente(
+      ultima:    u == null ? null : DateTime.tryParse('$u')?.toLocal(),
+      numero:    (j['numero'] as num?)?.toInt() ?? 0,
+      totalAnio: double.tryParse('${j['total_anio'] ?? 0}') ?? 0,
+    );
+  }
 }
 
 /// Lo que debe un cliente: separados activos y ventas a crédito sin pagar.

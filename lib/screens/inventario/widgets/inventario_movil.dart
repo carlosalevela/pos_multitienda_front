@@ -21,7 +21,7 @@ class _C {
   static const fondo    = Color(0xFFF0FDF4);
   static const borde    = Color(0xFFDCF0E4);
   static const tinta    = Color(0xFF0F172A);
-  static const gris     = Color(0xFF6B7280);
+  static const gris     = Color(0xFF4F5F57);
   static const grisClaro = Color(0xFFCBD5E1);
 
   static const verde    = Color(0xFF059669);

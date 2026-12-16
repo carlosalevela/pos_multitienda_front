@@ -15,27 +15,31 @@ import 'widgets/devolucion_detalle_sheet.dart';
 import 'widgets/devolucion_form_sheet.dart';
 import 'widgets/filtros_bar.dart';
 import 'movil/devoluciones_movil_screen.dart';
+import 'pc/v2/devoluciones_v2_pc.dart';
 
-const _kGreen     = Color(0xFF006C49);
-const _kMintLight = Color(0xFFE8FFF4);
-const _kSurface   = Color(0xFFF7F9FB);
-const _kText      = Color(0xFF191C1E);
-const _kTextMuted = Color(0xFF76777D);
-const _kBorder    = Color(0xFFE0E3E5);
+const _kGreen     = Color(0xFF047857);
+const _kMintLight = Color(0xFFECFDF5);
+const _kSurface   = Color(0xFFECFDF5);
+const _kText      = Color(0xFF0F1A14);
+const _kTextMuted = Color(0xFF6B7A73);
+const _kBorder    = Color(0xFFD1FAE5);
 const _kOrange    = Color(0xFFF59E0B);
 const _kOrangeBg  = Color(0xFFFEF3C7);
 const _kError     = Color(0xFFBA1A1A);
 const _kErrorBg   = Color(0xFFFFDAD6);
 
-/// En el celular (menos de 600 de ancho) usa el diseño móvil; si no, el de
-/// escritorio de siempre.
+/// En el celular (menos de 600 de ancho) usa el diseño móvil; en el
+/// computador (900 o más) el mostrador nuevo; en medio, el de siempre.
 class DevolucionesScreen extends StatelessWidget {
   const DevolucionesScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => MediaQuery.sizeOf(context).width < 600
-      ? const DevolucionesMovilScreen()
-      : const DevolucionesEscritorio();
+  Widget build(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    if (w < 600) return const DevolucionesMovilScreen();
+    if (w >= 900) return const DevolucionesV2Pc();
+    return const DevolucionesEscritorio();
+  }
 }
 
 class DevolucionesEscritorio extends StatefulWidget {
@@ -494,7 +498,7 @@ class _DevolucionesScreenState extends State<DevolucionesEscritorio> {
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
         filled: true,
-        fillColor: const Color(0xFFF7F9FB),
+        fillColor: const Color(0xFFECFDF5),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
           borderSide: const BorderSide(color: _kBorder),
@@ -608,10 +612,10 @@ class _DevolucionesScreenState extends State<DevolucionesEscritorio> {
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           decoration: BoxDecoration(
-            color:   _scanActivo ? _kMintLight : const Color(0xFFF2F4F6),
+            color:   _scanActivo ? _kMintLight : const Color(0xFFF0FDF8),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: _scanActivo ? _kGreen : const Color(0xFFE0E3E5),
+              color: _scanActivo ? _kGreen : const Color(0xFFD1FAE5),
             ),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [

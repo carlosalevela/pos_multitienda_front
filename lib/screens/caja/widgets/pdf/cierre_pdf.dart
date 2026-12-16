@@ -15,6 +15,7 @@ import '../../../../models/sesion_historial.dart';
 import '../../../../providers/config_provider.dart';
 import '../../../../services/caja_service.dart';
 import '../../../../services/documento_service.dart';
+import '../../../../services/metodo_pago_texto.dart';
 import '../../../../services/thermal_printer_service.dart';
 import '../../../../services/windows_printer_service.dart';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
@@ -782,13 +783,7 @@ pw.Widget _ventasDetalleTable(SesionHistorial sesion) {
     verticalInside:   pw.BorderSide(color: _pOutVar, width: 0.4),
   );
 
-  String fmtMetodo(String m) {
-    if (m == 'efectivo')      return 'Efectivo';
-    if (m == 'tarjeta')       return 'Datáfono';
-    if (m == 'transferencia') return 'Transf.';
-    if (m == 'mixto')         return 'Mixto';
-    return m;
-  }
+  String fmtMetodo(String m) => m == 'tarjeta' ? 'Datáfono' : textoMetodoPago(m, corto: true);
 
   final rows = <pw.TableRow>[
     pw.TableRow(
@@ -993,11 +988,7 @@ pw.Widget _gastosDetalleTable(SesionHistorial sesion) {
     verticalInside:   pw.BorderSide(color: _pOutVar, width: 0.4),
   );
 
-  String fmtMetodo(String m) {
-    if (m == 'efectivo') return 'Efectivo';
-    if (m == 'tarjeta')  return 'Datáfono';
-    return 'Transf.';
-  }
+  String fmtMetodo(String m) => m == 'tarjeta' ? 'Datáfono' : textoMetodoPago(m, corto: true);
 
   return pw.Table(
     border: tableBorder,
@@ -1071,29 +1062,34 @@ pw.Widget _devolucionesDetail(SesionHistorial sesion) {
     verticalInside:   pw.BorderSide(color: _pOutVar, width: 0.4),
   );
 
-  String fmtMetodo(String m) {
-    if (m == 'efectivo')      return 'Efectivo';
-    if (m == 'tarjeta')       return 'Datáfono';
-    if (m == 'nota_credito')  return 'N. Crédito';
-    return 'Transf.';
-  }
+  String fmtMetodo(String m) => m == 'tarjeta' ? 'Datáfono' : textoMetodoPago(m, corto: true);
+
+  double aBonoDe(Map<String, dynamic> d) => double.tryParse(d['a_bono']?.toString() ?? '0') ?? 0;
 
   String fmtTipo(String tipo, String tipoDif) {
     if (tipo == 'devolucion')  return 'Devolución';
     if (tipoDif == 'cobrar')   return 'Cambio+Cobro';
     if (tipoDif == 'devolver') return 'Cambio+Dev.';
+    if (tipoDif == 'saldo_favor') return 'Cambio+Bono';
     return 'Cambio Exacto';
   }
 
+  // Lo que quedó en bono no sale de la caja: se muestra aparte.
   String fmtImpacto(Map<String, dynamic> d) {
     final tipo    = d['tipo']?.toString() ?? '';
     final tipoDif = d['tipo_diferencia']?.toString() ?? '';
     final dev     = double.tryParse(d['total_devuelto']?.toString() ?? '0') ?? 0;
     final dif     = double.tryParse(d['diferencia']?.toString() ?? '0') ?? 0;
-    if (tipo == 'devolucion')  return '-${_m(dev)}';
-    if (tipoDif == 'cobrar')   return '+${_m(dif)}';
-    if (tipoDif == 'devolver') return '-${_m(dif)}';
-    return 'Exacto';
+    final bono    = aBonoDe(d);
+    final aBono   = bono > 0 ? 'Bono ${_m(bono)}' : '';
+    String junto(String a) => [a, aBono].where((x) => x.isNotEmpty).join('\n');
+    if (tipo == 'devolucion') {
+      final plata = (dev - bono).clamp(0.0, double.infinity);
+      return junto(plata > 0 ? '-${_m(plata)}' : '');
+    }
+    if (tipoDif == 'cobrar')   return junto('+${_m(dif)}');
+    if (tipoDif == 'devolver') return junto('-${_m(dif)}');
+    return bono > 0 ? aBono : 'Exacto';
   }
 
   final rows = <pw.TableRow>[
@@ -1122,20 +1118,21 @@ pw.Widget _devolucionesDetail(SesionHistorial sesion) {
       final tipoDif  = d['tipo_diferencia']?.toString() ?? '';
       final metodo   = d['metodo']?.toString() ?? '';
       final cuenta   = d['cuenta_nombre']?.toString() ?? '';
-      final factura  = d['venta_numero']?.toString() ?? 'DEV-${d['id']}';
+      final factura  = (d['venta_numero']?.toString() ?? '').isNotEmpty ? d['venta_numero'].toString() : 'DEV-${d['id']}';
       final esCambio = tipo == 'cambio';
 
       final metodoLabel = cuenta.isNotEmpty ? cuenta : fmtMetodo(metodo);
 
-      final detallesRaw   = d['detalles']   as List? ?? [];
+      // El servidor los manda en «productos_devueltos» ({producto, cantidad}).
+      final detallesRaw   = d['detalles'] as List? ?? d['productos_devueltos'] as List? ?? [];
       final reemplazosRaw = d['reemplazos'] as List? ?? [];
 
       final detallesLines = detallesRaw.map((p) {
         final m = p is Map ? p : {};
         final c = (m['cantidad'] as num?)?.toStringAsFixed(0) ?? '1';
-        final n = m['nombre']?.toString() ?? '';
+        final n = (m['nombre'] ?? m['producto'])?.toString() ?? '';
         final s = double.tryParse(m['subtotal']?.toString() ?? '0') ?? 0;
-        return 'Dev. $c× $n  (${_m(s)})';
+        return s > 0 ? 'Dev. $c× $n  (${_m(s)})' : 'Dev. $c× $n';
       }).toList();
 
       final reemplazosLines = reemplazosRaw.map((r) {

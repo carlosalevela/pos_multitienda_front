@@ -814,7 +814,7 @@ class _TabMensualState extends State<TabMensual> {
 
     const catColors = [
       Color(0xFFF59E0B), Color(0xFF3B82F6), AppColors.secondary,
-      Color(0xFFEF4444), Color(0xFF8B5CF6), Color(0xFF6B7280),
+      Color(0xFFEF4444), Color(0xFF8B5CF6), Color(0xFF4F5F57),
     ];
 
     return _card(
@@ -894,10 +894,10 @@ class _TabMensualState extends State<TabMensual> {
       'tarjeta':       Color(0xFF3B82F6),
       'transferencia': Color(0xFF8B5CF6),
       'nequi':         Color(0xFFF59E0B),
-      'bono':          Color(0xFF6B7280),
+      'bono':          Color(0xFF4F5F57),
     };
     Color metColor(String mp) =>
-        colMap[mp.toLowerCase()] ?? const Color(0xFF9CA3AF);
+        colMap[mp.toLowerCase()] ?? const Color(0xFF6B7A73);
 
     return _card(
       icon: Icons.credit_card_rounded,

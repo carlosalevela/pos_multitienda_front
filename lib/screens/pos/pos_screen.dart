@@ -42,6 +42,12 @@ import '../clientes/widgets/cliente_contacto.dart' show pesosCO, abrirWhatsAppNu
 import 'pos_estilo.dart';
 import 'pos_carrito_widgets.dart';
 import 'pos_venta_lista.dart';
+import '../../utils/categoria_visual.dart';
+import '../admin_inicio/dock_escritorio.dart' show IconoModulo;
+
+part 'pos_vender_pc.dart';
+part 'pos_cobrar_pc.dart';
+part 'pos_avisos.dart';
 
 // ── Design system (Material You / Enterprise POS) ─────────
 const _kGreen          = PosC.verde;
@@ -68,6 +74,9 @@ enum _Paso { vender, carrito, cobrar, lista }
 class PosScreen extends StatefulWidget {
   final void Function(String screen)? onNavigate;
   const PosScreen({super.key, this.onNavigate});
+
+  /// «Venderle» desde Clientes: la venta empieza con este cliente puesto.
+  static Cliente? clienteAlEntrar;
 
   /// Al confirmar: abre el cajón y guarda el recibo (equipo + servidor).
   /// Las pruebas lo apagan porque no hay impresora ni carpeta de documentos.
@@ -122,6 +131,10 @@ class _PosScreenState extends State<PosScreen> {
 
   // Barcode scanner pulse indicator
   bool   _scanActivo      = false;
+  bool   _gridAlFinal     = false; // la grilla del computador llegó al final
+
+  /// setState para pos_vender_pc.dart (las extensiones no pueden llamarlo).
+  void _rehacer(VoidCallback f) => setState(f);
   Timer? _scanPulseTimer;
 
   @override
@@ -131,6 +144,12 @@ class _PosScreenState extends State<PosScreen> {
     HardwareKeyboard.instance.addHandler(_alTeclear);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _notifProv = context.read<NotificacionesProvider>()..iniciarPolling();
+      final cliente = PosScreen.clienteAlEntrar;
+      PosScreen.clienteAlEntrar = null;
+      if (cliente != null) {
+        setState(() => _clienteSeleccionado = cliente);
+        unawaited(_cargarClienteResumen(cliente.id));
+      }
       _cargarAlertas();
       _cargarCategorias();
       context.read<PosProvider>().cargarTicketsGuardados();
@@ -369,7 +388,10 @@ class _PosScreenState extends State<PosScreen> {
     if (ModalRoute.of(context)?.isCurrent == false) return false;
     final k = e.logicalKey;
     final esEnter = k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
-    if (k != LogicalKeyboardKey.f2 && k != LogicalKeyboardKey.escape && !esEnter) return false;
+    if (k != LogicalKeyboardKey.f2 && k != LogicalKeyboardKey.f4 &&
+        k != LogicalKeyboardKey.escape && !esEnter) {
+      return false;
+    }
 
     final pos  = context.read<PosProvider>();
     final auth = context.read<AuthProvider>();
@@ -385,6 +407,11 @@ class _PosScreenState extends State<PosScreen> {
         case _Paso.lista:
           _nuevaVenta();
       }
+      return true;
+    }
+    if (k == LogicalKeyboardKey.f4) {
+      if (paso != _Paso.vender || MediaQuery.sizeOf(context).width < 600) return false;
+      _nuevaCuentaPc(pos);
       return true;
     }
     if (k == LogicalKeyboardKey.escape) {
@@ -510,99 +537,8 @@ class _PosScreenState extends State<PosScreen> {
   // ① VENDER — computador
   // ══════════════════════════════════════════════════════════
 
-  Widget _venderPc(PosProvider pos, AuthProvider auth, NotificacionesProvider notif, double ancho) {
-    final panel = ancho >= 1300 ? 540.0 : (ancho * 0.42).clamp(400.0, 540.0);
-    return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Expanded(
-        child: Column(children: [
-          _buildSearchBar(pos, auth, notif),
-          _buildCategoryTabs(),
-          Expanded(child: _buildProductGrid(pos, auth)),
-        ]),
-      ),
-      SizedBox(width: panel, child: _panelLleva(pos, auth)),
-    ]);
-  }
-
   bool _esNuevo(PosProvider pos, int i) =>
       i == pos.carrito.length - 1 && pos.carrito[i].producto.id == pos.ultimoProductoId;
-
-  Widget _panelLleva(PosProvider pos, AuthProvider auth) {
-    final carrito = pos.carrito;
-    final columnaMayor = carrito.any((i) => i.puedeMayoreo);
-    return Container(
-      decoration: const BoxDecoration(
-        color: _kCard,
-        border: Border(left: BorderSide(color: _kSurfaceHigh)),
-      ),
-      child: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 16, 10),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Lo que lleva el cliente', style: posT(18, w: FontWeight.w800)),
-                const SizedBox(height: 2),
-                Text(
-                  carrito.isEmpty
-                      ? 'Toca un producto o escanea el código'
-                      : '${pos.unidades} unidades · ${_nProductos(carrito.length)}',
-                  style: posT(13, c: _kTextMuted),
-                ),
-              ]),
-            ),
-          ]),
-        ),
-        if (pos.hayTicketsParkados)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 16, 8),
-            child: _tabsTickets(pos),
-          ),
-        _franjaCliente(),
-        const SizedBox(height: 8),
-        Expanded(
-          child: carrito.isEmpty
-              ? _carritoVacio()
-              : Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: LayoutBuilder(builder: (_, c) {
-                    const alto = FilaCarritoPc.alto + 4;
-                    final orden = ordenVisible(carrito);
-                    final caben = max(1, (c.maxHeight / alto).floor());
-                    final hayMas = orden.length > caben;
-                    final mostrar = hayMas
-                        ? max(1, ((c.maxHeight - 56) / alto).floor())
-                        : orden.length;
-                    return SingleChildScrollView(
-                      child: Column(children: [
-                        for (final i in orden.take(mostrar))
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: FilaCarritoPc(
-                              key: ValueKey('fila_${carrito[i].producto.id}'),
-                              item: carrito[i],
-                              nuevo: _esNuevo(pos, i),
-                              columnaMayor: columnaMayor,
-                              onMenos: () => pos.decrementar(i),
-                              onMas: () => pos.incrementar(i),
-                              onMayor: () => pos.alternarMayoreo(i),
-                            ),
-                          ),
-                        if (hayMas) _botonVerTodos(pos, orden.length - mostrar),
-                      ]),
-                    );
-                  }),
-                ),
-        ),
-        if (pos.errorMsg.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-            child: _msgBanner(pos.errorMsg, isError: true),
-          ),
-        if (carrito.isNotEmpty) _pieVender(pos, auth),
-      ]),
-    );
-  }
 
   Widget _carritoVacio() => Center(
         child: Padding(
@@ -644,24 +580,6 @@ class _PosScreenState extends State<PosScreen> {
         ),
       );
 
-  Widget _accionPanel(IconData icono, String texto, VoidCallback onTap,
-          {Color color = _kTextSub, Key? key}) =>
-      Expanded(
-        child: PosToque(
-          key: key,
-          etiqueta: texto,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Column(children: [
-              Icon(icono, size: 19, color: color),
-              const SizedBox(height: 3),
-              Text(texto, style: posT(11.5, w: FontWeight.w600, c: color)),
-            ]),
-          ),
-        ),
-      );
-
   Widget _lineasTotal(PosProvider pos, {double tam = 32}) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -690,57 +608,6 @@ class _PosScreenState extends State<PosScreen> {
                   style: posT(12.5, w: FontWeight.w700, c: _kGreenDark)),
             ]),
         ],
-      );
-
-  Widget _pieVender(PosProvider pos, AuthProvider auth) => Container(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
-        decoration: const BoxDecoration(
-          color: _kCard,
-          border: Border(top: BorderSide(color: _kSurfaceHigh)),
-        ),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Row(children: [
-            _accionPanel(Icons.bookmark_add_outlined, 'Apartar', () => _abrirSeparado(pos, auth)),
-            _accionPanel(Icons.request_quote_outlined, 'Cotización', () => _generarCotizacion(pos, auth)),
-            _accionPanel(Icons.replay_rounded, 'Devolución',
-                () => abrirDevolucionPc(context)),
-            _accionPanel(Icons.delete_sweep_outlined, 'Vaciar', () => _confirmarLimpiar(pos),
-                color: _kError),
-          ]),
-          const SizedBox(height: 8),
-          _lineasTotal(pos),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 60,
-            width: double.infinity,
-            child: FilledButton(
-              key: const Key('pos_cobrar'),
-              onPressed: () => _irACobrar(pos),
-              style: FilledButton.styleFrom(
-                backgroundColor: _kGreenDark,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Cobrar ${pesos(pos.totalConDescuento)}',
-                        style: posT(18, w: FontWeight.w800, c: Colors.white)),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: .18),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text('F2', style: posT(12, w: FontWeight.w800, c: Colors.white)),
-                ),
-              ]),
-            ),
-          ),
-        ]),
       );
 
   Widget _botonCliente() {
@@ -1111,59 +978,6 @@ class _PosScreenState extends State<PosScreen> {
   // ② COBRAR
   // ══════════════════════════════════════════════════════════
 
-  Widget _cobrarPc(PosProvider pos, AuthProvider auth, double ancho) {
-    final (listo, estado) = _estadoPago(pos);
-    final config = context.read<ConfigProvider>();
-    final sugerir = config.sugerirCliente &&
-        _clienteSeleccionado == null &&
-        pos.totalConDescuento >= config.umbralSugerirCliente;
-    return Column(children: [
-      _barraPasos(),
-      Expanded(
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(
-            width: ancho >= 1200 ? 380 : 330,
-            decoration: const BoxDecoration(
-              color: _kCard,
-              border: Border(right: BorderSide(color: _kSurfaceHigh)),
-            ),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-              children: [
-                _resumenVenta(pos),
-                const SizedBox(height: 22),
-                _seccionCliente(sugerir),
-                const SizedBox(height: 22),
-                Text('Descuento', style: posT(14, w: FontWeight.w800)),
-                const SizedBox(height: 8),
-                _buildDescuentoField(pos),
-              ],
-            ),
-          ),
-          Expanded(
-            child: Column(children: [
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(28, 24, 28, 16),
-                  children: [
-                    _bandaTotal(pos, listo, estado, grande: true),
-                    const SizedBox(height: 22),
-                    Text('¿Cómo paga?', style: posT(15, w: FontWeight.w800)),
-                    const SizedBox(height: 10),
-                    _gridMetodos(pos, columnas: ancho >= 1250 ? 6 : 3, alto: ancho >= 1250 ? 96 : 80),
-                    const SizedBox(height: 22),
-                    _panelMetodo(pos, auth, movil: false),
-                  ],
-                ),
-              ),
-              _pieConfirmar(pos, auth, listo, movil: false),
-            ]),
-          ),
-        ]),
-      ),
-    ]);
-  }
-
   Widget _cobrarMovil(PosProvider pos, AuthProvider auth) {
     final (listo, estado) = _estadoPago(pos);
     return Column(children: [
@@ -1187,160 +1001,6 @@ class _PosScreenState extends State<PosScreen> {
       ),
       _pieConfirmar(pos, auth, listo, movil: true),
     ]);
-  }
-
-  Widget _barraPasos() {
-    Widget paso(int n, String t, {required bool hecho, required bool actual}) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 26, height: 26,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: hecho || actual ? _kGreenDark : _kSurfaceMid,
-              ),
-              child: hecho
-                  ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
-                  : Text('$n', style: posT(13, w: FontWeight.w800, c: actual ? Colors.white : _kTextMuted)),
-            ),
-            const SizedBox(width: 8),
-            Text(t, style: posT(14, w: actual ? FontWeight.w800 : FontWeight.w600,
-                c: actual ? _kText : _kTextMuted)),
-          ],
-        );
-    Widget linea() => Container(
-        width: 40, height: 2, margin: const EdgeInsets.symmetric(horizontal: 12), color: _kSurfaceHigh);
-    return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      decoration: const BoxDecoration(
-        color: _kCard,
-        border: Border(bottom: BorderSide(color: _kSurfaceHigh)),
-      ),
-      child: Row(children: [
-        OutlinedButton.icon(
-          key: const Key('pos_atras'),
-          onPressed: _atras,
-          icon: const Icon(Icons.chevron_left_rounded, size: 20),
-          label: Text('Volver a la venta  (Esc)', style: posT(13.5, w: FontWeight.w700, c: _kTextSub)),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: _kTextSub,
-            side: const BorderSide(color: _kBorder),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-        ),
-        const Spacer(),
-        paso(1, 'Vender', hecho: true, actual: false),
-        linea(),
-        paso(2, 'Cobrar', hecho: false, actual: true),
-        linea(),
-        paso(3, 'Listo', hecho: false, actual: false),
-        const Spacer(),
-        const SizedBox(width: 160),
-      ]),
-    );
-  }
-
-  Widget _resumenVenta(PosProvider pos) {
-    final orden = ordenVisible(pos.carrito);
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
-        Expanded(child: Text('Lo que lleva', style: posT(14, w: FontWeight.w800))),
-        _enlace('Cambiar', _atras, key: const Key('pos_editar_lista')),
-      ]),
-      const SizedBox(height: 6),
-      for (final i in orden)
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _kSurfaceLow))),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(
-              width: 30,
-              child: Text('${pos.carrito[i].cantidad}×', style: posT(13.5, w: FontWeight.w800, c: _kTextSub)),
-            ),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(pos.carrito[i].producto.nombre, maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: posT(13.5, w: FontWeight.w600)),
-                if (pos.carrito[i].aplicaMayoreo)
-                  Text(etiquetaMayor(pos.carrito[i]),
-                      style: posT(11.5, w: FontWeight.w700,
-                          c: pos.carrito[i].mayoreoAutomatico ? _kGreenDark : PosC.ambarTinta)),
-              ]),
-            ),
-            const SizedBox(width: 8),
-            Text(pesos(pos.carrito[i].subtotal), style: posT(13.5, w: FontWeight.w700)),
-          ]),
-        ),
-      const SizedBox(height: 10),
-      if (pos.descuento > 0 || pos.ahorroMayoreo > 0) ...[
-        Row(children: [
-          Text('Subtotal', style: posT(13, c: _kTextMuted)),
-          const Spacer(),
-          Text(pesos(pos.total), style: posT(13, c: _kTextMuted)),
-        ]),
-        if (pos.descuento > 0)
-          Row(children: [
-            Text('Descuento', style: posT(13, c: _kGreenDark, w: FontWeight.w600)),
-            const Spacer(),
-            Text('− ${pesos(pos.descuento)}', style: posT(13, c: _kGreenDark, w: FontWeight.w600)),
-          ]),
-        if (pos.ahorroMayoreo > 0)
-          Text('Ya incluye ${pesos(pos.ahorroMayoreo)} de ahorro por mayor',
-              style: posT(12, c: _kGreenDark, w: FontWeight.w600)),
-      ],
-    ]);
-  }
-
-  Widget _seccionCliente(bool sugerir) {
-    if (_clienteSeleccionado != null) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Cliente', style: posT(14, w: FontWeight.w800)),
-        _buildClienteCard(margen: const EdgeInsets.only(top: 8)),
-        const SizedBox(height: 6),
-        Text('Acumula puntos con esta compra', style: posT(12.5, c: _kGreenDark, w: FontWeight.w600)),
-      ]);
-    }
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: sugerir ? const Color(0xFFECFDF5) : _kSurfaceLow,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: sugerir ? _kGreen : _kSurfaceHigh, width: sugerir ? 1.5 : 1),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Icon(Icons.person_outline_rounded, size: 20, color: _kTextSub),
-          const SizedBox(width: 8),
-          Expanded(child: Text('¿Es cliente registrado?', style: posT(14, w: FontWeight.w700))),
-        ]),
-        const SizedBox(height: 2),
-        Padding(
-          padding: const EdgeInsets.only(left: 28),
-          child: Text('Si lo registras acumula puntos con esta compra.',
-              style: posT(12.5, c: _kTextMuted)),
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            key: const Key('pos_buscar_cliente'),
-            onPressed: _mostrarAsociarCliente,
-            icon: const Icon(Icons.search_rounded, size: 18),
-            label: Text('Buscar o crear cliente', style: posT(13.5, w: FontWeight.w700, c: _kGreenDark)),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: _kGreenDark,
-              backgroundColor: Colors.white,
-              side: const BorderSide(color: _kGreenDark),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-          ),
-        ),
-      ]),
-    );
   }
 
   Widget _bandaTotal(PosProvider pos, bool listo, String estado, {required bool grande}) => Container(
@@ -2075,6 +1735,7 @@ class _PosScreenState extends State<PosScreen> {
       vuelto: vuelto,
       montoEfectivo: efectivoMixto,
       montoOtro: otroMixto,
+      metodoOtro: pos.mixtoOtroMetodo,
       montoBono: montoBono,
       faltanteBono: faltanteBono,
       cuentaNombre: cuenta,
@@ -2155,7 +1816,7 @@ class _PosScreenState extends State<PosScreen> {
             tiendaNombre: v.tienda, cajeroNombre: v.cajero,
             metodoPago: v.metodoRecibo, descuento: v.descuento, total: v.total,
             montoRecibido: v.recibido, vuelto: v.vuelto,
-            montoEfectivo: v.montoEfectivo, montoTarjeta: v.montoOtro,
+            montoEfectivo: v.montoEfectivo, montoTarjeta: v.montoOtro, metodoOtro: v.metodoOtro,
             mensajePie: v.mensajePie,
             nit: v.nit, direccion: v.direccion, telefono: v.telefono,
             clienteNombre: v.clienteNombre, paperSize: paperSize,
@@ -2206,20 +1867,30 @@ class _PosScreenState extends State<PosScreen> {
             child: GestureDetector(
               onTap: _closeNotifMenu,
               behavior: HitTestBehavior.opaque,
-              child: const SizedBox.shrink(),
+              child: const ColoredBox(color: Color(0x1A064E3B)),
             ),
           ),
-          CompositedTransformFollower(
-            link: _notifLink,
-            targetAnchor: Alignment.bottomRight,
-            followerAnchor: Alignment.topRight,
-            offset: const Offset(0, 6),
-            child: Material(
-              elevation: 8,
-              borderRadius: BorderRadius.circular(12),
-              shadowColor: Colors.black26,
-              child: _notifDropdown(),
-            ),
+          // Centrado en la pantalla, como una ventana.
+          Center(
+            child: Builder(builder: (ctx) {
+              final tam = MediaQuery.sizeOf(ctx);
+              return Container(
+                key: const Key('avisos_panel'),
+                width: min(420, tam.width - 32),
+                constraints: BoxConstraints(maxHeight: tam.height - 48),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: _vMentaClara),
+                  boxShadow: const [
+                    BoxShadow(color: Color(0x38064E3B), blurRadius: 60, offset: Offset(0, 24)),
+                    BoxShadow(color: Color(0x14064E3B), blurRadius: 14, offset: Offset(0, 4)),
+                  ],
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Material(type: MaterialType.transparency, child: _avisosPanel(tam.width)),
+              );
+            }),
           ),
         ],
       ),
@@ -2233,154 +1904,6 @@ class _PosScreenState extends State<PosScreen> {
     _notifOverlay = null;
     setState(() {});
   }
-
-  Widget _notifDropdown() {
-    final vencidos  = _notifProv?.vencidos  ?? [];
-    final porVencer = _notifProv?.porVencer ?? [];
-    final totalSep  = _notifProv?.totalAlertas ?? 0;
-    final total     = _countStockBajo + totalSep;
-    final hayAlertas = total > 0;
-
-    return Container(
-      width: 310,
-      constraints: const BoxConstraints(maxHeight: 420),
-      decoration: BoxDecoration(
-        color: _kCard,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _kBorder),
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Encabezado
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-              child: Row(
-                children: [
-                  const Icon(Icons.notifications_rounded, size: 15, color: _kGreenDark),
-                  const SizedBox(width: 6),
-                  const Text('Notificaciones',
-                      style: TextStyle(color: _kText, fontSize: 13, fontWeight: FontWeight.w700)),
-                  const Spacer(),
-                  if (hayAlertas)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                          color: _kErrorBg, borderRadius: BorderRadius.circular(20)),
-                      child: Text('$total',
-                          style: const TextStyle(
-                              color: _kError, fontSize: 10, fontWeight: FontWeight.w700)),
-                    ),
-                ],
-              ),
-            ),
-            const Divider(height: 1, color: _kBorder),
-
-            if (!hayAlertas)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24, horizontal: 14),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.check_circle_outline_rounded, size: 16, color: _kGreenDark),
-                    SizedBox(width: 6),
-                    Text('Sin alertas pendientes',
-                        style: TextStyle(color: _kTextMuted, fontSize: 12)),
-                  ],
-                ),
-              ),
-
-            // Stock bajo
-            if (_countStockBajo > 0)
-              _notifRow(
-                icon: Icons.inventory_2_outlined,
-                color: _kError,
-                title: 'Stock bajo',
-                subtitle: '$_countStockBajo producto${_countStockBajo > 1 ? 's' : ''} requieren reposición',
-                onTap: () { _closeNotifMenu(); widget.onNavigate?.call('inventario'); },
-              ),
-
-            // Separados vencidos
-            if (vencidos.isNotEmpty) ...[
-              if (_countStockBajo > 0) const Divider(height: 1, color: _kBorder),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 2),
-                child: Text('VENCIDOS',
-                    style: const TextStyle(
-                        color: _kError, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.8)),
-              ),
-              ...vencidos.take(3).map((v) => _notifRow(
-                icon: Icons.bookmark_outlined,
-                color: _kError,
-                title: v['cliente']?.toString() ?? '—',
-                subtitle: 'Hace ${(v['dias_restantes'] as num).abs().toInt()} día(s) · \$${v['saldo_pendiente']}',
-                onTap: () { _closeNotifMenu(); widget.onNavigate?.call('clientes'); },
-              )),
-            ],
-
-            // Por vencer
-            if (porVencer.isNotEmpty) ...[
-              if (vencidos.isNotEmpty || _countStockBajo > 0)
-                const Divider(height: 1, color: _kBorder),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 2),
-                child: Text('POR VENCER',
-                    style: const TextStyle(
-                        color: _kAmber, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.8)),
-              ),
-              ...porVencer.take(3).map((v) => _notifRow(
-                icon: Icons.bookmark_add_outlined,
-                color: _kAmber,
-                title: v['cliente']?.toString() ?? '—',
-                subtitle: 'En ${(v['dias_restantes'] as num).toInt()} día(s) · \$${v['saldo_pendiente']}',
-                onTap: () { _closeNotifMenu(); widget.onNavigate?.call('clientes'); },
-              )),
-            ],
-
-            const SizedBox(height: 4),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _notifRow({
-    required IconData icon,
-    required Color color,
-    required String title,
-    required String subtitle,
-    VoidCallback? onTap,
-  }) =>
-    InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, size: 16, color: color),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(color: _kText, fontSize: 12, fontWeight: FontWeight.w600)),
-                Text(subtitle, style: const TextStyle(color: _kTextMuted, fontSize: 11)),
-              ],
-            ),
-          ),
-          const Icon(Icons.arrow_forward_ios_rounded, size: 11, color: _kTextMuted),
-        ]),
-      ),
-    );
 
   // ══════════════════════════════════════════════════════════
   // BARRA DE BÚSQUEDA
@@ -3065,114 +2588,6 @@ class _PosScreenState extends State<PosScreen> {
     }
   }
 
-  // ── Campo descuento ──────────────────────────────────────
-
-  Widget _buildDescuentoField(PosProvider pos) {
-    final tier = _clienteSeleccionado?.tierInfo;
-    final hasTier = tier != null && tier.descuentoPct > 0;
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      if (hasTier) ...[
-        Row(children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: _hexFromString(tier.colorHex).withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: _hexFromString(tier.colorHex).withValues(alpha: 0.3)),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.workspace_premium_rounded, size: 12,
-                  color: _hexFromString(tier.colorHex)),
-              const SizedBox(width: 5),
-              Text(
-                'Tier ${tier.nombre} · ${tier.descuentoPct.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')}% aplicado',
-                style: GoogleFonts.inter(
-                    fontSize: 11, fontWeight: FontWeight.w600,
-                    color: _hexFromString(tier.colorHex)),
-              ),
-            ]),
-          ),
-        ]),
-        const SizedBox(height: 6),
-      ],
-      Row(children: [
-      Expanded(
-        child: TextField(
-        controller: _descuentoCtrl,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
-        style: GoogleFonts.inter(fontSize: 13, color: _kText, fontWeight: FontWeight.w600),
-        decoration: InputDecoration(
-          labelText: 'Descuento',
-          labelStyle: GoogleFonts.inter(fontSize: 12, color: _kTextMuted),
-          prefixText: '\$ ',
-          filled: true, fillColor: _kSurfaceLow,
-          isDense: true,
-          border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: _kBorder)),
-          enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: _kBorder)),
-          focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: _kGreen, width: 2)),
-          suffixIcon: pos.descuento > 0
-              ? Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (pos.total > 0)
-                    Container(
-                      margin: const EdgeInsets.only(right: 4),
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: _kGreenLight,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: _kGreenDark.withValues(alpha: 0.25)),
-                      ),
-                      child: Text(
-                        '${(pos.descuento / pos.total * 100).toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')}%',
-                        style: GoogleFonts.inter(
-                            fontSize: 11, fontWeight: FontWeight.w700,
-                            color: _kGreenDark),
-                      ),
-                    ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 14, color: _kTextMuted),
-                    onPressed: () {
-                      _descuentoCtrl.clear();
-                      pos.setDescuento(0);
-                    }),
-                ])
-              : null,
-        ),
-        onChanged: (v) => pos.setDescuento(double.tryParse(v) ?? 0),
-      ),
-    ),
-    const SizedBox(width: 6),
-    _pctBtn(pos, 5),
-    const SizedBox(width: 4),
-    _pctBtn(pos, 10),
-    const SizedBox(width: 4),
-    _pctBtn(pos, 15),
-      ]),
-    ]);
-  }
-
-  Widget _pctBtn(PosProvider pos, int pct) => GestureDetector(
-    onTap: () {
-      pos.setDescuentoPorcentaje(pct);
-      _descuentoCtrl.text = pos.descuento.toStringAsFixed(0);
-    },
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-      decoration: BoxDecoration(
-        color: _kSurfaceMid,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text('$pct%', style: GoogleFonts.inter(
-          fontSize: 11, fontWeight: FontWeight.w700, color: _kTextSub)),
-    ),
-  );
-
   // ── Cuentas destino (Nequi, DaviPlata, Datáfono…) ──────
 
   /// Cuentas que aplican a un método de pago. En «Dos formas» son las del
@@ -3192,7 +2607,6 @@ class _PosScreenState extends State<PosScreen> {
     final cs = _cuentasDeMetodo(metodo);
     if (cs.length == 1) pos.setCuentaDestino(cs.first.id);
   }
-
 
   static IconData _iconoCuenta(String tipo) {
     switch (tipo) {

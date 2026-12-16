@@ -22,7 +22,7 @@ class SelectorCuentaAbono extends StatefulWidget {
     required this.tiendaId,
     required this.onCambio,
     this.onHayCuentas,
-    this.color = const Color(0xFF006C49),
+    this.color = const Color(0xFF047857),
     this.cargar,
   });
 

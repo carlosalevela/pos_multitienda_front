@@ -21,17 +21,17 @@ import 'widgets/reporte_utils.dart';
 
 // ── Design-system tokens (DESIGN.md) ──────────────────────
 const _kPrimary     = Color(0xFF000000);
-const _kSecondary   = Color(0xFF006C49);
-const _kSecCont     = Color(0xFF6CF8BB);
-const _kOnSecCont   = Color(0xFF00714D);
-const _kSurface     = Color(0xFFF7F9FB);
-const _kSurfLow     = Color(0xFFF2F4F6);
-const _kSurfCont    = Color(0xFFECEEF0);
-const _kSurfHigh    = Color(0xFFE6E8EA);
-const _kOnSurface   = Color(0xFF191C1E);
-const _kOnSurfVar   = Color(0xFF45464D);
-const _kOutline     = Color(0xFF76777D);
-const _kOutlineVar  = Color(0xFFC6C6CD);
+const _kSecondary   = Color(0xFF047857);
+const _kSecCont     = Color(0xFF6EE7B7);
+const _kOnSecCont   = Color(0xFF047857);
+const _kSurface     = Color(0xFFECFDF5);
+const _kSurfLow     = Color(0xFFF0FDF8);
+const _kSurfCont    = Color(0xFFD1FAE5);
+const _kSurfHigh    = Color(0xFFD1FAE5);
+const _kOnSurface   = Color(0xFF0F1A14);
+const _kOnSurfVar   = Color(0xFF3F5249);
+const _kOutline     = Color(0xFF6B7A73);
+const _kOutlineVar  = Color(0xFFA7F3D0);
 const _kError       = Color(0xFFBA1A1A);
 
 class ReportesScreen extends StatefulWidget {
@@ -829,7 +829,7 @@ class _ReportesScreenState extends State<ReportesScreen> {
       builder: (dCtx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         title: const Row(children: [
-          Icon(Icons.flag_rounded, color: Color(0xFF006C49)),
+          Icon(Icons.flag_rounded, color: Color(0xFF047857)),
           SizedBox(width: 8),
           Text('Meta de ventas', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         ]),
@@ -838,7 +838,7 @@ class _ReportesScreenState extends State<ReportesScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('¿Cuánto quieres vender hoy?',
-                style: TextStyle(fontSize: 13, color: Color(0xFF6B7280))),
+                style: TextStyle(fontSize: 13, color: Color(0xFF4F5F57))),
             const SizedBox(height: 12),
             TextField(
               controller: ctrl,
@@ -869,7 +869,7 @@ class _ReportesScreenState extends State<ReportesScreen> {
               if (v != null && v >= 0) Navigator.pop(dCtx, v);
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF006C49),
+              backgroundColor: const Color(0xFF047857),
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
@@ -1166,7 +1166,7 @@ class _ReportesScreenState extends State<ReportesScreen> {
       onTap: id != null
           ? () => _abrirDetalle(context, id as int)
           : null,
-      hoverColor: const Color(0xFFF7F9FB),
+      hoverColor: const Color(0xFFECFDF5),
       child: Container(
         padding: const EdgeInsets.symmetric(
             horizontal: 24, vertical: 14),
@@ -1663,7 +1663,7 @@ class _ReportesScreenState extends State<ReportesScreen> {
                 const SizedBox(width: 7),
                 Expanded(
                     child: _miniDato('Abonado', '\$${fmtM(abonado)}',
-                        _kSecondary, const Color(0xFFE8FFF4),
+                        _kSecondary, const Color(0xFFECFDF5),
                         _kSecondary.withValues(alpha: 0.25))),
                 const SizedBox(width: 7),
                 Expanded(
@@ -1861,7 +1861,7 @@ class _ReportesScreenState extends State<ReportesScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
                   decoration: const BoxDecoration(
-                    color: Color(0xFFE8FFF4),
+                    color: Color(0xFFECFDF5),
                     borderRadius:
                         BorderRadius.vertical(top: Radius.circular(18)),
                   ),
@@ -2051,7 +2051,7 @@ class _ReportesScreenState extends State<ReportesScreen> {
               return ListTile(
                 dense: true,
                 leading: const Icon(Icons.picture_as_pdf_rounded,
-                    color: Color(0xFF006C49), size: 20),
+                    color: Color(0xFF047857), size: 20),
                 title: Text('Abono ${i + 1}',
                     style: GoogleFonts.inter(
                         fontSize: 13, fontWeight: FontWeight.w600)),
@@ -2172,7 +2172,7 @@ class _ReportesScreenState extends State<ReportesScreen> {
           if (onTap != null) ...[
             const SizedBox(width: 4),
             const Icon(Icons.chevron_right_rounded, size: 14,
-                color: Color(0xFFC6C6CD)),
+                color: Color(0xFFA7F3D0)),
           ],
         ],
       ),

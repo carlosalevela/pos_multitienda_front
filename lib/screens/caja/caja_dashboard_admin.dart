@@ -677,10 +677,23 @@ class _TopCrecimientoCard extends StatelessWidget {
 }
 
 // ── Historial Dialog (dos columnas, verde y blanco) ───────────────────────────
+/// Historial de cierres con el reporte en PDF. Si se da [abrirId], abre ese
+/// cierre de una vez (desde «Caja de las tiendas»).
+Future<void> mostrarHistorialCierres(BuildContext context, {int? tiendaId, int? abrirId}) => showDialog(
+      context: context,
+      builder: (_) => _HistorialDialog(
+        tiendaId: tiendaId,
+        abrirId: abrirId,
+        fmtFull: (v) => '${v < 0 ? '-' : ''}\$${v.abs().toStringAsFixed(0).replaceAllMapped(
+            RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.')}',
+      ),
+    );
+
 class _HistorialDialog extends StatefulWidget {
   final int?                   tiendaId;
+  final int?                   abrirId;
   final String Function(double) fmtFull;
-  const _HistorialDialog({required this.fmtFull, this.tiendaId});
+  const _HistorialDialog({required this.fmtFull, this.tiendaId, this.abrirId});
   @override
   State<_HistorialDialog> createState() => _HistorialDialogState();
 }
@@ -713,6 +726,7 @@ class _HistorialDialogState extends State<_HistorialDialog> {
     super.initState();
     _fetchPage();
     _listCtrl.addListener(_onScroll);
+    if (widget.abrirId != null) _seleccionar(widget.abrirId!);
   }
 
   @override
@@ -1246,7 +1260,7 @@ class _MTopTiendas extends StatelessWidget {
                 ),
                 child: Center(child: Text('${idx + 1}',
                     style: GoogleFonts.inter(
-                      color: idx == 0 ? _MC.green : const Color(0xFF6B7280),
+                      color: idx == 0 ? _MC.green : const Color(0xFF4F5F57),
                       fontSize: 11, fontWeight: FontWeight.w800))),
               ),
               const SizedBox(width: 10),

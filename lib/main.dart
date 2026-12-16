@@ -10,7 +10,6 @@ import 'services/update_service.dart';
 import 'screens/login/login_screen.dart';
 import 'screens/login/bloqueo_huella.dart';
 import 'screens/home/home_screen.dart';
-import 'core/constants.dart';
 import 'providers/pos_provider.dart';
 import 'providers/inventario_provider.dart';
 import 'providers/reportes_provider.dart';
@@ -23,6 +22,7 @@ import 'providers/devoluciones_provider.dart';
 import 'providers/empresa_provider.dart';
 import 'providers/config_provider.dart';
 import 'providers/notificaciones_provider.dart';
+import 'theme/app_colors.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 /// Inicializa SharedPreferences con recuperación automática si el archivo
@@ -92,10 +92,22 @@ class MyApp extends StatelessWidget {
         Locale('en', 'US'),
       ],
       locale: const Locale('es', 'CO'),
+      // Paleta menta del celular en toda la app (computador, web y celular).
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(Constants.primaryColor),
+          seedColor: AppColors.verdeMedio,
+          primary: AppColors.verdeMedio,
+          onPrimary: Colors.white,
+          secondary: AppColors.verde,
+          tertiary: AppColors.teal,
+          surface: Colors.white,
+          onSurface: AppColors.tinta,
+          onSurfaceVariant: AppColors.tintaSuave,
+          outline: AppColors.tintaTenue,
+          outlineVariant: AppColors.borde,
         ),
+        scaffoldBackgroundColor: AppColors.menta,
+        dividerColor: AppColors.mentaClara,
         useMaterial3: true,
       ),
       // SafeArea global con fondo blanco: evita el borde negro en el área de la barra de estado

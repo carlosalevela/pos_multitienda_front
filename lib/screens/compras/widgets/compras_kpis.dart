@@ -22,7 +22,7 @@ class ComprasKpis extends StatelessWidget {
         icon:  Icons.receipt_long_rounded,
         label: 'Total órdenes',
         valor: '${prov.compras.length}',
-        color: const Color(0xFF1976D2),
+        color: const Color(0xFF0D9488),
       )),
       const SizedBox(width: 12),
       Expanded(child: _KpiCard(

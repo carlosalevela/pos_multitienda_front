@@ -29,9 +29,9 @@ class _C {
   static const textHint    = Color(0xFF6B7A73);
 
   // Verde marca
-  static const greenDark   = Color(0xFF0B7A53);
+  static const greenDark   = Color(0xFF065F46);
   static const greenMid    = Color(0xFF0F9B6A);
-  static const boton       = Color(0xFF006C49);
+  static const boton       = Color(0xFF047857);
 
   // Inputs / error
   static const borderColor = Color(0xFFD5DED9);
@@ -116,14 +116,14 @@ class _LogoMark extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF0F9B6A), Color(0xFF0B7A53)],
+          colors: [Color(0xFF0F9B6A), Color(0xFF065F46)],
           begin: Alignment.topLeft,
           end:   Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(size * 0.28),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0B7A53).withOpacity(0.5),
+            color: const Color(0xFF065F46).withOpacity(0.5),
             blurRadius: 20,
             offset: const Offset(0, 6),
           ),
@@ -158,9 +158,9 @@ class _LogoMark extends StatelessWidget {
               height: size * 0.17,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: const Color(0xFF61DDAA),
+                color: const Color(0xFF34D399),
                 border: Border.all(
-                  color: const Color(0xFF0B7A53),
+                  color: const Color(0xFF065F46),
                   width: 2,
                 ),
               ),
@@ -288,7 +288,7 @@ class _Ayuda extends StatelessWidget {
   }
 }
 
-/// «v1.6.7 — al día». Tocarla busca si hay una nueva.
+/// «v1.6.8 — al día». Tocarla busca si hay una nueva.
 class _Version extends StatelessWidget {
   const _Version();
 

@@ -25,6 +25,7 @@ import '../../../services/thermal_printer_service.dart';
 import '../../../services/windows_printer_service.dart';
 import '../../clientes/widgets/cliente_contacto.dart' show abrirWhatsAppNumero, llamarNumero, pesosCO;
 import '../../clientes/widgets/cliente_form.dart';
+import '../../clientes/widgets/recibo_abono.dart' show reimprimirAbono;
 import '../../clientes/widgets/clientes_movil.dart' show CM, cf;
 import '../../compras/movil/nueva_orden_movil.dart' show escanearConCamara;
 import 'hojas_separado_movil.dart';
@@ -470,6 +471,7 @@ class _DetallePaginaState extends State<_DetallePagina> {
         onLlamar: () => llamarNumero(context, tel, _s.clienteNombre),
         onWhatsApp: () => abrirWhatsAppNumero(context, tel, _s.clienteNombre, mensaje: _mensajeWhatsApp()),
         onImprimir: () => _p._imprimir(_s),
+        onReimprimirAbono: (a, c) => reimprimirAbono(context, _s, a, copias: c),
         onAbonar: _abonar,
         onCancelar: cancelar ? _cancelar : null,
         onCambiar: cancelar ? _cambiar : null,

@@ -11,19 +11,22 @@ import '../../providers/caja_provider.dart';
 import '../../models/separado.dart';
 import '../../services/cliente_service.dart';
 import '../../services/venta_service.dart';
+import '../caja/widgets/caja_cerrada_card.dart' show AbrirCajaPc;
+import '../separados/separados_screen.dart' show SeparadosEscritorio;
+import 'inicio_cajero_escritorio.dart';
 
 // ── Paleta ────────────────────────────────────────────────────────────────────
 class _C {
-  static const bg          = Color(0xFFF5F7F8);
+  static const bg          = Color(0xFFECFDF5);
   static const surface     = Color(0xFFFFFFFF);
-  static const border      = Color(0xFFE5E7EB);
-  static const divider     = Color(0xFFEEF1F4);
-  static const textPrimary = Color(0xFF111827);
-  static const textSecond  = Color(0xFF6B7280);
-  static const textFaint   = Color(0xFF9CA3AF);
-  static const green       = Color(0xFF61DDAA);
-  static const greenLight  = Color(0xFFE8FFF4);
-  static const greenDark   = Color(0xFF0B7A53);
+  static const border      = Color(0xFFD1FAE5);
+  static const divider     = Color(0xFFF0FDF8);
+  static const textPrimary = Color(0xFF0F1A14);
+  static const textSecond  = Color(0xFF4F5F57);
+  static const textFaint   = Color(0xFF6B7A73);
+  static const green       = Color(0xFF34D399);
+  static const greenLight  = Color(0xFFECFDF5);
+  static const greenDark   = Color(0xFF065F46);
   static const amber       = Color(0xFFB45309);
   static const amberLight  = Color(0xFFFEF3C7);
   static const rose        = Color(0xFFBE123C);
@@ -47,12 +50,14 @@ class CajeroDashboard extends StatefulWidget {
 class _CajeroDashboardState extends State<CajeroDashboard> {
   final _clienteSvc = ClienteService();
   final _ventaSvc   = VentaService();
+  final _saldoCtrl  = TextEditingController(); // base para abrir la caja aquí mismo
   Timer? _refreshTimer;
 
   bool                 _loading        = true;
   String?              _error;
   List<Separado>       _separados      = [];
   Map<String, dynamic> _alertas        = {'vencidos': [], 'por_vencer': [], 'total_alertas': 0};
+  List<Map<String, dynamic>> _ventasHoy = const [];
   int                  _creditosCount  = 0;
   double               _creditosTotal  = 0;
 
@@ -68,6 +73,7 @@ class _CajeroDashboardState extends State<CajeroDashboard> {
   @override
   void dispose() {
     _refreshTimer?.cancel();
+    _saldoCtrl.dispose();
     super.dispose();
   }
 
@@ -80,6 +86,10 @@ class _CajeroDashboardState extends State<CajeroDashboard> {
 
     if (caja.sesionActiva == null && auth.tiendaId > 0) {
       await caja.verificarSesion(auth.tiendaId);
+    }
+    // Con la caja cerrada se puede abrir desde el inicio: trae el turno anterior.
+    if (!(caja.sesionActiva?.abierta ?? false) && auth.tiendaId > 0) {
+      unawaited(caja.cargarMisCierres(auth.tiendaId));
     }
 
     if (auth.tiendaId > 0) {
@@ -97,6 +107,7 @@ class _CajeroDashboardState extends State<CajeroDashboard> {
         setState(() {
           _separados     = results[0] as List<Separado>;
           _alertas       = results[1] as Map<String, dynamic>;
+          _ventasHoy     = ventas;
           _creditosCount = creditos.length;
           _creditosTotal = creditos.fold(0.0, (s, v) => s + (double.tryParse(v['total']?.toString() ?? '0') ?? 0));
         });
@@ -141,6 +152,34 @@ class _CajeroDashboardState extends State<CajeroDashboard> {
 
     final w        = MediaQuery.of(context).size.width;
     final isNarrow = w < 500;
+
+    // Computador y tablet: el inicio nuevo (turno, separados que necesitan algo, atajos).
+    if (w >= 600) {
+      return InicioCajeroEscritorio(
+        nombre:     auth.nombre,
+        sesion:     sesion,
+        separados:  _separados,
+        ventas:     _ventasHoy,
+        fiadosHoy:  _creditosCount,
+        fiadoTotal: _creditosTotal,
+        cargando:   _loading,
+        error:      _error,
+        onNavigate: widget.onNavigate,
+        onActualizar: () { setState(() => _error = null); _cargar(); },
+        abrirCaja: (armar) => AbrirCajaPc(
+          caja: caja,
+          auth: auth,
+          ctrl: _saldoCtrl,
+          enInicio: true,
+          onCajaAbierta: _cargar,
+          builder: armar,
+        ),
+        onAbrirSeparado: (id) {
+          SeparadosEscritorio.abrirAlEntrar = id;
+          widget.onNavigate('separados');
+        },
+      );
+    }
 
     return SingleChildScrollView(
       padding: EdgeInsets.all(isNarrow ? 14 : 24),
@@ -231,7 +270,7 @@ class _CajeroDashboardState extends State<CajeroDashboard> {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.circle, size: 7, color: Color(0xFF61DDAA)),
+                      const Icon(Icons.circle, size: 7, color: Color(0xFF34D399)),
                       const SizedBox(width: 5),
                       Text('Caja abierta desde $horaApertura',
                         style: GoogleFonts.inter(

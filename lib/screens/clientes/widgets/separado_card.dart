@@ -25,7 +25,7 @@ class SeparadoCard extends StatelessWidget {
   Color _colorEstado() => switch (separado.estado) {
     'pagado'    => const Color(0xFF437A22),
     'cancelado' => const Color(0xFF7A7974),
-    _           => const Color(0xFF01696F),   // activo
+    _           => const Color(0xFF0D9488),   // activo
   };
 
   Color _bgEstado() => switch (separado.estado) {
@@ -56,7 +56,7 @@ class SeparadoCard extends StatelessWidget {
     if (dias < 0)  return _AlertaFecha('Vencido hace ${dias.abs()}d', Colors.red.shade400);
     if (dias == 0) return _AlertaFecha('Vence hoy',                   Colors.orange.shade600);
     if (dias <= 3) return _AlertaFecha('$dias día${dias != 1 ? 's' : ''}', Colors.orange.shade400);
-    return _AlertaFecha('$dias días',                                  const Color(0xFF01696F));
+    return _AlertaFecha('$dias días',                                  const Color(0xFF0D9488));
   }
 
   // ── Alerta de fecha límite (banner + borde, solo urgentes) ────
@@ -180,7 +180,7 @@ class SeparadoCard extends StatelessWidget {
                           value: 'abonar',
                           child: Row(children: [
                             const Icon(Icons.payments_outlined,
-                                size: 16, color: Color(0xFF01696F)),
+                                size: 16, color: Color(0xFF0D9488)),
                             const SizedBox(width: 10),
                             Text('Registrar abono',
                                 style: GoogleFonts.poppins(fontSize: 13)),
@@ -274,7 +274,7 @@ class SeparadoCard extends StatelessWidget {
                         style: GoogleFonts.poppins(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: const Color(0xFF01696F),
+                          color: const Color(0xFF0D9488),
                         ),
                       ),
                     ),

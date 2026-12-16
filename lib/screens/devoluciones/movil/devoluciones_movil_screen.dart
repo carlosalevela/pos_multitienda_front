@@ -8,7 +8,6 @@ import 'package:provider/provider.dart';
 
 import '../../../models/devolucion_model.dart';
 import '../../../models/producto.dart';
-import '../../../models/venta_model.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/config_provider.dart';
 import '../../../providers/devoluciones_provider.dart';
@@ -24,6 +23,7 @@ import 'devolucion_detalle_movil.dart';
 import 'devoluciones_movil.dart';
 import 'devoluciones_reglas.dart';
 import 'nueva_devolucion_movil.dart';
+import '../origen_dev.dart';
 import '../../../widgets/common/escaneo_productos.dart';
 
 class DevolucionesMovilScreen extends StatefulWidget {
@@ -37,6 +37,7 @@ class _DevolucionesMovilScreenState extends State<DevolucionesMovilScreen> {
   final _buscador = TextEditingController();
   final _ventas = VentaService();
   final _inventario = InventarioService();
+  OrigenDev get _origen => OrigenDev(ventas: _ventas, tiendaId: _tienda);
   FiltroDevs _filtro = FiltroDevs.todas;
   RangoDevs _rango = RangoDevs.mes;
   DateTime? _desde, _hasta;
@@ -196,18 +197,9 @@ class _DevolucionesMovilScreenState extends State<DevolucionesMovilScreen> {
         reglas: reglas,
         facturaInicial: factura,
         servicios: ServiciosNuevaDev(
-          ventasDelDia: (d) async => (await _ventas.listarVentas(tiendaId: _tienda, fecha: fechaApi(d)))
-              .map(VentaResumenModel.fromJson)
-              .toList(),
-          buscarFactura: (n) async => (await _ventas.buscarPorNumeroOrden(n, tiendaId: _tienda))
-              .map(VentaResumenModel.fromJson)
-              .toList(),
-          disponible: (v) async {
-            final raw = await _ventas.ventaDisponibleDevolucion(v.id);
-            return raw == null
-                ? (null, 'No se pudo cargar la venta ${v.numeroFactura}.')
-                : (VentaDisponibleModel.fromJson(raw), null);
-          },
+          ventasDelDia: (d) => _origen.delDia(d, fechaApi(d)),
+          buscarFactura: _origen.buscar,
+          disponible: _origen.disponible,
           buscarProductos: (q) async {
             final r = await _inventario.buscarProductoPos(q: q, tiendaId: _tienda);
             return r['success'] == true ? (r['data'] as List<Producto>) : <Producto>[];
@@ -259,7 +251,9 @@ class _DevolucionesMovilScreenState extends State<DevolucionesMovilScreen> {
   Future<(DevolucionModel?, String?)> _registrar(PedidoDev p) async {
     _imprimirUltima = p.imprimir;
     final Map<String, dynamic> r;
-    if (p.tipo == TipoOp.cambio) {
+    if (p.separado) {
+      r = await _origen.registrarSeparado(p);
+    } else if (p.tipo == TipoOp.cambio) {
       r = await _prov.crearCambio(
         ventaId: p.ventaId,
         metodoPago: 'efectivo',

@@ -119,7 +119,7 @@ class TabAnual extends StatelessWidget {
                   style: GoogleFonts.inter(
                       fontWeight: FontWeight.bold,
                       fontSize: 16,
-                      color: const Color(0xFF1A1A2E))),
+                      color: const Color(0xFF0F1A14))),
             ]),
           ),
         ),
@@ -208,7 +208,7 @@ class TabAnual extends StatelessWidget {
           style: GoogleFonts.inter(
               fontWeight: FontWeight.bold,
               fontSize: 15,
-              color: const Color(0xFF1A1A2E))),
+              color: const Color(0xFF0F1A14))),
     ]);
   }
 
@@ -359,7 +359,7 @@ class TabAnual extends StatelessWidget {
                   fontSize: 14,
                   color: esMax
                       ? Colors.amber.shade700
-                      : const Color(0xFF1A1A2E))),
+                      : const Color(0xFF0F1A14))),
           if (esMax) ...[
             const SizedBox(width: 6),
             const Text('🏆', style: TextStyle(fontSize: 14)),

@@ -1257,7 +1257,7 @@ class _TabRangoState extends State<TabRango> {
 
   Color _avatarColor(int id) {
     const palette = [
-      Color(0xFF01696F), Color(0xFF5B4CF5), Color(0xFFD97706),
+      Color(0xFF0D9488), Color(0xFF5B4CF5), Color(0xFFD97706),
       Color(0xFF059669), Color(0xFFDB2777), Color(0xFF0284C7),
     ];
     return palette[id % palette.length];

@@ -42,7 +42,7 @@ class AppFormField extends StatelessWidget {
           focusedBorder: const OutlineInputBorder(
             borderRadius: BorderRadius.all(Radius.circular(10)),
             borderSide: BorderSide(
-              color: Color(0xFF1A1A2E),
+              color: Color(0xFF0F1A14),
               width: 2,
             ),
           ),

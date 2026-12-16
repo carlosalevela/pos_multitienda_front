@@ -1,38 +1,55 @@
 import 'package:flutter/material.dart';
 
+/// Paleta de la app: la misma menta/esmeralda del celular, para todo
+/// (computador, web y celular).
 class AppColors {
   AppColors._();
 
+  // ── Paleta base (igual a la del celular) ─────────────
+  static const menta      = Color(0xFFECFDF5); // fondo de pantalla
+  static const mentaSuave = Color(0xFFF0FDF8); // fondos dentro de tarjetas
+  static const mentaClara = Color(0xFFD1FAE5); // chips, resaltados, bordes suaves
+  static const borde      = Color(0xFFA7F3D0); // bordes de campos y barras
+  static const mentaMedia = Color(0xFF6EE7B7); // bordes activos
+  static const verde      = Color(0xFF059669); // acento vivo
+  static const verdeMedio = Color(0xFF047857); // botones y texto de acción
+  static const verdeOscuro= Color(0xFF064E3B); // títulos fuertes, fondos oscuros
+  static const teal       = Color(0xFF0D9488);
+  static const tinta      = Color(0xFF0F1A14); // texto principal
+  static const tintaSuave = Color(0xFF3F5249); // texto secundario
+  static const tintaTenue = Color(0xFF6B7A73); // texto de ayuda
+  static const aviso      = Color(0xFFE11D48); // puntico rojo de avisos
+
   // ── Surfaces (fondos, tarjetas) ───────────────────────
-  static const surface                 = Color(0xFFF7F9FB);
+  static const surface                 = menta;
   static const surfaceContainerLowest  = Color(0xFFFFFFFF);
-  static const surfaceContainerLow     = Color(0xFFF2F4F6);
-  static const surfaceContainer        = Color(0xFFECEEF0);
-  static const surfaceContainerHigh    = Color(0xFFE6E8EA);
-  static const surfaceContainerHighest = Color(0xFFE0E3E5);
-  static const surfaceDim              = Color(0xFFD8DADC);
+  static const surfaceContainerLow     = mentaSuave;
+  static const surfaceContainer        = mentaClara;
+  static const surfaceContainerHigh    = mentaClara;
+  static const surfaceContainerHighest = mentaClara;
+  static const surfaceDim              = borde;
 
   // ── On-surface (texto sobre fondos) ──────────────────
-  static const onSurface        = Color(0xFF191C1E);
-  static const onSurfaceVariant = Color(0xFF45464D);
-  static const outline          = Color(0xFF76777D);
-  static const outlineVariant   = Color(0xFFC6C6CD);
+  static const onSurface        = tinta;
+  static const onSurfaceVariant = tintaSuave;
+  static const outline          = tintaTenue;
+  static const outlineVariant   = borde;
 
-  // ── Primary (negro — botones oscuros, sidebar) ───────
-  static const primary          = Color(0xFF000000);
+  // ── Primary (verde oscuro — botones fuertes) ─────────
+  static const primary          = verdeOscuro;
   static const onPrimary        = Color(0xFFFFFFFF);
-  static const primaryContainer = Color(0xFF131B2E);
+  static const primaryContainer = verdeOscuro;
 
-  // ── Secondary (verde esmeralda — acento principal) ───
-  static const secondary              = Color(0xFF006C49);
+  // ── Secondary (esmeralda — acento principal) ─────────
+  static const secondary              = verdeMedio;
   static const onSecondary            = Color(0xFFFFFFFF);
-  static const secondaryContainer     = Color(0xFF6CF8BB);
-  static const onSecondaryContainer   = Color(0xFF00714D);
+  static const secondaryContainer     = mentaMedia;
+  static const onSecondaryContainer   = verdeOscuro;
 
   // ── Verde mint (variante clara — badges, highlights) ─
-  static const mint      = Color(0xFF61DDAA);
-  static const mintLight = Color(0xFFE8FFF4);
-  static const mintDark  = Color(0xFF0B7A53);
+  static const mint      = Color(0xFF34D399);
+  static const mintLight = menta;
+  static const mintDark  = Color(0xFF065F46);
 
   // ── Warning (stock bajo, vencimientos próximos) ──────
   static const warning          = Color(0xFFF59E0B);

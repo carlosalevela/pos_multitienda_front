@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
-const _kGreen     = Color(0xFF006C49);
-const _kSurface   = Color(0xFFF7F9FB);
-const _kTextMuted = Color(0xFF76777D);
-const _kBorder    = Color(0xFFE0E3E5);
+const _kGreen     = Color(0xFF047857);
+const _kSurface   = Color(0xFFECFDF5);
+const _kTextMuted = Color(0xFF6B7A73);
+const _kBorder    = Color(0xFFD1FAE5);
 
 enum RangoFecha { hoy, semana, mes, custom }
 
@@ -431,7 +431,7 @@ class _FechaBox extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                     color: activo
                         ? _kGreen
-                        : const Color(0xFF1A1A2E))),
+                        : const Color(0xFF0F1A14))),
           ],
         ),
       ),

@@ -38,7 +38,7 @@ class ReporteKpis extends StatelessWidget {
             : const Color(0xFF546E7A);
 
     final netoColor = rep.totalNeto >= 0
-        ? const Color(0xFF1565C0)
+        ? const Color(0xFF0D9488)
         : const Color(0xFFC62828);
 
     final kpis = <KpiData>[
@@ -66,7 +66,7 @@ class ReporteKpis extends StatelessWidget {
         icon: Icons.receipt_long_rounded,
         label: 'Ventas',
         valor: '${rep.totalVentas}',
-        color: const Color(0xFF1976D2),
+        color: const Color(0xFF0D9488),
       ),
       KpiData(
         icon: Icons.trending_up_rounded,

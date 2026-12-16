@@ -22,7 +22,7 @@ import '../../../widgets/selector_cuenta_abono.dart';
 // Paleta — misma que clientes_screen.dart
 // ─────────────────────────────────────────────────────────────
 class _Pal {
-  static const teal        = Color(0xFF01696F);
+  static const teal        = Color(0xFF0D9488);
   static const tealSurface = Color(0xFFE8F4F5);
   static const bg          = Color(0xFFF2F5F7);
   static const ink         = Color(0xFF141C22);
@@ -32,7 +32,7 @@ class _Pal {
   static const danger      = Color(0xFFE03E3E);
 
   static const avatarPalette = [
-    [Color(0xFF01696F), Color(0xFF02A8B0)],
+    [Color(0xFF0D9488), Color(0xFF02A8B0)],
     [Color(0xFF5B4CF5), Color(0xFF8B7FF8)],
     [Color(0xFFD97706), Color(0xFFF59E0B)],
     [Color(0xFF059669), Color(0xFF34D399)],
@@ -241,7 +241,7 @@ class _ClienteDetalleSheetContentState
               return ListTile(
                 dense: true,
                 leading: const Icon(Icons.picture_as_pdf_rounded,
-                    color: Color(0xFF01696F), size: 20),
+                    color: Color(0xFF0D9488), size: 20),
                 title: Text('Abono ${i + 1}',
                     style: GoogleFonts.plusJakartaSans(
                         fontSize: 13, fontWeight: FontWeight.w600)),
@@ -564,7 +564,7 @@ extension _Movil on _ClienteDetalleSheetContentState {
       context:            context,
       isScrollControlled: true,
       backgroundColor:    Colors.transparent,
-      builder: (ctx) => _AbonarCreditoSheet(
+      builder: (ctx) => AbonarCreditoSheet(
         ventaId:        venta['id'] as int,
         numeroFactura:  '${venta['numero_factura'] ?? 'Venta ${venta['id']}'}',
         saldoPendiente: saldo,
@@ -2175,7 +2175,7 @@ class _TabCredito extends StatelessWidget {
       context:            context,
       isScrollControlled: true,
       backgroundColor:    Colors.transparent,
-      builder: (_) => _AbonarCreditoSheet(
+      builder: (_) => AbonarCreditoSheet(
         ventaId:        venta['id'] as int,
         numeroFactura:  venta['numero_factura'] as String,
         saldoPendiente: saldo,
@@ -2300,14 +2300,15 @@ class _CreditoCard extends StatelessWidget {
 }
 
 // ─── Sheet de abono a crédito ─────────────────────────────────
-class _AbonarCreditoSheet extends StatefulWidget {
+class AbonarCreditoSheet extends StatefulWidget {
   final int    ventaId;
   final String numeroFactura;
   final double saldoPendiente;
   final int?   tiendaId;
   final Future<void> Function(double monto, String metodo, int? cuenta) onAbonar;
 
-  const _AbonarCreditoSheet({
+  const AbonarCreditoSheet({
+    super.key,
     required this.ventaId,
     required this.numeroFactura,
     required this.saldoPendiente,
@@ -2316,10 +2317,10 @@ class _AbonarCreditoSheet extends StatefulWidget {
   });
 
   @override
-  State<_AbonarCreditoSheet> createState() => _AbonarCreditoSheetState();
+  State<AbonarCreditoSheet> createState() => _AbonarCreditoSheetState();
 }
 
-class _AbonarCreditoSheetState extends State<_AbonarCreditoSheet> {
+class _AbonarCreditoSheetState extends State<AbonarCreditoSheet> {
   final _montoCtrl = TextEditingController();
   String _metodo   = 'efectivo';
   bool   _loading  = false;
@@ -2610,7 +2611,7 @@ class _DeudaItem extends StatelessWidget {
     children: [
       Text(label,
           style: GoogleFonts.inter(
-              fontSize: 10, color: const Color(0xFF9CA3AF))),
+              fontSize: 10, color: const Color(0xFF6B7A73))),
       const SizedBox(height: 2),
       Text(valor,
           style: GoogleFonts.inter(

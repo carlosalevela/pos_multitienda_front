@@ -48,12 +48,12 @@ class _ProductoFormDialogState extends State<ProductoFormDialog> {
   bool _guardando = false;
 
   // ── Design tokens ──────────────────────────────────────
-  static const _text    = Color(0xFF191C1E);
-  static const _muted   = Color(0xFF45464D);
-  static const _muted2  = Color(0xFF76777D);
+  static const _text    = Color(0xFF0F1A14);
+  static const _muted   = Color(0xFF3F5249);
+  static const _muted2  = Color(0xFF6B7A73);
   static const _border  = Color(0xFFD4D6DD);
-  static const _surfLow = Color(0xFFF7F9FB);
-  static const _green   = Color(0xFF006C49);
+  static const _surfLow = Color(0xFFECFDF5);
+  static const _green   = Color(0xFF047857);
   static const _danger  = Color(0xFFBA1A1A);
   static const _warning = Color(0xFFF59E0B);
 
@@ -184,7 +184,7 @@ class _ProductoFormDialogState extends State<ProductoFormDialog> {
   static const _mVerde = Color(0xFF059669);
   static const _mTurq  = Color(0xFF0D9488);
   static const _mTinta = Color(0xFF0F172A);
-  static const _mGris  = Color(0xFF6B7280);
+  static const _mGris  = Color(0xFF4F5F57);
 
   TextStyle _tm({
     double size = 14,
@@ -570,7 +570,7 @@ class _ProductoFormDialogState extends State<ProductoFormDialog> {
       Container(
         width: 40, height: 40,
         decoration: BoxDecoration(
-          color: const Color(0xFF131B2E),
+          color: const Color(0xFF064E3B),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Icon(
@@ -599,7 +599,7 @@ class _ProductoFormDialogState extends State<ProductoFormDialog> {
         child: Container(
           width: 34, height: 34,
           decoration: BoxDecoration(
-            color: const Color(0xFFF2F4F6),
+            color: const Color(0xFFF0FDF8),
             borderRadius: BorderRadius.circular(8),
           ),
           child: const Icon(Icons.close_rounded, size: 18, color: _muted),
@@ -911,7 +911,7 @@ class _ProductoFormDialogState extends State<ProductoFormDialog> {
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
                 borderSide: const BorderSide(
-                    color: Color(0xFF131B2E), width: 1.5),
+                    color: Color(0xFF064E3B), width: 1.5),
               ),
               errorBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),

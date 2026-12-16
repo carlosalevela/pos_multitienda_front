@@ -100,7 +100,7 @@ class _SelectorProductoFieldState extends State<SelectorProductoField> {
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
               borderSide:
-                  const BorderSide(color: Color(0xFF01696F), width: 1.5),
+                  const BorderSide(color: Color(0xFF0D9488), width: 1.5),
             ),
           ),
           style: GoogleFonts.poppins(fontSize: 14),

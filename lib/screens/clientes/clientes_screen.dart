@@ -17,19 +17,24 @@ import 'widgets/cliente_detalle_sheet.dart';
 import 'widgets/alertas_badge.dart';
 import 'widgets/cliente_contacto.dart';
 import 'widgets/clientes_movil.dart';
+import 'pc/clientes_escritorio.dart';
+import '../pos/pos_screen.dart' show PosScreen;
 
-const _teal        = Color(0xFF006C49);
-const _tealBg      = Color(0xFFE8FFF4);
+const _teal        = Color(0xFF047857);
+const _tealBg      = Color(0xFFECFDF5);
 const _danger      = Color(0xFFBA1A1A);
-const _bg          = Color(0xFFF7F9FB);
+const _bg          = Color(0xFFECFDF5);
 const _surface     = Colors.white;
-const _border      = Color(0xFFE0E3E5);
-const _textPrimary = Color(0xFF191C1E);
-const _textMuted   = Color(0xFF76777D);
+const _border      = Color(0xFFD1FAE5);
+const _textPrimary = Color(0xFF0F1A14);
+const _textMuted   = Color(0xFF6B7A73);
 
 class ClientesScreen extends StatefulWidget {
   final bool esAdminOSupervisor;
-  const ClientesScreen({super.key, required this.esAdminOSupervisor});
+
+  /// Para «Venderle»: lleva al POS con el cliente ya puesto.
+  final void Function(String screen)? onNavigate;
+  const ClientesScreen({super.key, required this.esAdminOSupervisor, this.onNavigate});
 
   @override
   State<ClientesScreen> createState() => _ClientesScreenState();
@@ -338,6 +343,8 @@ class _ClientesScreenState extends State<ClientesScreen> {
         ),
       );
     }
+    if (isWide) return _escritorio(prov, auth);
+
     final content = Column(children: [
       _buildHeader(prov, auth.esSuperadmin, lista.length),
       if (prov.error != null)
@@ -391,6 +398,58 @@ class _ClientesScreenState extends State<ClientesScreen> {
         ),
       ]),
     );
+  }
+
+  // ── Computador ─────────────────────────────────────────
+
+  Widget _escritorio(ClienteProvider prov, AuthProvider auth) {
+    Widget? selector;
+    if (widget.esAdminOSupervisor) {
+      selector = Row(children: [
+        if (auth.esSuperadmin) ...[
+          Expanded(child: _buildEmpresaDropdown()),
+          const SizedBox(width: 8),
+        ],
+        Expanded(child: _buildTiendaDropdown()),
+      ]);
+    }
+    return Scaffold(
+      backgroundColor: _bg,
+      body: ClientesEscritorio(
+        clientes:       prov.clientes,
+        cargando:       prov.cargando,
+        error:          prov.error,
+        buscador:       _searchCtrl,
+        onBuscar:       _buscar,
+        tiendaNombre:   _nombreTienda,
+        tiendaId:       _tiendaActual,
+        selectorTienda: selector,
+        esAdmin:        widget.esAdminOSupervisor,
+        onRefrescar:    () => _cargarClientes(_tiendaActual),
+        onVenderle: widget.onNavigate == null
+            ? null
+            : (c) {
+                PosScreen.clienteAlEntrar = c;
+                widget.onNavigate!('pos');
+              },
+        onDesactivar: widget.esAdminOSupervisor ? _desactivarSinPreguntar : null,
+        onReactivar:  widget.esAdminOSupervisor ? _reactivar : null,
+      ),
+    );
+  }
+
+  /// La pantalla del computador ya preguntó.
+  Future<bool> _desactivarSinPreguntar(Cliente c) async {
+    final prov    = context.read<ClienteProvider>();
+    final success = await prov.desactivarCliente(c.id);
+    if (!mounted) return success;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content:         Text(success ? '${c.nombreCompleto} quedó inactivo' : (prov.error ?? 'No se pudo desactivar')),
+      backgroundColor: success ? _teal : _danger,
+      behavior:        SnackBarBehavior.floating,
+      width:           420,
+    ));
+    return success;
   }
 
   // ── Header ─────────────────────────────────────────────

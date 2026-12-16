@@ -9,26 +9,27 @@ import '../../../models/sesion_historial.dart';
 import '../../../providers/config_provider.dart';
 import '../../../services/caja_service.dart';
 import '../../../services/registro_diario_builder.dart';
+import 'detalle_cierre_pc.dart';
 import 'pdf/cierre_pdf.dart';
 import 'registro_movimiento_diario.dart';
 
 // ── Palette (Enterprise POS – DESIGN.md) ─────────────────
-const _cGreen     = Color(0xFF006C49);
-const _cGreenCont = Color(0xFF6CF8BB);
-const _cGreenText = Color(0xFF00714D);
-const _cNavy      = Color(0xFF131B2E);
+const _cGreen     = Color(0xFF047857);
+const _cGreenCont = Color(0xFF6EE7B7);
+const _cGreenText = Color(0xFF047857);
+const _cNavy      = Color(0xFF064E3B);
 const _cNavyMuted = Color(0xFF7C839B);
 const _cRed       = Color(0xFFBA1A1A);
 const _cRedCont   = Color(0xFFFFDAD6);
 const _cRedText   = Color(0xFF93000A);
-const _cOnSurf    = Color(0xFF191C1E);
-const _cOnVar     = Color(0xFF45464D);
-const _cOutline   = Color(0xFF76777D);
-const _cOutVar    = Color(0xFFC6C6CD);
+const _cOnSurf    = Color(0xFF0F1A14);
+const _cOnVar     = Color(0xFF3F5249);
+const _cOutline   = Color(0xFF6B7A73);
+const _cOutVar    = Color(0xFFA7F3D0);
 const _cWhite     = Color(0xFFFFFFFF);
-const _cSurface   = Color(0xFFF7F9FB);
-const _cSurfLow   = Color(0xFFF2F4F6);
-const _cSurfHigh  = Color(0xFFE6E8EA);
+const _cSurface   = Color(0xFFECFDF5);
+const _cSurfLow   = Color(0xFFF0FDF8);
+const _cSurfHigh  = Color(0xFFD1FAE5);
 
 // ── Formatters ────────────────────────────────────────────
 final _numFmt = NumberFormat('#,##0.00', 'en_US');
@@ -106,7 +107,27 @@ List<_Mov> _buildMovs(SesionHistorial s) {
 
 class DetalleCierreSheet extends StatefulWidget {
   final SesionHistorial sesion;
-  const DetalleCierreSheet({super.key, required this.sesion});
+  /// En el computador se ve como pantalla grande (DetalleCierrePc).
+  final bool pc;
+  const DetalleCierreSheet({super.key, required this.sesion, this.pc = false});
+
+  /// Abre el resumen del cierre: ventana grande en el computador, hoja de
+  /// abajo en el celular.
+  static Future<void> mostrar(BuildContext context, SesionHistorial sesion) {
+    if (MediaQuery.of(context).size.width >= 900) {
+      return showDialog<void>(
+        context: context,
+        barrierColor: const Color(0x73062A1E),
+        builder: (_) => DetalleCierreSheet(sesion: sesion, pc: true),
+      );
+    }
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => DetalleCierreSheet(sesion: sesion),
+    );
+  }
 
   @override
   State<DetalleCierreSheet> createState() => _DetalleCierreSheetState();
@@ -155,7 +176,7 @@ class _DetalleCierreSheetState extends State<DetalleCierreSheet> {
             Container(
               padding: const EdgeInsets.fromLTRB(20, 14, 8, 14),
               decoration: const BoxDecoration(
-                color: Color(0xFF131B2E),
+                color: Color(0xFF064E3B),
                 borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
               ),
               child: Row(children: [
@@ -230,6 +251,17 @@ class _DetalleCierreSheetState extends State<DetalleCierreSheet> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.pc) {
+      return DetalleCierrePc(
+        sesion: sesion,
+        cargando: _loadingFull,
+        enviandoWa: _enviandoWa,
+        onFormato: _mostrarRegistro,
+        onWhatsApp: _enviarWhatsApp,
+        onPdf: () => exportarCierrePDF(sesion,
+            tipoPapel: context.read<ConfigProvider>().tipoPapel, context: context),
+      );
+    }
     final esExacto   = sesion.diferencia.abs() < 0.01;
     final esPositivo = sesion.diferencia >= 0;
 

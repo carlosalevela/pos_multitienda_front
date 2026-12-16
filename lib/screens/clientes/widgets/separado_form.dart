@@ -25,7 +25,7 @@ import '../../../widgets/common/escaneo_productos.dart';
 
 // ── Paleta del sistema de diseño ─────────────────────────────
 const _kGreen     = Color(0xFF10B981);   // emerald
-const _kGreenDark = Color(0xFF0B7A53);   // verde oscuro para texto/iconos
+const _kGreenDark = Color(0xFF065F46);   // verde oscuro para texto/iconos
 const _kDark      = Color(0xFF0F172A);
 const _kCard      = Colors.white;
 const _kBorder    = Color(0xFFE2E8F0);

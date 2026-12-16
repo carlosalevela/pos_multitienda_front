@@ -14,7 +14,7 @@ import '../../../services/recibo_pdf_service.dart';
 import '../../../services/windows_printer_service.dart';
 import 'reporte_utils.dart';
 
-const _kVerde = Color(0xFF006C49);
+const _kVerde = Color(0xFF047857);
 
 class ReporteDetalleDialog extends StatefulWidget {
   final Map<String, dynamic> detalle;
@@ -65,6 +65,24 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
     double montoBono    = 0;
     double faltanteBono = 0;
     double efeRecibido  = montoRecibido;
+    // Pago mixto: lo de efectivo y lo otro (transferencia o tarjeta).
+    double mixtoEfe   = 0;
+    double mixtoOtro  = 0;
+    String metodoOtro = 'transferencia';
+    if (metodoPago == 'mixto') {
+      for (final p in pagosR) {
+        final m = p['metodo']?.toString() ?? '';
+        final v = double.tryParse(p['monto']?.toString() ?? '0') ?? 0;
+        if (m == 'efectivo') {
+          mixtoEfe += v;
+        } else {
+          mixtoOtro += v;
+          metodoOtro = m;
+        }
+      }
+    }
+    // La fecha de la venta, no la de hoy.
+    final fechaVenta = DateTime.tryParse(detalle['created_at']?.toString() ?? '');
     if (metodoPago.startsWith('bono')) {
       for (final p in pagosR) {
         final m = p['metodo']?.toString() ?? '';
@@ -103,6 +121,8 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
           nit: config.nit, direccion: config.direccion, telefono: config.telefono,
           clienteNombre: cliente, paperSize: paperSize,
           montoBono: montoBono, faltanteBono: faltanteBono,
+          montoEfectivo: mixtoEfe, montoTarjeta: mixtoOtro, metodoOtro: metodoOtro,
+          fecha: fechaVenta,
           esCopia: true,
         );
         await ThermalPrinterService.printBytes(thermalDevice, bytes);
@@ -121,6 +141,8 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
           nit: config.nit, direccion: config.direccion, telefono: config.telefono,
           clienteNombre: cliente, paperSize: paperSize,
           montoBono: montoBono, faltanteBono: faltanteBono,
+          montoEfectivo: mixtoEfe, montoTarjeta: mixtoOtro, metodoOtro: metodoOtro,
+          fecha: fechaVenta,
           esCopia: true,
         );
         await WindowsPrinterService.printRaw(bytes);
@@ -229,7 +251,7 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
             decoration: const BoxDecoration(
               color: Color(0xFFF8FBF9),
               borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-              border: Border(bottom: BorderSide(color: Color(0xFFE6E8EA))),
+              border: Border(bottom: BorderSide(color: Color(0xFFD1FAE5))),
             ),
             child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
               Container(
@@ -252,7 +274,7 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
                   if (fechaStr.isNotEmpty)
                     Text(fechaStr,
                         style: GoogleFonts.poppins(
-                            color: const Color(0xFF9CA3AF), fontSize: 11)),
+                            color: const Color(0xFF6B7A73), fontSize: 11)),
                 ],
               )),
               const SizedBox(width: 10),
@@ -270,9 +292,9 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
               _seccion('Información de la venta'),
               Container(
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF7F9FB),
+                  color: const Color(0xFFECFDF5),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE6E8EA)),
+                  border: Border.all(color: const Color(0xFFD1FAE5)),
                 ),
                 child: Column(children: [
                   _filaInfo(Icons.person_rounded,   'Cliente',        cliente),
@@ -296,7 +318,7 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE6E8EA)),
+                  border: Border.all(color: const Color(0xFFD1FAE5)),
                 ),
                 child: Column(children: [
                   if (descuento > 0) ...[
@@ -309,7 +331,7 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
                             color: Colors.orange.shade700),
                       ]),
                     ),
-                    const Divider(height: 1, color: Color(0xFFE6E8EA)),
+                    const Divider(height: 1, color: Color(0xFFD1FAE5)),
                   ],
                   // TOTAL destacado
                   Container(
@@ -332,7 +354,7 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
                               color: _kVerde)),
                     ]),
                   ),
-                  const Divider(height: 1, color: Color(0xFFE6E8EA)),
+                  const Divider(height: 1, color: Color(0xFFD1FAE5)),
                   // Pago recibido / vuelto
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
@@ -366,13 +388,13 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
                           final saldoDespues = double.tryParse(bi['saldo_despues']?.toString() ?? '0') ?? 0;
                           final codigo       = bi['codigo']?.toString() ?? '';
                           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            const Divider(height: 12, color: Color(0xFFE6E8EA)),
+                            const Divider(height: 12, color: Color(0xFFD1FAE5)),
                             if (codigo.isNotEmpty)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 4),
                                 child: Text('Bono: $codigo',
                                     style: GoogleFonts.poppins(
-                                        fontSize: 11, color: const Color(0xFF6B7280))),
+                                        fontSize: 11, color: const Color(0xFF4F5F57))),
                               ),
                             _filaTotal('Saldo restante bono', saldoDespues,
                                 color: Colors.blue.shade700),
@@ -391,7 +413,7 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
                                 padding: const EdgeInsets.only(bottom: 6),
                                 child: Text('Bono: $codigo',
                                     style: GoogleFonts.poppins(
-                                        fontSize: 11, color: const Color(0xFF6B7280))),
+                                        fontSize: 11, color: const Color(0xFF4F5F57))),
                               ),
                             _filaTotal('Bono utilizado', montoUsado),
                             const SizedBox(height: 4),
@@ -472,7 +494,7 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFE6E8EA)),
+                        border: Border.all(color: const Color(0xFFD1FAE5)),
                       ),
                       child: Row(children: [
                         Expanded(child: Column(
@@ -487,7 +509,7 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
                               Text('$cantStr uds × \$${fmtNum(precioUnit)}',
                                   style: GoogleFonts.poppins(
                                       fontSize: 11,
-                                      color: const Color(0xFF76777D))),
+                                      color: const Color(0xFF6B7A73))),
                               if (descItem > 0) ...[
                                 const SizedBox(width: 6),
                                 Text('−\$${fmtNum(descItem)} desc.',
@@ -516,7 +538,7 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
           Container(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
             decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: Color(0xFFE6E8EA))),
+              border: Border(top: BorderSide(color: Color(0xFFD1FAE5))),
             ),
             child: Row(children: [
               Expanded(child: TextButton(
@@ -525,12 +547,12 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
                   padding: const EdgeInsets.symmetric(vertical: 13),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
-                      side: const BorderSide(color: Color(0xFFE6E8EA))),
+                      side: const BorderSide(color: Color(0xFFD1FAE5))),
                 ),
                 child: Text('Cerrar',
                     style: GoogleFonts.poppins(
                         fontWeight: FontWeight.w500,
-                        color: const Color(0xFF45464D))),
+                        color: const Color(0xFF3F5249))),
               )),
               if (estado != 'anulada') ...[
                 const SizedBox(width: 10),
@@ -562,7 +584,7 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
     child: Text(titulo.toUpperCase(),
         style: GoogleFonts.poppins(
             fontSize: 10, fontWeight: FontWeight.w700,
-            color: const Color(0xFF9CA3AF), letterSpacing: .9)),
+            color: const Color(0xFF6B7A73), letterSpacing: .9)),
   );
 
   Widget _divFila() => const Divider(
@@ -577,7 +599,7 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
         flex: 5,
         child: Text(label,
             style: GoogleFonts.poppins(
-                fontSize: 12, color: const Color(0xFF9CA3AF))),
+                fontSize: 12, color: const Color(0xFF6B7A73))),
       ),
       Expanded(
         flex: 6,
@@ -597,11 +619,11 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
           style: GoogleFonts.poppins(
               fontSize: size,
               fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
-              color: color ?? const Color(0xFF45464D)))),
+              color: color ?? const Color(0xFF3F5249)))),
       Text('${valor < 0 ? '−' : ''}\$${fmtNum(valor.abs())}',
           style: GoogleFonts.poppins(
               fontSize: size,
               fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
-              color: color ?? const Color(0xFF191C1E))),
+              color: color ?? const Color(0xFF0F1A14))),
     ]);
 }

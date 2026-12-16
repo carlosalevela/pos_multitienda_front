@@ -19,16 +19,16 @@ enum _PeriodoFlujo { semana, mes, custom }
 
 // Paleta del computador (la de la tarjeta de Caja).
 class _F {
-  static const fondo   = Color(0xFFF7F9FB);
-  static const borde   = Color(0xFFE0E3E5);
-  static const linea   = Color(0xFFECEEF0);
-  static const tinta   = Color(0xFF191C1E);
-  static const texto   = Color(0xFF45464D);
-  static const tenue   = Color(0xFF76777D);
-  static const verde   = Color(0xFF006C49);
-  static const verdeBg = Color(0xFFE8FFF4);
-  static const mint    = Color(0xFF6CF8BB);
-  static const noche   = Color(0xFF131B2E);
+  static const fondo   = Color(0xFFECFDF5);
+  static const borde   = Color(0xFFD1FAE5);
+  static const linea   = Color(0xFFD1FAE5);
+  static const tinta   = Color(0xFF0F1A14);
+  static const texto   = Color(0xFF3F5249);
+  static const tenue   = Color(0xFF6B7A73);
+  static const verde   = Color(0xFF047857);
+  static const verdeBg = Color(0xFFECFDF5);
+  static const mint    = Color(0xFF6EE7B7);
+  static const noche   = Color(0xFF064E3B);
   static const nocheTx = Color(0xFFBEC6E0);
   static const rojo    = Color(0xFFBA1A1A);
   static const rojoOs  = Color(0xFF93000A);
@@ -450,7 +450,7 @@ class _TabFlujoCajaState extends State<TabFlujoCaja> {
             ])),
             Container(
               padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(color: const Color(0xFFF2F4F6), borderRadius: BorderRadius.circular(9)),
+              decoration: BoxDecoration(color: const Color(0xFFF0FDF8), borderRadius: BorderRadius.circular(9)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 _orden('Descuadres primero', _descuadres, () => setState(() => _descuadres = true)),
                 _orden('Por fecha', !_descuadres, () => setState(() => _descuadres = false)),

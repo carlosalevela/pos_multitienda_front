@@ -69,7 +69,7 @@ class EmpresaDetailPanel extends StatelessWidget {
                 style: GoogleFonts.poppins(
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
-                  color: const Color(0xFF1A1A2E),
+                  color: const Color(0xFF0F1A14),
                 ),
               ),
               const SizedBox(height: 6),
@@ -176,7 +176,7 @@ class EmpresaDetailPanel extends StatelessWidget {
                   style: GoogleFonts.poppins(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: const Color(0xFF1A1A2E),
+                    color: const Color(0xFF0F1A14),
                   ),
                 ),
                 Text(

@@ -15,7 +15,7 @@ Widget rangePickerDialog(BuildContext ctx, Widget child) {
             primary:    AppColors.secondary,
             onPrimary:  Colors.white,
             surface:    Colors.white,
-            onSurface:  Color(0xFF1A1A2E),
+            onSurface:  Color(0xFF0F1A14),
           ),
           textButtonTheme: TextButtonThemeData(
             style: TextButton.styleFrom(

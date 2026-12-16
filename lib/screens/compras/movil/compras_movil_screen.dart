@@ -90,7 +90,7 @@ class _ComprasMovilScreenState extends State<ComprasMovilScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(t), behavior: SnackBarBehavior.floating,
-      backgroundColor: error ? CM.rojo : const Color(0xFF006C49),
+      backgroundColor: error ? CM.rojo : const Color(0xFF047857),
     ));
   }
 

@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../utils/file_downloader.dart';
 import '../../utils/numero_excel.dart';
@@ -31,9 +32,16 @@ import 'widgets/codigos_repetidos.dart';
 import 'cuadre/cuadre_inventario.dart';
 import 'reorganizar/reorganizar_inventario.dart';
 import 'package:file_picker/file_picker.dart';
+import '../admin_inicio/dock_escritorio.dart' show IconoModulo;
+import '../../utils/categoria_visual.dart';
+
+part 'inventario_escritorio.dart';
 
 class InventarioScreen extends StatefulWidget {
-  const InventarioScreen({super.key});
+  /// Para ir a otro módulo (p. ej. «Hacer pedido de compra» → Compras).
+  final void Function(String modulo)? onNavigate;
+
+  const InventarioScreen({super.key, this.onNavigate});
 
   @override
   State<InventarioScreen> createState() => _InventarioScreenState();
@@ -58,12 +66,6 @@ class _InventarioScreenState extends State<InventarioScreen>
   double? _filtPrecioMax;
   String? _filtAlerta; // null | 'bajo' | 'agotado' | 'con_averias'
   String  _filtOrden = 'nombre'; // ordenesInventario (celular y computador)
-  bool get _hayFiltrosActivos =>
-      _filtCategoriaId != null ||
-      _filtPrecioMin   != null ||
-      _filtPrecioMax   != null ||
-      _filtAlerta      != null;
-
   // Insights panel data
   Map<String, dynamic>?      _dashboard;
   List<Map<String, dynamic>> _topProductos     = [];
@@ -71,6 +73,17 @@ class _InventarioScreenState extends State<InventarioScreen>
   List<Map<String, dynamic>> _alertasAgotado   = [];
   List<Map<String, dynamic>> _alertasBajo      = [];
   bool                       _cargandoInsights = false;
+  List<Map<String, dynamic>> _topMes           = []; // más vendidos del mes (computador)
+
+  // Computador: cuántos productos hay por categoría (sin filtros) y si la
+  // lista ya llegó al final (para quitar «Baja para ver más»).
+  Map<int?, int> _conteoCat   = {};
+  int            _conteoTotal = 0;
+  bool           _ieAlFinal   = false;
+
+  /// setState para el archivo del computador (las extensiones no pueden
+  /// llamarlo directamente).
+  void _rehacer(VoidCallback f) => setState(f);
 
   // Cajero panel data
   List<Separado> _separadosActivos   = [];
@@ -86,22 +99,19 @@ class _InventarioScreenState extends State<InventarioScreen>
 
   // KPI carrusel (móvil)
   final PageController _kpiPageCtrl = PageController(viewportFraction: 0.46);
-  int _kpiPage = 0;
-
   // ── Design tokens ──────────────────────────────────────
-  static const _bg       = Color(0xFFF7F9FB);
   static const _surface  = Colors.white;
-  static const _border   = Color(0xFFC6C6CD);
-  static const _text     = Color(0xFF191C1E);
-  static const _muted    = Color(0xFF45464D);
-  static const _muted2   = Color(0xFF76777D);
-  static const _green    = Color(0xFF006C49);
-  static const _greenBg  = Color(0xFF6CF8BB);
+  static const _border   = Color(0xFFA7F3D0);
+  static const _text     = Color(0xFF0F1A14);
+  static const _muted    = Color(0xFF3F5249);
+  static const _muted2   = Color(0xFF6B7A73);
+  static const _green    = Color(0xFF047857);
+  static const _greenBg  = Color(0xFF6EE7B7);
   static const _danger   = Color(0xFFBA1A1A);
   static const _dangerBg = Color(0xFFFFDAD6);
   static const _warning  = Color(0xFFF59E0B);
-  static const _surfLow  = Color(0xFFF2F4F6);
-  static const _surfHigh = Color(0xFFE6E8EA);
+  static const _surfLow  = Color(0xFFF0FDF8);
+  static const _surfHigh = Color(0xFFD1FAE5);
 
   TextStyle _t({
     double size = 14,
@@ -153,6 +163,8 @@ class _InventarioScreenState extends State<InventarioScreen>
       }
       _cargarInsights();
       if (auth.rol == 'cajero') _cargarPanelCajero();
+      if (!mounted) return;
+      if (inv.categorias.isEmpty) inv.cargarCategorias(tiendaId: _tiendaActiva);
     });
   }
 
@@ -236,9 +248,15 @@ class _InventarioScreenState extends State<InventarioScreen>
       final results = await Future.wait([
         _service.getDashboard(tiendaId: _tiendaActiva, empresaId: _empresaActiva),
         _service.getTopProductos(tiendaId: _tiendaActiva, limite: 5),
-        _service.getMovimientosRecientes(tiendaId: _tiendaActiva, limite: 8),
+        // Hartos: en el computador el cajero ve el resumen de todo el día.
+        _service.getMovimientosRecientes(tiendaId: _tiendaActiva, limite: 120),
         _service.getInventario(tiendaId: _tiendaActiva, alerta: 'agotado'),
         _service.getInventario(tiendaId: _tiendaActiva, alerta: 'bajo'),
+        _service.getTopProductos(
+          tiendaId: _tiendaActiva,
+          limite: 5,
+          fechaIni: DateFormat('yyyy-MM-dd').format(DateTime(DateTime.now().year, DateTime.now().month)),
+        ),
       ]);
       if (!mounted) return;
       setState(() {
@@ -250,6 +268,8 @@ class _InventarioScreenState extends State<InventarioScreen>
         _alertasAgotado = (results[3]['data'] as List?)
                 ?.cast<Map<String, dynamic>>() ?? [];
         _alertasBajo    = (results[4]['data'] as List?)
+                ?.cast<Map<String, dynamic>>() ?? [];
+        _topMes         = (results[5]['data'] as List?)
                 ?.cast<Map<String, dynamic>>() ?? [];
         _cargandoInsights = false;
       });
@@ -272,34 +292,10 @@ class _InventarioScreenState extends State<InventarioScreen>
     if (mounted) setState(() => _cargandoCajeroPanel = false);
   }
 
-  Color _avatarColor(String nombre) {
-    const cols = [
-      Color(0xFF6366F1), Color(0xFF0891B2), Color(0xFF059669),
-      Color(0xFFD97706), Color(0xFFDC2626), Color(0xFF7C3AED),
-      Color(0xFF0284C7), Color(0xFF16A34A),
-    ];
-    if (nombre.isEmpty) return cols[0];
-    return cols[nombre.codeUnitAt(0) % cols.length];
-  }
-
   String _formatNum(double v) {
     if (v >= 1000000) return '${(v / 1000000).toStringAsFixed(1)}M';
     if (v >= 1000)    return '${(v / 1000).toStringAsFixed(1)}k';
     return v.toStringAsFixed(0);
-  }
-
-  String _tiempoRelativo(String? iso) {
-    if (iso == null) return '';
-    try {
-      final dt   = DateTime.parse(iso).toLocal();
-      final diff = DateTime.now().difference(dt);
-      if (diff.inMinutes < 60)  return 'hace ${diff.inMinutes}m';
-      if (diff.inHours   < 24)  return 'hace ${diff.inHours}h';
-      if (diff.inDays    < 7)   return 'hace ${diff.inDays}d';
-      return '${dt.day}/${dt.month}';
-    } catch (_) {
-      return '';
-    }
   }
 
   // ══════════════════════════════════════════════════════
@@ -711,79 +707,8 @@ class _InventarioScreenState extends State<InventarioScreen>
 
     return FadeTransition(
       opacity: _fadeAnim,
-      child: Container(
-        color: _bg,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildHeader(esCajero, esAdmin, inv),
-              const SizedBox(height: 14),
-              if (puedeGestionar)
-                const AvisoCodigosRepetidos(margen: EdgeInsets.only(bottom: 12)),
-              if (esAdmin && _tiendas.isNotEmpty) ...[
-                _selectorTienda(),
-                const SizedBox(height: 12),
-              ],
-              LayoutBuilder(
-                builder: (_, c) => c.maxWidth < 580
-                    ? _buildKPICarousel(inv.productos, esCajero: esCajero)
-                    : _buildKPIGrid(inv.productos, esCajero: esCajero),
-              ),
-              const SizedBox(height: 10),
-              _buildAlertaBanner(),
-              const SizedBox(height: 10),
-              _buildToolbar(esCajero, inv),
-              const SizedBox(height: 12),
-              if (inv.successMsg != null)
-                _banner(inv.successMsg!,
-                    isError: false, onClose: inv.limpiarMensajes),
-              if (inv.errorMsg != null)
-                _banner(inv.errorMsg!,
-                    isError: true, onClose: inv.limpiarMensajes),
-              Expanded(
-                child: LayoutBuilder(builder: (_, constraints) {
-                  final mostrarPanel = constraints.maxWidth >= 780;
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // ── Tabla principal ──────────────────
-                      Expanded(
-                        flex: 3,
-                        child: inv.cargando
-                            ? _loadingState()
-                            : inv.productos.isEmpty
-                                ? _emptyState(esCajero)
-                                : constraints.maxWidth < 580
-                                    ? _buildListaMobile(ordenarProductos(inv.productos, _filtOrden), esCajero, esAdmin, inv)
-                                    : _buildTabla(ordenarProductos(inv.productos, _filtOrden), esCajero, esAdmin, inv),
-                      ),
-                      // ── Panel insights (admin/supervisor) ─
-                      if (puedeGestionar && mostrarPanel) ...[
-                        const SizedBox(width: 16),
-                        SizedBox(
-                          width: 280,
-                          child: _buildInsightsPanel(),
-                        ),
-                      ],
-                      // ── Panel turno (cajero) ──────────────
-                      if (esCajero && mostrarPanel) ...[
-                        const SizedBox(width: 16),
-                        SizedBox(
-                          width: 280,
-                          child: _buildCajeroPanel(inv.productos),
-                        ),
-                      ],
-                    ],
-                  );
-                }),
-              ),
-              const SizedBox(height: 16),
-            ],
-          ),
-        ),
-      ),
+      child: _escritorio(inv,
+          esCajero: esCajero, esAdmin: esAdmin, puedeGestionar: puedeGestionar),
     );
   }
 
@@ -1201,617 +1126,15 @@ class _InventarioScreenState extends State<InventarioScreen>
   // ══════════════════════════════════════════════════════
   // HEADER
   // ══════════════════════════════════════════════════════
-  Widget _buildHeader(
-      bool esCajero, bool esAdmin, InventarioProvider inv) {
-    return LayoutBuilder(builder: (_, c) {
-      final iconBox = Container(
-        width: 46, height: 46,
-        decoration: BoxDecoration(
-          color: const Color(0xFF131B2E),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: const Icon(Icons.inventory_2_rounded,
-            color: Colors.white, size: 22),
-      );
-
-      final titleCol = Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Control de Inventario',
-                style: _t(size: 20, weight: FontWeight.w700,
-                    letterSpacing: -0.3)),
-            const SizedBox(height: 2),
-            Text(
-              esAdmin
-                  ? 'Vista general · ${_tiendas.isEmpty ? 'Cargando…' : _nombreTiendaActual()}'
-                  : 'Supervisa existencias, precios y disponibilidad',
-              style: _t(size: 13, color: _muted),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-      );
-
-      // En móvil (< 600px) los botones colapsan a un PopupMenuButton
-      if (!esCajero && c.maxWidth < 600) {
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            iconBox,
-            const SizedBox(width: 14),
-            titleCol,
-            if (Platform.isAndroid)
-              IconButton(
-                icon: Icon(
-                  Icons.qr_code_scanner_rounded,
-                  color: _scanActivo ? _green : _muted2,
-                ),
-                tooltip: 'Escanear código de barras',
-                onPressed: _abrirCameraScanner,
-              ),
-            PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert_rounded),
-              onSelected: (v) {
-                if (v == 'exportar' && !_exportando) _exportarExcel();
-                if (v == 'importar' && _tiendaActiva != null) _abrirImportarExcel(inv);
-                if (v == 'averias') _abrirAverias();
-                if (v == 'nuevo') _abrirFormulario(context, inv);
-                if (v == 'reorganizar') _abrirReorganizar();
-              },
-              itemBuilder: (_) => [
-                if (esAdmin)
-                  const PopupMenuItem(
-                    value: 'reorganizar',
-                    child: Row(children: [
-                      Icon(Icons.call_split_rounded, size: 16),
-                      SizedBox(width: 8),
-                      Text('Reorganizar (plantilla)'),
-                    ]),
-                  ),
-                PopupMenuItem(
-                  value: 'exportar',
-                  child: Row(children: [
-                    Icon(Icons.download_rounded, size: 16,
-                        color: _exportando ? Colors.grey : null),
-                    const SizedBox(width: 8),
-                    Text(_exportando ? 'Exportando…' : 'Exportar Excel'),
-                  ]),
-                ),
-                PopupMenuItem(
-                  value: 'importar',
-                  child: Row(children: [
-                    Icon(Icons.table_chart_rounded, size: 16,
-                        color: _tiendaActiva == null ? Colors.grey : null),
-                    const SizedBox(width: 8),
-                    const Text('Importar Excel'),
-                  ]),
-                ),
-                const PopupMenuItem(
-                  value: 'averias',
-                  child: Row(children: [
-                    Icon(Icons.warning_amber_rounded, size: 16),
-                    SizedBox(width: 8),
-                    Text('Averías'),
-                  ]),
-                ),
-                const PopupMenuItem(
-                  value: 'nuevo',
-                  child: Row(children: [
-                    Icon(Icons.add_rounded, size: 16),
-                    SizedBox(width: 8),
-                    Text('Nuevo producto'),
-                  ]),
-                ),
-              ],
-            ),
-          ],
-        );
-      }
-
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          iconBox,
-          const SizedBox(width: 14),
-          titleCol,
-          if (esAdmin) ...[
-            _btnSecundario(
-              icon:  Icons.fact_check_rounded,
-              label: 'Cuadre',
-              onTap: _abrirCuadre,
-            ),
-            const SizedBox(width: 10),
-            _btnSecundario(
-              icon:  Icons.call_split_rounded,
-              label: 'Reorganizar',
-              onTap: _abrirReorganizar,
-            ),
-            const SizedBox(width: 10),
-          ],
-          if (!esCajero) ...[
-            _btnSecundario(
-              icon:  Icons.download_rounded,
-              label: _exportando ? 'Exportando…' : 'Exportar Excel',
-              onTap: _exportando ? null : _exportarExcel,
-            ),
-            const SizedBox(width: 10),
-            _btnSecundario(
-              icon:  Icons.table_chart_rounded,
-              label: 'Importar Excel',
-              onTap: _tiendaActiva != null ? () => _abrirImportarExcel(inv) : null,
-            ),
-            const SizedBox(width: 10),
-            _btnSecundario(
-              icon:  Icons.warning_amber_rounded,
-              label: 'Averías',
-              onTap: () => _abrirAverias(),
-            ),
-            const SizedBox(width: 10),
-            _btnPrimario(
-              icon:  Icons.add_rounded,
-              label: 'Nuevo producto',
-              onTap: () => _abrirFormulario(context, inv),
-            ),
-          ],
-        ],
-      );
-    });
-  }
-
   // ══════════════════════════════════════════════════════
   // SELECTOR TIENDA
   // ══════════════════════════════════════════════════════
-  Widget _selectorTienda() => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-    decoration: BoxDecoration(
-      color: _surface,
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: _border),
-    ),
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(children: [
-        _chipTienda(id: null, nombre: 'Todas',
-            icono: Icons.store_mall_directory_rounded),
-        const SizedBox(width: 8),
-        ..._tiendas.asMap().entries.map((e) {
-          final t = e.value;
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: _chipTienda(
-              id:     t['id'] as int,
-              nombre: t['nombre'] as String? ?? 'Tienda',
-              icono:  Icons.store_rounded,
-            ),
-          );
-        }),
-      ]),
-    ),
-  );
-
-  Widget _chipTienda({
-    required int?    id,
-    required String  nombre,
-    required IconData icono,
-  }) {
-    final sel = _tiendaFiltro == id;
-    return GestureDetector(
-      onTap: () => _seleccionarTienda(id),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color:  sel ? _greenBg  : _surfLow,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: sel ? _green : Colors.transparent),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icono, size: 14, color: sel ? _green : _muted2),
-          const SizedBox(width: 7),
-          Text(nombre, style: _t(size: 12, weight: FontWeight.w600,
-              color: sel ? _green : _muted)),
-        ]),
-      ),
-    );
-  }
-
   // ══════════════════════════════════════════════════════
   // KPI GRID
   // ══════════════════════════════════════════════════════
-  Widget _buildKPIGrid(List<Producto> productos, {bool esCajero = false}) {
-    final d          = _dashboard;
-    final valorTotal = d != null
-        ? _toDouble(d['total_valor_inventario'])
-        : productos.fold<double>(0, (s, p) => s + p.precio * p.stockActual);
-    final alertasBajo = d != null
-        ? _toInt(d['alertas_stock_bajo'])
-        : productos.where((p) =>
-            p.stockActual > 0 &&
-            (p.stockMinimo > 0 && p.stockActual <= p.stockMinimo)).length;
-    final alertasCrit = d != null
-        ? _toInt(d['alertas_criticas'])
-        : productos.where((p) => p.stockActual <= 0).length;
-    final ingresosMes = d != null
-        ? _toDouble(d['ingresos_mes_unidades'])
-        : 0.0;
-    final perdidasMes = d != null
-        ? _toDouble(d['perdidas_mes_valor'])
-        : 0.0;
-    final perdidasCantidad = d != null
-        ? (d['perdidas_mes_cantidad'] as num? ?? 0).toInt()
-        : 0;
-
-    return Row(children: [
-      if (!esCajero) ...[
-        Expanded(child: _kpiCard(
-          icon:      Icons.payments_rounded,
-          iconBg:    const Color(0xFFDAE2FD),
-          iconColor: const Color(0xFF3F465C),
-          label:     'VALOR DE INVENTARIO',
-          value:     '${Constants.moneda}${_formatNum(valorTotal)}',
-          sub:       '${productos.length} productos en stock',
-          accent:    _green,
-          barValue:  null,
-        )),
-        const SizedBox(width: 12),
-      ],
-      Expanded(child: _kpiCard(
-        icon:        Icons.warning_rounded,
-        iconBg:      _dangerBg,
-        iconColor:   _danger,
-        label:       'ALERTAS STOCK BAJO',
-        value:       '${alertasBajo + alertasCrit}',
-        valueSuffix: ' ítems',
-        sub:         '$alertasCrit críticos (agotados)',
-        accent:      _danger,
-      )),
-      const SizedBox(width: 12),
-      Expanded(child: _kpiCard(
-        icon:      Icons.input_rounded,
-        iconBg:    _greenBg,
-        iconColor: _green,
-        label:     'INGRESOS DEL MES',
-        value:     _formatNum(ingresosMes),
-        sub:       'Unidades recibidas este mes',
-        accent:    _green,
-        barValue:  null,
-      )),
-      const SizedBox(width: 12),
-      Expanded(child: _kpiCard(
-        icon:      Icons.inventory_2_rounded,
-        iconBg:    perdidasCantidad > 0 ? _dangerBg : _surfHigh,
-        iconColor: perdidasCantidad > 0 ? _danger   : _muted2,
-        label:     'DAÑOS / PÉRDIDAS',
-        value:     perdidasMes > 0
-            ? '${Constants.moneda}${_formatNum(perdidasMes)}'
-            : '$perdidasCantidad',
-        valueSuffix: perdidasMes > 0 ? null : ' unid.',
-        sub:       perdidasCantidad > 0
-            ? '$perdidasCantidad unid. reportadas este mes'
-            : 'Reportados este mes',
-        accent:    perdidasCantidad > 0 ? _danger : _muted2,
-      )),
-    ]);
-  }
-
-  Widget _kpiCard({
-    required IconData  icon,
-    required Color     iconBg,
-    required Color     iconColor,
-    required String    label,
-    required String    value,
-    String?            valueSuffix,
-    required String    sub,
-    required Color     accent,
-    double?            barValue,
-  }) =>
-      Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: _surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: _border),
-          boxShadow: [
-            BoxShadow(
-              color:      Colors.black.withValues(alpha: 0.03),
-              blurRadius: 10,
-              offset:     const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Container(
-                  width: 36, height: 36,
-                  decoration: BoxDecoration(
-                    color:         iconBg,
-                    borderRadius:  BorderRadius.circular(8),
-                  ),
-                  child: Icon(icon, color: iconColor, size: 18),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(label,
-                style: _t(size: 11, weight: FontWeight.w600,
-                    color: _muted, letterSpacing: 0.05)),
-            const SizedBox(height: 4),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Flexible(
-                  child: Text(value,
-                      style: _t(size: 26, weight: FontWeight.w700,
-                          letterSpacing: -0.5, height: 1.1)),
-                ),
-                if (valueSuffix != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 3, left: 4),
-                    child: Text(valueSuffix,
-                        style: _t(size: 15, weight: FontWeight.w600,
-                            color: _muted)),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (barValue != null) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: LinearProgressIndicator(
-                  value:           barValue.clamp(0.0, 1.0),
-                  minHeight:       4,
-                  backgroundColor: _surfHigh,
-                  valueColor:      AlwaysStoppedAnimation<Color>(accent),
-                ),
-              ),
-              const SizedBox(height: 6),
-            ],
-            Text(sub, style: _t(size: 11, color: _muted)),
-          ],
-        ),
-      );
-
   // ══════════════════════════════════════════════════════
   // TOOLBAR
   // ══════════════════════════════════════════════════════
-  Widget _buildToolbar(bool esCajero, InventarioProvider inv) =>
-      LayoutBuilder(builder: (_, c) {
-        final compact = c.maxWidth < 580;
-
-        final searchField = Container(
-          height: 40,
-          decoration: BoxDecoration(
-            color: _surfLow,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: _border),
-          ),
-          child: TextField(
-            controller: _searchCtrl,
-            style: _t(size: 14),
-            decoration: InputDecoration(
-              hintText: 'Buscar producto o código…',
-              hintStyle: _t(size: 14, color: _muted2),
-              prefixIcon: const Icon(Icons.search_rounded,
-                  color: Color(0xFF76777D), size: 18),
-              border: InputBorder.none,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            ),
-            onChanged: (val) => context.read<InventarioProvider>().cargarProductos(
-                  q: val,
-                  tiendaId: _tiendaActiva,
-                  activo: _activoFiltro,
-                  categoriaId: _filtCategoriaId,
-                  precioMin: _filtPrecioMin,
-                  precioMax: _filtPrecioMax,
-                  alerta: _filtAlerta,
-                ),
-          ),
-        );
-
-        final filtrosBtn = GestureDetector(
-          onTap: () => _abrirFiltros(context),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: _hayFiltrosActivos
-                  ? _green
-                  : (compact ? const Color(0xFF131B2E) : _surfLow),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: _hayFiltrosActivos
-                    ? _green
-                    : (compact ? const Color(0xFF131B2E) : _border),
-              ),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.tune_rounded,
-                  size: 16,
-                  color: (_hayFiltrosActivos || compact) ? Colors.white : _muted2),
-              const SizedBox(width: 5),
-              Text('Filtros',
-                  style: _t(
-                      size: 12,
-                      weight: FontWeight.w700,
-                      color: (_hayFiltrosActivos || compact)
-                          ? Colors.white
-                          : _muted2)),
-              if (_hayFiltrosActivos) ...[
-                const SizedBox(width: 4),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.25),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Text(_contarFiltros().toString(),
-                      style: _t(
-                          size: 10,
-                          weight: FontWeight.w700,
-                          color: Colors.white)),
-                ),
-              ],
-            ]),
-          ),
-        );
-
-        final ordenado = _filtOrden != 'nombre';
-        final ordenBtn = PopupMenuButton<String>(
-          tooltip: 'Ordenar',
-          initialValue: _filtOrden,
-          onSelected: (v) => setState(() => _filtOrden = v),
-          itemBuilder: (_) => [
-            for (final e in ordenesInventario.entries)
-              CheckedPopupMenuItem(
-                value: e.key,
-                checked: e.key == _filtOrden,
-                child: Text(e.value, style: _t(size: 13)),
-              ),
-          ],
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: ordenado ? _green : _surfLow,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: ordenado ? _green : _border),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.sort_rounded,
-                  size: 16, color: ordenado ? Colors.white : _muted2),
-              const SizedBox(width: 5),
-              Text(ordenado ? ordenesInventario[_filtOrden] ?? 'Orden' : 'Orden',
-                  style: _t(size: 12, weight: FontWeight.w700,
-                      color: ordenado ? Colors.white : _muted2)),
-            ]),
-          ),
-        );
-
-        if (compact) {
-          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: searchField),
-              const SizedBox(width: 8),
-              ordenBtn,
-              const SizedBox(width: 8),
-              filtrosBtn,
-            ]),
-            if (!esCajero) ...[
-              const SizedBox(height: 8),
-              _filtroEstado(),
-            ],
-          ]);
-        }
-
-        return Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: _surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: _border),
-          ),
-          child: Row(children: [
-            Expanded(child: searchField),
-            const SizedBox(width: 10),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-              decoration: BoxDecoration(
-                color: _scanActivo ? const Color(0xFFE8FFF4) : _surfLow,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: _scanActivo ? _green : _border),
-              ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.qr_code_scanner_rounded,
-                    size: 16,
-                    color: _scanActivo ? _green : _muted2),
-                if (_scanActivo) ...[
-                  const SizedBox(width: 5),
-                  Text('OK',
-                      style: _t(
-                          size: 11, weight: FontWeight.w700, color: _green)),
-                ],
-              ]),
-            ),
-            const SizedBox(width: 10),
-            ordenBtn,
-            const SizedBox(width: 10),
-            filtrosBtn,
-            if (!esCajero) ...[
-              const SizedBox(width: 10),
-              _filtroEstado(),
-            ],
-          ]),
-        );
-      });
-
-  Widget _filtroEstado() {
-    final ops = [
-      ('true',  'Activos',   Icons.check_circle_outline_rounded, _green),
-      ('false', 'Inactivos', Icons.block_rounded,                _danger),
-      ('all',   'Todos',     Icons.all_inclusive_rounded,        _muted),
-    ];
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: _surfLow,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: _border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: ops.map((op) {
-          final (valor, label, icon, color) = op;
-          final sel = _activoFiltro == valor;
-          return GestureDetector(
-            onTap: () {
-              setState(() => _activoFiltro = valor);
-              context.read<InventarioProvider>().cargarProductos(
-                  tiendaId: _tiendaActiva, activo: valor);
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(
-                color: sel ? Colors.white : Colors.transparent,
-                borderRadius: BorderRadius.circular(8),
-                boxShadow: sel
-                    ? [BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.04),
-                        blurRadius: 6, offset: const Offset(0, 2))]
-                    : [],
-              ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(icon, size: 13,
-                    color: sel ? color : _muted2),
-                const SizedBox(width: 5),
-                Text(label,
-                    style: _t(size: 12,
-                        weight: sel ? FontWeight.w700 : FontWeight.w500,
-                        color: sel ? color : _muted)),
-              ]),
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-  int _contarFiltros() {
-    int n = 0;
-    if (_filtCategoriaId != null) n++;
-    if (_filtPrecioMin   != null) n++;
-    if (_filtPrecioMax   != null) n++;
-    if (_filtAlerta      != null) n++;
-    return n;
-  }
-
   void _aplicarFiltros() {
     context.read<InventarioProvider>().cargarProductos(
       q:           _searchCtrl.text.trim().isEmpty ? null : _searchCtrl.text.trim(),
@@ -1912,7 +1235,7 @@ class _InventarioScreenState extends State<InventarioScreen>
 
               // Header
               Row(children: [
-                const Icon(Icons.tune_rounded, size: 20, color: Color(0xFF191C1E)),
+                const Icon(Icons.tune_rounded, size: 20, color: Color(0xFF0F1A14)),
                 const SizedBox(width: 8),
                 Text('Filtros avanzados',
                     style: _t(size: 16, weight: FontWeight.w700, color: _text)),
@@ -2341,807 +1664,21 @@ class _InventarioScreenState extends State<InventarioScreen>
     );
   }
 
-  Widget _buildTabla(List<Producto> productos, bool esCajero,
-      bool esAdmin, InventarioProvider inv) {
-    return Container(
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _border),
-        boxShadow: [
-          BoxShadow(
-            color:      Colors.black.withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset:     const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
-        child: Column(children: [
-          _tablaHeader(esAdmin, esCajero),
-          const Divider(height: 1, color: Color(0xFFC6C6CD)),
-          Expanded(
-            child: ListView.builder(
-              padding:     EdgeInsets.zero,
-              itemCount:   productos.length,
-              itemBuilder: (_, i) =>
-                  _tablaFila(productos[i], i, esCajero, esAdmin, inv),
-            ),
-          ),
-        ]),
-      ),
-    );
-  }
-
-  Widget _tablaHeader(bool esAdmin, bool esCajero) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
-    color: _surfLow,
-    child: Row(children: [
-      Expanded(flex: 3, child: _th('Producto y código')),
-      Expanded(flex: 2, child: _th('Categoría')),
-      if (esAdmin) ...[
-        Expanded(flex: 2, child: _th('Costo', right: true)),
-        Expanded(flex: 2, child: _th('Precio venta', right: true)),
-        Expanded(flex: 2, child: Padding(
-          padding: const EdgeInsets.only(left: 12),
-          child: _th('Margen'),
-        )),
-      ] else
-        Expanded(flex: 2, child: _th('Precio', right: true)),
-      Expanded(flex: 1, child: _th('Stock', right: true)),
-      Expanded(flex: 2, child: Padding(
-        padding: const EdgeInsets.only(left: 12),
-        child: _th('Estado'),
-      )),
-      if (!esCajero) const SizedBox(width: 44),
-    ]),
-  );
-
-  Widget _th(String t, {bool right = false}) => Text(
-    t,
-    textAlign: right ? TextAlign.right : TextAlign.left,
-    style: _t(size: 11, weight: FontWeight.w600,
-        color: _muted2, letterSpacing: 0.04),
-  );
-
-  Widget _tablaFila(Producto p, int idx, bool esCajero,
-      bool esAdmin, InventarioProvider inv) {
-    final esInactivo = _activoFiltro == 'false';
-    final agotado    = p.stockActual <= 0;
-    final bajo       = !agotado && (p.stockMinimo > 0 && p.stockActual <= p.stockMinimo);
-    final isHovered  = _hoveredRow == idx;
-
-    final (estadoText, estadoColor) = esInactivo
-        ? ('Inactivo', _muted2)
-        : agotado
-            ? ('Agotado', _muted2)
-            : bajo
-                ? ('Stock bajo', _warning)
-                : ('Óptimo', _green);
-
-    final costo  = p.precioCompra;
-    final venta  = p.precio;
-    final margen = costo > 0 ? (venta - costo) / costo * 100 : 0.0;
-    final mColor = margen < 0 ? _danger : margen < 10 ? _warning : _green;
-
-    final avatarColor = _avatarColor(p.nombre);
-    final inicial     = p.nombre.isNotEmpty ? p.nombre[0].toUpperCase() : '?';
-
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hoveredRow = idx),
-      onExit:  (_) => setState(() => _hoveredRow = null),
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: () => ProductoDetalleSheet.show(
-          context,
-          producto:     p,
-          esAdmin:      esAdmin,
-          onEditar:     esAdmin ? () => _abrirFormulario(context, inv, producto: p) : null,
-          onKardex:     () => _abrirKardex(p),
-          onAjuste:     (!esCajero) ? () => _abrirAjuste(p) : null,
-          onTransferir: (esAdmin && _tiendas.length >= 2) ? () => _abrirTransferencia(p) : null,
-        ),
-        child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        color: isHovered
-            ? const Color(0xFFECEEF0)
-            : idx.isEven ? _surface : _surfLow.withValues(alpha: 0.35),
-        child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
-            child: Row(children: [
-              // ── Producto & SKU ────────────────────────
-              Expanded(
-                flex: 3,
-                child: Row(children: [
-                  Container(
-                    width: 36, height: 36,
-                    decoration: BoxDecoration(
-                      color:         avatarColor.withValues(alpha: 0.12),
-                      borderRadius:  BorderRadius.circular(9),
-                    ),
-                    child: Center(child: Text(inicial,
-                        style: _t(size: 14, weight: FontWeight.w700,
-                            color: avatarColor))),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(p.nombre,
-                          overflow: TextOverflow.ellipsis,
-                          style: _t(size: 13, weight: FontWeight.w600,
-                              color: esInactivo ? _muted2 : _text)),
-                      if (p.referencia.isNotEmpty)
-                        Text('SKU: ${p.referencia}',
-                            style: _t(size: 11, color: _muted2)),
-                    ],
-                  )),
-                ]),
-              ),
-              // ── Categoría ────────────────────────────
-              Expanded(
-                flex: 2,
-                child: p.categoria.isNotEmpty &&
-                        p.categoria != 'Sin categoría'
-                    ? Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: _surfHigh,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(p.categoria,
-                            overflow: TextOverflow.ellipsis,
-                            style: _t(size: 11, weight: FontWeight.w600,
-                                color: _muted)))
-                    : Text('—',
-                        style: _t(size: 12, color: _muted2)),
-              ),
-              // ── Precios ──────────────────────────────
-              if (esAdmin) ...[
-                Expanded(flex: 2, child: Text(
-                    '${Constants.moneda}${costo.toStringAsFixed(0)}',
-                    textAlign: TextAlign.right,
-                    style: _t(size: 13, weight: FontWeight.w600,
-                        color: _muted))),
-                Expanded(flex: 2, child: Text(
-                    '${Constants.moneda}${venta.toStringAsFixed(0)}',
-                    textAlign: TextAlign.right,
-                    style: _t(size: 13, weight: FontWeight.w700,
-                        color: esInactivo ? _muted2 : _text))),
-                Expanded(
-                  flex: 2,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 12),
-                    child: esInactivo
-                      ? Text('—',
-                          style: _t(size: 12, color: _muted2))
-                      : FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 7, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: mColor.withValues(alpha: 0.10),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Row(mainAxisSize: MainAxisSize.min,
-                                children: [
-                              Icon(
-                                margen >= 0
-                                    ? Icons.trending_up_rounded
-                                    : Icons.trending_down_rounded,
-                                size: 11, color: mColor),
-                              const SizedBox(width: 3),
-                              Text('${margen.toStringAsFixed(1)}%',
-                                  style: _t(size: 11, weight: FontWeight.w700,
-                                      color: mColor)),
-                            ]),
-                          ),
-                        ),
-                  ),
-                ),
-              ] else
-                Expanded(flex: 2, child: Text(
-                    '${Constants.moneda}${venta.toStringAsFixed(0)}',
-                    textAlign: TextAlign.right,
-                    style: _t(size: 13, weight: FontWeight.w700,
-                        color: esInactivo ? _muted2 : _text))),
-              // ── Stock ────────────────────────────────
-              Expanded(flex: 1, child: Text(
-                  p.stockActual.toStringAsFixed(0),
-                  textAlign: TextAlign.right,
-                  style: _t(size: 14, weight: FontWeight.w700,
-                      color: esInactivo
-                          ? _muted2
-                          : agotado
-                              ? _danger
-                              : bajo ? _warning : _text))),
-              // ── Estado ───────────────────────────────
-              Expanded(
-                flex: 2,
-                child: Row(children: [
-                  const SizedBox(width: 12),
-                  Container(
-                    width: 7, height: 7,
-                    decoration: BoxDecoration(
-                        color: estadoColor, shape: BoxShape.circle),
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(estadoText,
-                        overflow: TextOverflow.ellipsis,
-                        style: _t(size: 12, weight: FontWeight.w600,
-                            color: estadoColor)),
-                  ),
-                ]),
-              ),
-              // ── Acciones ─────────────────────────────
-              if (!esCajero)
-                SizedBox(
-                  width: 44,
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 130),
-                    opacity:  isHovered ? 1.0 : 0.0,
-                    child: esInactivo
-                        ? (esAdmin
-                            ? _actionBtn(
-                                icon:    Icons.refresh_rounded,
-                                color:   _green,
-                                tooltip: 'Reactivar',
-                                onTap:   () =>
-                                    _confirmarReactivar(context, inv, p))
-                            : const SizedBox())
-                        : PopupMenuButton<String>(
-                            icon: Icon(Icons.more_vert_rounded,
-                                size: 18, color: _muted),
-                            padding: EdgeInsets.zero,
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12)),
-                            onSelected: (v) {
-                              if (v == 'edit') {
-                                _abrirFormulario(context, inv, producto: p);
-                              }
-                              if (v == 'kardex') {
-                                _abrirKardex(p);
-                              }
-                              if (v == 'transfer') {
-                                _abrirTransferencia(p);
-                              }
-                              if (v == 'adjust') {
-                                _abrirAjuste(p);
-                              }
-                              if (v == 'del') {
-                                _confirmarEliminar(context, inv, p);
-                              }
-                            },
-                            itemBuilder: (_) => [
-                              PopupMenuItem(
-                                value: 'edit',
-                                child: Row(children: [
-                                  Icon(Icons.edit_rounded,
-                                      size: 16, color: _muted),
-                                  const SizedBox(width: 10),
-                                  Text('Editar', style: _t(size: 13)),
-                                ]),
-                              ),
-                              PopupMenuItem(
-                                value: 'kardex',
-                                child: Row(children: [
-                                  Icon(Icons.timeline_rounded,
-                                      size: 16, color: _muted),
-                                  const SizedBox(width: 10),
-                                  Text('Kardex', style: _t(size: 13)),
-                                ]),
-                              ),
-                              if (_tiendas.length >= 2)
-                                PopupMenuItem(
-                                  value: 'transfer',
-                                  child: Row(children: [
-                                    Icon(Icons.swap_horiz_rounded,
-                                        size: 16, color: _muted),
-                                    const SizedBox(width: 10),
-                                    Text('Transferir', style: _t(size: 13)),
-                                  ]),
-                                ),
-                              if (!esCajero)
-                                PopupMenuItem(
-                                  value: 'adjust',
-                                  child: Row(children: [
-                                    Icon(Icons.tune_rounded,
-                                        size: 16, color: _muted),
-                                    const SizedBox(width: 10),
-                                    Text('Ajustar stock', style: _t(size: 13)),
-                                  ]),
-                                ),
-                              PopupMenuItem(
-                                value: 'del',
-                                child: Row(children: [
-                                  const Icon(Icons.block_rounded,
-                                      size: 16, color: _danger),
-                                  const SizedBox(width: 10),
-                                  Text('Desactivar',
-                                      style: _t(size: 13, color: _danger)),
-                                ]),
-                              ),
-                            ],
-                          ),
-                  ),
-                ),
-            ]),
-          ),
-          if (!isHovered)
-            const Divider(height: 1, color: Color(0xFFF0F0F2)),
-        ]),
-      ),
-      ),
-    );
-  }
-
   // ══════════════════════════════════════════════════════
   // HELPERS CATEGORÍA
   // ══════════════════════════════════════════════════════
-  static const _chipPaletteBg = [
-    Color(0xFFD1FAE5), Color(0xFFFEF3C7), Color(0xFFFFE4E6),
-    Color(0xFFE0E7FF), Color(0xFFFCE7F3), Color(0xFFD1D5DB),
-  ];
-  static const _chipPaletteFg = [
-    Color(0xFF065F46), Color(0xFF92400E), Color(0xFF9F1239),
-    Color(0xFF3730A3), Color(0xFF831843), Color(0xFF374151),
-  ];
-
-  Color _categoriaChipBg(String cat) {
-    if (cat.isEmpty) return _chipPaletteBg[0];
-    return _chipPaletteBg[cat.codeUnitAt(0) % _chipPaletteBg.length];
-  }
-
-  Color _categoriaChipFg(String cat) {
-    if (cat.isEmpty) return _chipPaletteFg[0];
-    return _chipPaletteFg[cat.codeUnitAt(0) % _chipPaletteFg.length];
-  }
-
   // ══════════════════════════════════════════════════════
   // KPI CARRUSEL (MÓVIL)
   // ══════════════════════════════════════════════════════
-  Widget _buildKPICarousel(List<Producto> productos, {bool esCajero = false}) {
-    final d = _dashboard;
-    final valorTotal = d != null
-        ? _toDouble(d['total_valor_inventario'])
-        : productos.fold<double>(0, (s, p) => s + p.precio * p.stockActual);
-    final alertasBajo = d != null
-        ? _toInt(d['alertas_stock_bajo'])
-        : productos.where((p) => p.stockActual > 0 && p.stockMinimo > 0 &&
-            p.stockActual <= p.stockMinimo).length; // regla del servidor
-    final alertasCrit = d != null
-        ? _toInt(d['alertas_criticas'])
-        : productos.where((p) => p.stockActual <= 0).length;
-    final ingresosMes = d != null ? _toDouble(d['ingresos_mes_unidades']) : 0.0;
-    final perdidasMes = d != null ? _toDouble(d['perdidas_mes_valor']) : 0.0;
-    final perdidasCantidad = d != null
-        ? (d['perdidas_mes_cantidad'] as num? ?? 0).toInt() : 0;
-
-    final cards = <Widget>[
-      if (!esCajero)
-        _kpiCarouselCard(
-          icon: Icons.payments_rounded,
-          iconBg: const Color(0xFFDAE2FD),
-          iconColor: const Color(0xFF3F465C),
-          accent: const Color(0xFF3F465C),
-          label: 'VALOR INVENTARIO',
-          value: '${Constants.moneda}${_formatNum(valorTotal)}',
-          sub: '${productos.length} productos',
-        ),
-      _kpiCarouselCard(
-        icon: Icons.warning_rounded,
-        iconBg: _dangerBg,
-        iconColor: _danger,
-        accent: _danger,
-        label: 'ALERTAS STOCK',
-        value: '${alertasBajo + alertasCrit}',
-        suffix: ' ítems',
-        sub: '$alertasCrit críticos',
-      ),
-      _kpiCarouselCard(
-        icon: Icons.input_rounded,
-        iconBg: const Color(0xFFD1FAE5),
-        iconColor: _green,
-        accent: _green,
-        label: 'INGRESOS MES',
-        value: _formatNum(ingresosMes),
-        suffix: ' uds',
-        sub: 'Recibidas este mes',
-      ),
-      _kpiCarouselCard(
-        icon: Icons.inventory_2_rounded,
-        iconBg: perdidasCantidad > 0 ? _dangerBg : _surfHigh,
-        iconColor: perdidasCantidad > 0 ? _danger : _muted2,
-        accent: perdidasCantidad > 0 ? _danger : _muted2,
-        label: 'DAÑOS / PÉRDIDAS',
-        value: perdidasMes > 0
-            ? '${Constants.moneda}${_formatNum(perdidasMes)}'
-            : '$perdidasCantidad',
-        suffix: perdidasMes > 0 ? null : ' unid.',
-        sub: 'Reportadas este mes',
-      ),
-    ];
-
-    return Column(children: [
-      SizedBox(
-        height: 136,
-        child: PageView.builder(
-          controller: _kpiPageCtrl,
-          padEnds: false,
-          itemCount: cards.length,
-          onPageChanged: (i) => setState(() => _kpiPage = i),
-          itemBuilder: (_, i) => Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: cards[i],
-          ),
-        ),
-      ),
-      const SizedBox(height: 10),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: List.generate(cards.length, (i) {
-          final active = _kpiPage == i;
-          return AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            width: active ? 18 : 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: active ? _green : _border,
-              borderRadius: BorderRadius.circular(3),
-            ),
-          );
-        }),
-      ),
-    ]);
-  }
-
-  Widget _kpiCarouselCard({
-    required IconData icon,
-    required Color iconBg,
-    required Color iconColor,
-    required Color accent,
-    required String label,
-    required String value,
-    String? suffix,
-    required String sub,
-  }) =>
-      Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: _surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: _border),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(height: 4, color: accent),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 34, height: 34,
-                    decoration: BoxDecoration(
-                        color: iconBg, borderRadius: BorderRadius.circular(9)),
-                    child: Icon(icon, color: iconColor, size: 16),
-                  ),
-                  const Spacer(),
-                  Text(label,
-                      style: _t(size: 9, weight: FontWeight.w700,
-                          color: _muted2, letterSpacing: 0.05),
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
-                  const SizedBox(height: 3),
-                  Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Flexible(child: Text(value,
-                        style: _t(size: 21, weight: FontWeight.w700,
-                            letterSpacing: -0.4, height: 1.1),
-                        maxLines: 1, overflow: TextOverflow.ellipsis)),
-                    if (suffix != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 1, left: 2),
-                        child: Text(suffix,
-                            style: _t(size: 11, weight: FontWeight.w600,
-                                color: _muted)),
-                      ),
-                  ]),
-                  const SizedBox(height: 3),
-                  Text(sub, style: _t(size: 10, color: _muted2),
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
-                ],
-              ),
-            ),
-          ),
-        ]),
-      );
-
   // ══════════════════════════════════════════════════════
   // ALERTA BANNER
   // ══════════════════════════════════════════════════════
-  Widget _buildAlertaBanner() {
-    final agotados = _alertasAgotado.length;
-    final bajos    = _alertasBajo.length;
-    if (agotados == 0 && bajos == 0) return const SizedBox.shrink();
-    return GestureDetector(
-      onTap: () {
-        setState(() => _filtAlerta = agotados > 0 ? 'agotado' : 'bajo');
-        _aplicarFiltros();
-      },
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: agotados > 0 ? _dangerBg : const Color(0xFFFEF9EC),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: agotados > 0
-                ? _danger.withValues(alpha: 0.3)
-                : _warning.withValues(alpha: 0.4),
-          ),
-        ),
-        child: Row(children: [
-          Icon(Icons.notifications_active_rounded, size: 16,
-              color: agotados > 0 ? _danger : _warning),
-          const SizedBox(width: 10),
-          Expanded(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (agotados > 0)
-                Text(
-                  '$agotados producto${agotados != 1 ? 's' : ''} agotado${agotados != 1 ? 's' : ''}',
-                  style: _t(size: 12, weight: FontWeight.w700, color: _danger),
-                ),
-              if (bajos > 0)
-                Text(
-                  '$bajos más con stock bajo · Toca para ver',
-                  style: _t(size: 11, color: agotados > 0 ? _muted : _warning),
-                ),
-            ],
-          )),
-          Icon(Icons.chevron_right_rounded, size: 16,
-              color: agotados > 0 ? _danger : _warning),
-        ]),
-      ),
-    );
-  }
-
   // ══════════════════════════════════════════════════════
   // LISTA MÓVIL (cards)
   // ══════════════════════════════════════════════════════
-  Widget _buildListaMobile(List<Producto> productos, bool esCajero,
-      bool esAdmin, InventarioProvider inv) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Row(children: [
-          Text('PRODUCTOS',
-              style: _t(size: 11, weight: FontWeight.w700, color: _muted2,
-                  letterSpacing: 0.08)),
-          const Spacer(),
-          Text('${productos.length} resultado${productos.length != 1 ? 's' : ''}',
-              style: _t(size: 11, color: _muted2)),
-        ]),
-      ),
-      Expanded(
-        child: ListView.separated(
-          padding: EdgeInsets.zero,
-          itemCount: productos.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 8),
-          itemBuilder: (_, i) =>
-              _buildProductoCardMobile(productos[i], esCajero, esAdmin, inv),
-        ),
-      ),
-    ]);
-  }
-
-  Widget _buildProductoCardMobile(Producto p, bool esCajero,
-      bool esAdmin, InventarioProvider inv) {
-    final agotado = p.stockActual <= 0;
-    final bajo = !agotado && (p.stockMinimo > 0 && p.stockActual <= p.stockMinimo);
-    final estadoText  = agotado ? 'Agotado' : bajo ? 'Stock bajo' : 'Óptimo';
-    final estadoColor = agotado ? _danger : bajo ? _warning : _green;
-    final stockIcon   = agotado
-        ? Icons.close_rounded
-        : bajo ? Icons.warning_rounded : Icons.trending_up_rounded;
-    final avatarColor = _avatarColor(p.nombre);
-    final inicial     = p.nombre.isNotEmpty ? p.nombre[0].toUpperCase() : '?';
-
-    return GestureDetector(
-      onTap: () => ProductoDetalleSheet.show(
-        context,
-        producto:     p,
-        esAdmin:      esAdmin,
-        onEditar:     esAdmin ? () => _abrirFormulario(context, inv, producto: p) : null,
-        onKardex:     () => _abrirKardex(p),
-        onAjuste:     !esCajero ? () => _abrirAjuste(p) : null,
-        onTransferir: (esAdmin && _tiendas.length >= 2)
-            ? () => _abrirTransferencia(p) : null,
-      ),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: _surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: _border),
-        ),
-        child: Row(children: [
-          Container(
-            width: 42, height: 42,
-            decoration: BoxDecoration(
-              color: avatarColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Center(child: Text(inicial,
-                style: _t(size: 17, weight: FontWeight.w700,
-                    color: avatarColor))),
-          ),
-          const SizedBox(width: 12),
-          Expanded(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(p.nombre,
-                  style: _t(size: 13, weight: FontWeight.w700),
-                  overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 2),
-              if (p.referencia.isNotEmpty)
-                Text('SKU: ${p.referencia}',
-                    style: _t(size: 11, color: _muted2)),
-              if (p.categoria.isNotEmpty && p.categoria != 'Sin categoría') ...[
-                const SizedBox(height: 4),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: _categoriaChipBg(p.categoria),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(p.categoria,
-                      style: _t(size: 10, weight: FontWeight.w600,
-                          color: _categoriaChipFg(p.categoria))),
-                ),
-              ],
-            ],
-          )),
-          const SizedBox(width: 10),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text('${Constants.moneda}${p.precio.toStringAsFixed(0)}',
-                style: _t(size: 13, weight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(stockIcon, size: 11, color: estadoColor),
-              const SizedBox(width: 3),
-              Text('${p.stockActual.toInt()} uds',
-                  style: _t(size: 11, weight: FontWeight.w600,
-                      color: estadoColor)),
-            ]),
-            const SizedBox(height: 2),
-            Text(estadoText,
-                style: _t(size: 10, weight: FontWeight.w600,
-                    color: estadoColor)),
-          ]),
-        ]),
-      ),
-    );
-  }
-
   // ══════════════════════════════════════════════════════
   // PANEL INSIGHTS (Top Sellers + Movimientos)
   // ══════════════════════════════════════════════════════
-  Widget _buildInsightsPanel() {
-    final hayAlertas = _alertasAgotado.isNotEmpty || _alertasBajo.isNotEmpty;
-    return SingleChildScrollView(
-      child: Column(children: [
-        if (hayAlertas || _cargandoInsights) ...[
-          _alertasStockCard(),
-          const SizedBox(height: 14),
-        ],
-        _topSellersCard(),
-        const SizedBox(height: 14),
-        _movimientosCard(),
-      ]),
-    );
-  }
-
-  Widget _alertasStockCard() {
-    final total = _alertasAgotado.length + _alertasBajo.length;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: _alertasAgotado.isNotEmpty
-            ? _dangerBg.withValues(alpha: 0.5)
-            : const Color(0xFFFEF9EC),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: _alertasAgotado.isNotEmpty
-              ? _danger.withValues(alpha: 0.25)
-              : _warning.withValues(alpha: 0.35),
-        ),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 10, offset: const Offset(0, 4)),
-        ],
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(
-            width: 34, height: 34,
-            decoration: BoxDecoration(
-              color: _alertasAgotado.isNotEmpty ? _dangerBg : const Color(0xFFFEF3C7),
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: Icon(
-              Icons.notifications_active_rounded,
-              size: 16,
-              color: _alertasAgotado.isNotEmpty ? _danger : _warning,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Alertas de stock',
-                  style: _t(size: 13, weight: FontWeight.w700)),
-              Text(
-                '$total producto${total != 1 ? 's' : ''} requiere${total == 1 ? '' : 'n'} atención',
-                style: _t(size: 10, color: _muted2),
-              ),
-            ],
-          )),
-          if (_cargandoInsights)
-            const SizedBox(width: 16, height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2,
-                    color: Color(0xFF006C49))),
-        ]),
-        const SizedBox(height: 14),
-        const Divider(height: 1, color: Color(0xFFF0F0F2)),
-        const SizedBox(height: 12),
-        if (_alertasAgotado.isNotEmpty) ...[
-          _seccionLabel('AGOTADOS', _danger),
-          ..._alertasAgotado.take(4).map((item) {
-            final nombre = item['producto_nombre'] as String? ?? '—';
-            final cat    = item['categoria_nombre'] as String? ?? '';
-            final pid    = item['producto'] as int?;
-            return _stockRow(nombre, cat, 'Agotado', _danger, _dangerBg,
-              onTap: () => _abrirDetalleDesdeAlerta(pid, nombre));
-          }),
-          if (_alertasAgotado.length > 4)
-            _verMasTxt('+${_alertasAgotado.length - 4} más agotados', _danger,
-              onTap: () {
-                setState(() => _filtAlerta = 'agotado');
-                _aplicarFiltros();
-              }),
-          if (_alertasBajo.isNotEmpty) const SizedBox(height: 8),
-        ],
-        if (_alertasBajo.isNotEmpty) ...[
-          _seccionLabel('STOCK BAJO', _warning),
-          ..._alertasBajo.take(5).map((item) {
-            final nombre  = item['producto_nombre'] as String? ?? '—';
-            final cat     = item['categoria_nombre'] as String? ?? '';
-            final actual  = _toInt(item['stock_actual']);
-            final minimo  = _toInt(item['stock_minimo']);
-            final label   = minimo > 0 ? '$actual / $minimo uds' : '$actual uds';
-            final pid     = item['producto'] as int?;
-            return _stockRow(nombre, cat, label, _warning,
-                const Color(0xFFFEF3C7),
-                onTap: () => _abrirDetalleDesdeAlerta(pid, nombre));
-          }),
-          if (_alertasBajo.length > 5)
-            _verMasTxt('+${_alertasBajo.length - 5} más con stock bajo', _warning,
-              onTap: () {
-                setState(() => _filtAlerta = 'bajo');
-                _aplicarFiltros();
-              }),
-        ],
-      ]),
-    );
-  }
-
   // ══════════════════════════════════════════════════
   // PANEL TURNO CAJERO
   // ══════════════════════════════════════════════════
@@ -3162,7 +1699,7 @@ class _InventarioScreenState extends State<InventarioScreen>
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: const Color(0xFF131B2E),
+            color: const Color(0xFF064E3B),
             borderRadius: BorderRadius.circular(14),
           ),
           child: Row(children: [
@@ -3416,7 +1953,7 @@ class _InventarioScreenState extends State<InventarioScreen>
         if (loading)
           const Center(child: SizedBox(width: 22, height: 22,
               child: CircularProgressIndicator(strokeWidth: 2,
-                  color: Color(0xFF006C49))))
+                  color: Color(0xFF047857))))
         else if (empty)
           Row(children: [
             Icon(emptyIcon, size: 15, color: _muted2),
@@ -3502,199 +2039,6 @@ class _InventarioScreenState extends State<InventarioScreen>
       ),
     );
 
-  Widget _topSellersCard() => Container(
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: _surface,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: _border),
-      boxShadow: [
-        BoxShadow(color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 10, offset: const Offset(0, 4)),
-      ],
-    ),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Expanded(child: Text('Más vendidos',
-            style: _t(size: 15, weight: FontWeight.w700))),
-        Text('Ver reporte',
-            style: _t(size: 12, weight: FontWeight.w600, color: _green)),
-      ]),
-      const SizedBox(height: 16),
-      if (_cargandoInsights)
-        const Center(child: SizedBox(
-          width: 24, height: 24,
-          child: CircularProgressIndicator(strokeWidth: 2,
-              color: Color(0xFF006C49)),
-        ))
-      else if (_topProductos.isEmpty)
-        Text('Sin datos de ventas',
-            style: _t(size: 13, color: _muted2))
-      else
-        ...List.generate(_topProductos.length, (i) {
-          final item     = _topProductos[i];
-          // El backend manda la clave 'producto' (no 'producto_nombre'):
-          // por eso todos los puestos salían con "—".
-          final nombre   = (item['producto'] ?? item['producto_nombre'])
-                  ?.toString() ?? '—';
-          final vendido  = _toDouble(item['total_vendido']);
-          final ingresos = _toDouble(item['total_ingresos']);
-          // La lista viene ordenada por plata vendida, así que la barra
-          // también se mide en plata, contra el mayor de la lista. Antes se
-          // medía en unidades contra el primero, y cualquiera que vendiera
-          // más unidades que el #1 salía con la barra llena.
-          final maxIng   = _topProductos.fold<double>(
-              0, (m, e) => _toDouble(e['total_ingresos']) > m
-                  ? _toDouble(e['total_ingresos']) : m);
-          final pct      = maxIng > 0 ? ingresos / maxIng : 0.0;
-
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: Row(children: [
-              Container(
-                width: 28, height: 28,
-                decoration: BoxDecoration(
-                  color: i == 0
-                      ? const Color(0xFF131B2E)
-                      : _surfHigh,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Center(child: Text('${i + 1}',
-                    style: _t(size: 11, weight: FontWeight.w700,
-                        color: i == 0 ? Colors.white : _muted))),
-              ),
-              const SizedBox(width: 10),
-              Expanded(child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: [
-                    Expanded(
-                      child: Text(nombre,
-                          overflow: TextOverflow.ellipsis,
-                          style: _t(size: 13, weight: FontWeight.w600)),
-                    ),
-                    const SizedBox(width: 6),
-                    Text('${_formatNum(vendido)} uds',
-                        style: _t(size: 11, color: _muted2)),
-                  ]),
-                  const SizedBox(height: 4),
-                  Row(children: [
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
-                        child: LinearProgressIndicator(
-                          value:           pct.clamp(0.0, 1.0),
-                          minHeight:       6,
-                          backgroundColor: _surfHigh,
-                          valueColor:      const AlwaysStoppedAnimation(
-                              Color(0xFF006C49)),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text('${Constants.moneda}${_formatNum(ingresos)}',
-                        style: _t(size: 11, weight: FontWeight.w700,
-                            color: _muted)),
-                  ]),
-                ],
-              )),
-            ]),
-          );
-        }),
-    ]),
-  );
-
-  Widget _movimientosCard() => Container(
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: _surface,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: _border),
-      boxShadow: [
-        BoxShadow(color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 10, offset: const Offset(0, 4)),
-      ],
-    ),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Expanded(child: Text('Movimientos Recientes',
-            style: _t(size: 15, weight: FontWeight.w700))),
-        Icon(Icons.history_rounded, color: _muted2, size: 18),
-      ]),
-      const SizedBox(height: 16),
-      if (_cargandoInsights)
-        const Center(child: SizedBox(
-          width: 24, height: 24,
-          child: CircularProgressIndicator(strokeWidth: 2,
-              color: Color(0xFF006C49)),
-        ))
-      else if (_movimientos.isEmpty)
-        Text('Sin movimientos recientes',
-            style: _t(size: 13, color: _muted2))
-      else
-        ...List.generate(_movimientos.length, (i) {
-          final mov      = _movimientos[i];
-          final tipo     = mov['tipo'] as String? ?? '';
-          final producto = mov['producto_nombre'] as String? ?? '—';
-          final empleado = mov['empleado_nombre'] as String? ?? 'Sistema';
-          final cantidad = _toDouble(mov['cantidad']);
-          final fecha    = _tiempoRelativo(mov['created_at'] as String?);
-
-          final (dotColor, dotBg, signo) = switch (tipo) {
-            'entrada'       => (_green, _greenBg, '+'),
-            'salida'        => (_danger, _dangerBg, '-'),
-            'dano'          => (_danger, _dangerBg, '-'),
-            'transferencia' => (const Color(0xFF3F465C),
-                const Color(0xFFDAE2FD), '↔'),
-            _               => (_muted, _surfHigh, '~'),
-          };
-
-          return InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () => _mostrarDetalleMovimiento(mov, dotColor, dotBg, signo),
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Container(
-                  width: 30, height: 30,
-                  decoration: BoxDecoration(
-                      color: dotBg, shape: BoxShape.circle),
-                  child: Center(child: Text(signo,
-                      style: _t(size: 14, weight: FontWeight.w700,
-                          color: dotColor))),
-                ),
-                const SizedBox(width: 10),
-                Expanded(child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(producto,
-                        overflow: TextOverflow.ellipsis,
-                        style: _t(size: 13, weight: FontWeight.w600)),
-                    const SizedBox(height: 2),
-                    Text('${_tipoLabel(tipo)} · ${cantidad.toStringAsFixed(0)} uds',
-                        style: _t(size: 11, color: _muted)),
-                    const SizedBox(height: 2),
-                    Row(children: [
-                      Icon(Icons.person_outline_rounded,
-                          size: 11, color: _muted2),
-                      const SizedBox(width: 4),
-                      Text(empleado,
-                          style: _t(size: 11, color: _muted2)),
-                      const SizedBox(width: 6),
-                      Text(fecha,
-                          style: _t(size: 11, color: _muted2)),
-                    ]),
-                  ],
-                )),
-                Icon(Icons.chevron_right_rounded, size: 16, color: _muted2),
-              ]),
-            ),
-          );
-        }),
-    ]),
-  );
-
   String _tipoLabel(String tipo) => switch (tipo) {
     'entrada'       => 'Entrada',
     'salida'        => 'Salida',
@@ -3751,7 +2095,7 @@ class _InventarioScreenState extends State<InventarioScreen>
     };
 
     final (badgeColor, badgeBg) = switch (tipo) {
-      'entrada'       => (const Color(0xFF006C49), const Color(0xFFDCFCE7)),
+      'entrada'       => (const Color(0xFF047857), const Color(0xFFDCFCE7)),
       'salida'        => (const Color(0xFFBE123C), const Color(0xFFFEE2E2)),
       'dano'          => (const Color(0xFFBE123C), const Color(0xFFFEE2E2)),
       'transferencia' => (const Color(0xFF3F465C), const Color(0xFFDAE2FD)),
@@ -3876,7 +2220,7 @@ class _InventarioScreenState extends State<InventarioScreen>
             if (precio > 0)
               fila(Icons.sell_outlined, 'Precio venta',
                   '\$${fmt.format(precio)}',
-                  valColor: const Color(0xFF006C49)),
+                  valColor: const Color(0xFF047857)),
             if (codigo.isNotEmpty)
               fila(Icons.qr_code_rounded, 'Código', codigo),
 
@@ -3904,53 +2248,13 @@ class _InventarioScreenState extends State<InventarioScreen>
           child: const Padding(
             padding: EdgeInsets.all(14),
             child: CircularProgressIndicator(
-                color: Color(0xFF006C49), strokeWidth: 2.5),
+                color: Color(0xFF047857), strokeWidth: 2.5),
           ),
         ),
         const SizedBox(height: 14),
         Text('Cargando inventario…',
             style: _t(size: 13, weight: FontWeight.w600, color: _muted)),
       ],
-    ),
-  );
-
-  Widget _emptyState(bool esCajero) => Center(
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _border),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 72, height: 72,
-            decoration: BoxDecoration(
-              color: _surfHigh,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Icon(Icons.inventory_2_outlined,
-                size: 34, color: _muted2),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            _activoFiltro == 'false'
-                ? 'No hay productos inactivos'
-                : 'No hay productos registrados',
-            style: _t(size: 16, weight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            _activoFiltro == 'false'
-                ? 'Todo tu inventario está activo.'
-                : 'Agrega el primero con "Nuevo producto".',
-            textAlign: TextAlign.center,
-            style: _t(size: 13, color: _muted),
-          ),
-        ],
-      ),
     ),
   );
 
@@ -3988,71 +2292,6 @@ class _InventarioScreenState extends State<InventarioScreen>
     );
   }
 
-  // ══════════════════════════════════════════════════════
-  // BUTTONS
-  // ══════════════════════════════════════════════════════
-  Widget _btnPrimario({
-    required IconData     icon,
-    required String       label,
-    required VoidCallback onTap,
-  }) =>
-      ElevatedButton.icon(
-        onPressed: onTap,
-        icon:  Icon(icon, size: 17),
-        label: Text(label,
-            style: _t(size: 13, weight: FontWeight.w700, color: Colors.white)),
-        style: ElevatedButton.styleFrom(
-          elevation:       0,
-          backgroundColor: Colors.black,
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10)),
-        ),
-      );
-
-  Widget _btnSecundario({
-    required IconData      icon,
-    required String        label,
-    required VoidCallback? onTap,
-  }) =>
-      OutlinedButton.icon(
-        onPressed: onTap,
-        icon:  Icon(icon, size: 17),
-        label: Text(label,
-            style: _t(size: 13, weight: FontWeight.w700)),
-        style: OutlinedButton.styleFrom(
-          elevation:       0,
-          foregroundColor: _text,
-          backgroundColor: _surface,
-          side: const BorderSide(color: Color(0xFFC6C6CD)),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10)),
-        ),
-      );
-
-  Widget _actionBtn({
-    required IconData     icon,
-    required Color        color,
-    required String       tooltip,
-    required VoidCallback onTap,
-  }) =>
-      Tooltip(
-        message: tooltip,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            width: 32, height: 32,
-            decoration: BoxDecoration(
-              color:         color.withValues(alpha: 0.08),
-              borderRadius:  BorderRadius.circular(8),
-            ),
-            child: Icon(icon, size: 15, color: color),
-          ),
-        ),
-      );
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -4145,13 +2384,13 @@ class _KardexSheetState extends State<_KardexSheet> {
   bool   _cargando = true;
   String _error    = '';
 
-  static const _bg      = Color(0xFFF7F9FB);
+  static const _bg      = Color(0xFFECFDF5);
   static const _surface = Colors.white;
   static const _border  = Color(0xFFE2E8F0);
   static const _text    = Color(0xFF1E293B);
   static const _muted   = Color(0xFF64748B);
   static const _muted2  = Color(0xFF94A3B8);
-  static const _green   = Color(0xFF006C49);
+  static const _green   = Color(0xFF047857);
   static const _greenBg = Color(0xFFDCFCE7);
   static const _danger  = Color(0xFFBA1A1A);
   static const _amber   = Color(0xFFF59E0B);
@@ -4225,7 +2464,7 @@ class _KardexSheetState extends State<_KardexSheet> {
             Container(
               width: 42, height: 42,
               decoration: BoxDecoration(
-                color: const Color(0xFF131B2E),
+                color: const Color(0xFF064E3B),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: const Icon(Icons.timeline_rounded,
@@ -4269,7 +2508,7 @@ class _KardexSheetState extends State<_KardexSheet> {
   Widget _body() {
     if (_cargando) {
       return const Center(child: CircularProgressIndicator(
-          color: Color(0xFF006C49), strokeWidth: 2));
+          color: Color(0xFF047857), strokeWidth: 2));
     }
     if (_error.isNotEmpty) {
       return Center(child: Padding(
@@ -4446,7 +2685,6 @@ class _KardexSheetState extends State<_KardexSheet> {
     };
   }
 }
-
 
 // ── Modal de Transferencia ─────────────────────────────────────
 class _TransferenciaSheet extends StatefulWidget {

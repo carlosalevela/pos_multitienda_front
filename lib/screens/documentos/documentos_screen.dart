@@ -12,35 +12,35 @@ import '../../services/documento_service.dart';
 import 'documentos_movil.dart';
 
 // ── palette ───────────────────────────────────────────────────────────────────
-const _teal      = Color(0xFF006C49);
-const _tealBg    = Color(0xFFE8FFF4);
-const _bg        = Color(0xFFF7F9FB);
+const _teal      = Color(0xFF047857);
+const _tealBg    = Color(0xFFECFDF5);
+const _bg        = Color(0xFFECFDF5);
 const _surface   = Colors.white;
-const _border    = Color(0xFFE0E3E5);
-const _textPri   = Color(0xFF191C1E);
-const _textMuted = Color(0xFF76777D);
+const _border    = Color(0xFFD1FAE5);
+const _textPri   = Color(0xFF0F1A14);
+const _textMuted = Color(0xFF6B7A73);
 const _rose      = Color(0xFFBA1A1A);
 
 // ── tipo metadata ─────────────────────────────────────────────────────────────
 class _Tipo {
   static const _colors = <String, Color>{
-    'venta':      Color(0xFF006C49),
+    'venta':      Color(0xFF047857),
     'separado':   Color(0xFF3730A3),
     'abono':      Color(0xFFB45309),
-    'cierre':     Color(0xFF374151),
+    'cierre':     Color(0xFF3F5249),
     'devolucion': Color(0xFFBA1A1A),
     'reporte':    Color(0xFF0284C7),
     'inventario': Color(0xFF7C3AED),
     'compra':     Color(0xFF0369A1),
     'recepcion':  Color(0xFF047857),
-    'formato':    Color(0xFF006C49),
+    'formato':    Color(0xFF047857),
     'cotizacion': Color(0xFF0D9488),
   };
   static const _bgs = <String, Color>{
-    'venta':      Color(0xFFE8FFF4),
+    'venta':      Color(0xFFECFDF5),
     'separado':   Color(0xFFEEF2FF),
     'abono':      Color(0xFFFEF3C7),
-    'cierre':     Color(0xFFF3F4F6),
+    'cierre':     Color(0xFFF0FDF8),
     'devolucion': Color(0xFFFFF1F2),
     'reporte':    Color(0xFFE0F2FE),
     'inventario': Color(0xFFF5F3FF),
@@ -75,8 +75,8 @@ class _Tipo {
     'formato':    'FORMATO',
     'cotizacion': 'COTIZACIÓN',
   };
-  static Color    color(String t) => _colors[t] ?? const Color(0xFF374151);
-  static Color    bg(String t)    => _bgs[t]    ?? const Color(0xFFF3F4F6);
+  static Color    color(String t) => _colors[t] ?? const Color(0xFF3F5249);
+  static Color    bg(String t)    => _bgs[t]    ?? const Color(0xFFF0FDF8);
   static IconData icon(String t)  => _icons[t]  ?? Icons.description_rounded;
   static String   label(String t) => _labels[t] ?? t.toUpperCase();
 }

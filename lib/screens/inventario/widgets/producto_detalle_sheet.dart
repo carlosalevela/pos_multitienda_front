@@ -50,13 +50,13 @@ class ProductoDetalleSheet extends StatelessWidget {
   }
 
   // ── Colores ──────────────────────────────────────────────
-  static const _green   = Color(0xFF006C49);
+  static const _green   = Color(0xFF047857);
   static const _danger  = Color(0xFFBE123C);
   static const _warning = Color(0xFFF59E0B);
-  static const _muted   = Color(0xFF6B7280);
-  static const _text    = Color(0xFF111827);
-  static const _surface = Color(0xFFF9FAFB);
-  static const _border  = Color(0xFFE5E7EB);
+  static const _muted   = Color(0xFF4F5F57);
+  static const _text    = Color(0xFF0F1A14);
+  static const _surface = Color(0xFFF0FDF8);
+  static const _border  = Color(0xFFD1FAE5);
 
   static final _fmt = NumberFormat('#,##0', 'es_CO');
 
@@ -342,7 +342,7 @@ class ProductoDetalleSheet extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: const Color(0xFF006C49).withValues(alpha: 0.07),
+              color: const Color(0xFF047857).withValues(alpha: 0.07),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Row(

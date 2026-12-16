@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../core/api_client.dart';
 import '../models/devolucion_model.dart';
+import '../models/venta_model.dart';
 
 class DevolucionesService {
   String _extractError(DioException e, String fallback) {
@@ -28,6 +29,7 @@ class DevolucionesService {
     String? fechaIni,
     String? fechaFin,
     String? estado,
+    int? clienteId,
   }) async {
     try {
       final response = await ApiClient.instance.get(
@@ -38,6 +40,7 @@ class DevolucionesService {
           if (fechaIni != null) 'fechaIni': fechaIni,
           if (fechaFin != null) 'fechaFin': fechaFin,
           if (estado != null) 'estado': estado,
+          if (clienteId != null) 'cliente_id': clienteId.toString(),
         },
       );
 
@@ -141,6 +144,75 @@ class DevolucionesService {
         'success': false,
         'error': _extractError(e, 'Error al procesar cambio'),
       };
+    } catch (e) {
+      return {'success': false, 'error': 'Error inesperado'};
+    }
+  }
+
+  // ── Separados pagados ─────────────────────────────────────
+  // Un separado pagado no tiene factura: se cambia o devuelve por aquí.
+
+  /// Separados pagados de un día ([fecha] AAAA-MM-DD, el día en que quedaron
+  /// pagados) o que coinciden con [q] (número SEP o cliente, todas las fechas).
+  /// Misma forma que la lista de ventas. Si falla (servidor viejo), vacío.
+  Future<List<VentaResumenModel>> separadosPagados({int? tiendaId, String? fecha, String? q}) async {
+    try {
+      final r = await ApiClient.instance.get('/devoluciones/separado/pagados/', queryParameters: {
+        if (tiendaId != null && tiendaId > 0) 'tienda_id': tiendaId,
+        if (fecha != null) 'fecha': fecha,
+        if (q != null && q.trim().isNotEmpty) 'q': q.trim(),
+      });
+      final l = r.data is List ? r.data as List : const [];
+      return l.map((e) => VentaResumenModel.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    } catch (e) {
+      debugPrint('❌ separadosPagados: $e');
+      return [];
+    }
+  }
+
+  /// Lo que todavía se puede cambiar de un separado pagado. (datos, error)
+  Future<(VentaDisponibleModel?, String?)> separadoDisponible(int separadoId) async {
+    try {
+      final r = await ApiClient.instance.get('/devoluciones/separado/$separadoId/disponible/');
+      return (VentaDisponibleModel.fromJson(Map<String, dynamic>.from(r.data as Map)), null);
+    } on DioException catch (e) {
+      return (null, _extractError(e, 'No se pudo cargar el separado.'));
+    } catch (e) {
+      return (null, 'No se pudo cargar el separado.');
+    }
+  }
+
+  /// Cambio (con [productosReemplazo]) o devolución (sin) de un separado pagado.
+  Future<Map<String, dynamic>> crearCambioSeparado({
+    required int separadoId,
+    required List<Map<String, dynamic>> detalles,
+    List<Map<String, dynamic>> productosReemplazo = const [],
+    String? observaciones,
+    String? metodoPagoDiferencia,
+    double? montoRecibido,
+    int?    cuentaDestinoId,
+    String? destinoDiferencia,
+    Autorizacion? autorizacion,
+  }) async {
+    try {
+      final response = await ApiClient.instance.post(
+        '/devoluciones/separado/',
+        data: {
+          'separado': separadoId,
+          'detalles': detalles,
+          'productos_reemplazo': productosReemplazo,
+          if (metodoPagoDiferencia != null && metodoPagoDiferencia.isNotEmpty)
+            'metodo_pago_diferencia': metodoPagoDiferencia,
+          if (montoRecibido != null) 'monto_recibido': montoRecibido,
+          if (observaciones != null && observaciones.isNotEmpty) 'observaciones': observaciones,
+          if (cuentaDestinoId != null) 'cuenta_destino': cuentaDestinoId,
+          if (destinoDiferencia != null) 'destino_diferencia': destinoDiferencia,
+          ...?autorizacion?.json,
+        },
+      );
+      return {'success': true, 'data': response.data};
+    } on DioException catch (e) {
+      return {'success': false, 'error': _extractError(e, 'Error al procesar el cambio del separado')};
     } catch (e) {
       return {'success': false, 'error': 'Error inesperado'};
     }

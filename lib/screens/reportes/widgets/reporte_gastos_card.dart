@@ -53,7 +53,7 @@ class ReporteGastosCard extends StatelessWidget {
                   style: GoogleFonts.poppins(
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
-                    color: const Color(0xFF1A1A2E),
+                    color: const Color(0xFF0F1A14),
                   ),
                 ),
                 const Spacer(),
@@ -151,7 +151,7 @@ class _GastoItem extends StatelessWidget {
                 style: GoogleFonts.poppins(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: const Color(0xFF1A1A2E),
+                  color: const Color(0xFF0F1A14),
                 ),
               ),
               const SizedBox(height: 3),

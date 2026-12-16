@@ -28,9 +28,9 @@ import 'package:flutter/foundation.dart';
 
 const _kBg          = Color(0xFFF0F2F5);
 const _kSurface     = Color(0xFFFFFFFF);
-const _kBorder      = Color(0xFFE5E7EB);
-const _kText        = Color(0xFF111827);
-const _kMuted       = Color(0xFF6B7280);
+const _kBorder      = Color(0xFFD1FAE5);
+const _kText        = Color(0xFF0F1A14);
+const _kMuted       = Color(0xFF4F5F57);
 const _kGreen       = Color(0xFF10B981);
 const _kGreenLight  = Color(0xFFD1FAE5);
 const _kPurple      = Color(0xFF7C3AED);
@@ -637,7 +637,7 @@ class _EtiquetasScreenState extends State<_EtiquetasEditor> {
                 Container(
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF3F4F6),
+                    color: const Color(0xFFF0FDF8),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Row(children: [
@@ -663,7 +663,7 @@ class _EtiquetasScreenState extends State<_EtiquetasEditor> {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF3F4F6),
+                      color: const Color(0xFFF0FDF8),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: _kBorder),
                     ),
@@ -822,7 +822,7 @@ class _EtiquetasScreenState extends State<_EtiquetasEditor> {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF3F4F6),
+                      color: const Color(0xFFF0FDF8),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: _kBorder),
                     ),
@@ -964,7 +964,7 @@ class _EtiquetasScreenState extends State<_EtiquetasEditor> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF9FAFB),
+                    color: const Color(0xFFF0FDF8),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: _kBorder),
                   ),
@@ -1002,7 +1002,7 @@ class _EtiquetasScreenState extends State<_EtiquetasEditor> {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: _kBorder),
-                    color: const Color(0xFFF9FAFB),
+                    color: const Color(0xFFF0FDF8),
                   ),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     _qtyBtn(Icons.remove_rounded,
@@ -1291,7 +1291,7 @@ class _EtiquetasScreenState extends State<_EtiquetasEditor> {
                       Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF3F4F6),
+                          color: const Color(0xFFF0FDF8),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: SelectableText(cmds,
@@ -1389,7 +1389,7 @@ class _EtiquetasScreenState extends State<_EtiquetasEditor> {
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: _scanActivo ? _kGreenLight : const Color(0xFFF3F4F6),
+            color: _scanActivo ? _kGreenLight : const Color(0xFFF0FDF8),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: _scanActivo ? _kGreen : _kBorder),
           ),
@@ -1538,7 +1538,7 @@ class _EtiquetasScreenState extends State<_EtiquetasEditor> {
           Container(
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
-              color: const Color(0xFFF3F4F6),
+              color: const Color(0xFFF0FDF8),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Row(children: [
@@ -1758,7 +1758,7 @@ class _EtiquetasScreenState extends State<_EtiquetasEditor> {
   Widget _dimChip() => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
     decoration: BoxDecoration(
-      color: const Color(0xFFF3F4F6),
+      color: const Color(0xFFF0FDF8),
       borderRadius: BorderRadius.circular(6),
     ),
     child: Text(
@@ -1976,7 +1976,7 @@ class _EtiquetasScreenState extends State<_EtiquetasEditor> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
-              color: sel ? _kGreenLight : const Color(0xFFF3F4F6),
+              color: sel ? _kGreenLight : const Color(0xFFF0FDF8),
               borderRadius: BorderRadius.circular(6),
               border: Border.all(
                 color: sel ? _kGreen : _kBorder,
@@ -2001,7 +2001,7 @@ class _EtiquetasScreenState extends State<_EtiquetasEditor> {
       icon: Icon(icon, size: 14),
       padding: EdgeInsets.zero,
       style: IconButton.styleFrom(
-        backgroundColor: const Color(0xFFF3F4F6),
+        backgroundColor: const Color(0xFFF0FDF8),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
       ),
     ),
@@ -2018,7 +2018,7 @@ class _EtiquetasScreenState extends State<_EtiquetasEditor> {
           width: 28, height: 28,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color:        isBold ? _kPurpleLight : const Color(0xFFF3F4F6),
+            color:        isBold ? _kPurpleLight : const Color(0xFFF0FDF8),
             borderRadius: BorderRadius.circular(6),
             border:       Border.all(color: isBold ? _kPurple : _kBorder),
           ),
@@ -2442,7 +2442,7 @@ class _EtiquetasScreenState extends State<_EtiquetasEditor> {
                   })
               : null,
           filled: true,
-          fillColor: const Color(0xFFF9FAFB),
+          fillColor: const Color(0xFFF0FDF8),
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           border: OutlineInputBorder(
@@ -2566,7 +2566,7 @@ class _EtiquetasScreenState extends State<_EtiquetasEditor> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: sel ? _kPurpleLight : const Color(0xFFF9FAFB),
+              color: sel ? _kPurpleLight : const Color(0xFFF0FDF8),
               borderRadius: BorderRadius.circular(8),
               border: Border.all(
                   color: sel ? _kPurple : _kBorder,
@@ -2596,7 +2596,7 @@ class _EtiquetasScreenState extends State<_EtiquetasEditor> {
         labelStyle: AppTextStyles.labelSm.copyWith(color: _kMuted),
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        filled: true, fillColor: const Color(0xFFF9FAFB),
+        filled: true, fillColor: const Color(0xFFF0FDF8),
         border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(8),
             borderSide: const BorderSide(color: _kBorder)),
@@ -2647,7 +2647,7 @@ class _EtiquetasScreenState extends State<_EtiquetasEditor> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: const Color(0xFFF9FAFB),
+          color: const Color(0xFFF0FDF8),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: _kBorder),
         ),
@@ -2836,9 +2836,9 @@ class _EtqMmFieldState extends State<_EtqMmField> {
         textAlign:    TextAlign.center,
         decoration: InputDecoration(
           labelText:  widget.label,
-          labelStyle: const TextStyle(fontSize: 9, color: Color(0xFF6B7280)),
+          labelStyle: const TextStyle(fontSize: 9, color: Color(0xFF4F5F57)),
           suffixText: 'mm',
-          suffixStyle: const TextStyle(fontSize: 8, color: Color(0xFF6B7280)),
+          suffixStyle: const TextStyle(fontSize: 8, color: Color(0xFF4F5F57)),
           isDense:    true,
           contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
           border:      OutlineInputBorder(borderRadius: BorderRadius.circular(4)),

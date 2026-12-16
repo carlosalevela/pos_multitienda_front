@@ -117,7 +117,7 @@ class _NuevaDevolucionPcState extends State<NuevaDevolucionPc> {
   List<VentaResumenModel> _ventas = [];
   bool _cargandoVentas = false;
   int _selVenta = 0;
-  final Set<int> _yaDevueltas = {};
+  final Set<String> _yaDevueltas = {};
   final _otroDiaKey = GlobalKey();
   VentaResumenModel? _venta;
   VentaDisponibleModel? _disp;
@@ -230,7 +230,7 @@ class _NuevaDevolucionPcState extends State<NuevaDevolucionPc> {
     setState(() => _ocupado = false);
     final validas = l.where((v) => v.estado != 'anulada').toList();
     if (validas.isEmpty) {
-      setState(() => _avisoVenta = 'No se encontró la factura «$numero».');
+      setState(() => _avisoVenta = 'No se encontró «$numero» en facturas ni en separados pagados.');
       return;
     }
     await _elegirVenta(validas.first);
@@ -260,7 +260,7 @@ class _NuevaDevolucionPcState extends State<NuevaDevolucionPc> {
     }
     if (disp.todosDevueltos || disp.productos.isEmpty) {
       setState(() {
-        _yaDevueltas.add(v.id);
+        _yaDevueltas.add(v.clave);
         _avisoVenta = 'La factura ${v.numeroFactura} ya se devolvió completa.';
       });
       return;
@@ -430,6 +430,7 @@ class _NuevaDevolucionPcState extends State<NuevaDevolucionPc> {
     final pedido = PedidoDev(
       tipo: _tipo,
       ventaId: _disp!.ventaId,
+      separado: _disp!.separado,
       detalles: detallesPedido(_trae),
       reemplazos: [
         for (final x in _lleva.where((x) => x.cantidad > 0)) {'producto': x.producto.id, 'cantidad': x.cantidad},
@@ -550,7 +551,7 @@ class _NuevaDevolucionPcState extends State<NuevaDevolucionPc> {
                 _buscaFoco.requestFocus();
               },
               style: cf(size: 14.5, w: FontWeight.w600),
-              decoration: _deco('Escanea el ticket o escribe el número de factura',
+              decoration: _deco('Escanea el ticket, o escribe la factura, el separado (SEP-58) o el cliente',
                   icono: Icons.qr_code_scanner_rounded,
                   sufijo: _ocupado
                       ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 14, height: 14,
@@ -567,7 +568,7 @@ class _NuevaDevolucionPcState extends State<NuevaDevolucionPc> {
             KeyedSubtree(key: _otroDiaKey, child: _chip(esHoy || esAyer ? 'Otro día' : diaCorto(_dia, _hoy),
                 !esHoy && !esAyer, key: 'dv_otro_dia', _otroDia, icono: Icons.event_rounded)),
             const Spacer(),
-            Text(_cargandoVentas ? 'Cargando…' : plural(_ventas.length, 'venta', 'ventas'),
+            Text(_cargandoVentas ? 'Cargando…' : _conteo(),
                 style: cf(size: 12, color: EP.gris3)),
           ]),
           if (_avisoVenta != null) ...[
@@ -592,7 +593,7 @@ class _NuevaDevolucionPcState extends State<NuevaDevolucionPc> {
                       onPressed: _ocupado ? null : () => _buscarFactura(q),
                       icon: const Icon(Icons.search_rounded, size: 17),
                       style: _bordeado(),
-                      label: Text('Buscar la factura «$q» en todas las fechas',
+                      label: Text('Buscar «$q» en facturas y separados de todas las fechas',
                           style: cf(size: 13, w: FontWeight.w700, color: EP.verde)),
                     ),
                   ],
@@ -609,15 +610,21 @@ class _NuevaDevolucionPcState extends State<NuevaDevolucionPc> {
     ]);
   }
 
+  String _conteo() {
+    final seps = _ventas.where((v) => v.separado).length;
+    final v = plural(_ventas.length - seps, 'venta', 'ventas');
+    return seps == 0 ? v : '$v · ${plural(seps, 'separado pagado', 'separados pagados')}';
+  }
+
   Widget _filaVenta(VentaResumenModel v, bool on) {
-    final devuelta = _yaDevueltas.contains(v.id);
+    final devuelta = _yaDevueltas.contains(v.clave);
     return Opacity(
       opacity: devuelta ? .5 : 1,
       child: Material(
         color: on && !devuelta ? EP.verdeFondo : Colors.transparent,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
-          key: Key('dv_venta_${v.id}'),
+          key: Key(v.separado ? 'dv_sep_${v.id}' : 'dv_venta_${v.id}'),
           borderRadius: BorderRadius.circular(12),
           onTap: _ocupado ? null : () => _elegirVenta(v),
           child: Padding(
@@ -627,7 +634,14 @@ class _NuevaDevolucionPcState extends State<NuevaDevolucionPc> {
                   style: cf(size: 13.5, w: FontWeight.w800))),
               Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(v.clienteNombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: cf(size: 13.5, w: FontWeight.w700)),
-                Text(cuandoLargo(v.createdAt, _hoy), style: cf(size: 11.5, color: EP.gris)),
+                Row(children: [
+                  if (v.separado) ...[
+                    _etiqueta('Separado pagado', EP.ambarFondo, EP.ambar),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(child: Text(v.separado ? 'pagado ${cuandoLargo(v.createdAt, _hoy)}' : cuandoLargo(v.createdAt, _hoy),
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: cf(size: 11.5, color: EP.gris))),
+                ]),
               ])),
               Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Text(pesosCO(v.total), style: cf(size: 14, w: FontWeight.w800)),
@@ -650,7 +664,7 @@ class _NuevaDevolucionPcState extends State<NuevaDevolucionPc> {
     final v = _venta!;
     final credito = d.aCredito && d.saldoPendiente > 0;
     final sub = '${d.clienteNombre} · ${cuandoLargo(v.createdAt, _hoy)} · '
-        '${credito ? 'a crédito, debe ${pesosCO(d.saldoPendiente)}' : pesosCO(v.total)}';
+        '${credito ? 'a crédito, debe ${pesosCO(d.saldoPendiente)}' : d.separado ? 'separado pagado de ${pesosCO(v.total)}' : pesosCO(v.total)}';
     return Column(mainAxisSize: MainAxisSize.min, children: [
       _encabezado(_tipo == TipoOp.cambio ? Icons.swap_horiz_rounded : Icons.assignment_return_rounded,
           'Devolución o cambio · ${v.numeroFactura}', sub,

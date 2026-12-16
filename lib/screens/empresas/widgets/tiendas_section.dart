@@ -52,7 +52,7 @@ class TiendasSection extends StatelessWidget {
               style: GoogleFonts.poppins(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: const Color(0xFF1A1A2E),
+                color: const Color(0xFF0F1A14),
               ),
             ),
             if (tiendas.isNotEmpty) ...[

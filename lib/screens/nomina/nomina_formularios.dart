@@ -852,7 +852,7 @@ class _FormSalidaState extends State<FormSalida> {
             decoration: BoxDecoration(
               color: const Color(0xFFF8FAFC),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE5E7EB)),
+              border: Border.all(color: const Color(0xFFD1FAE5)),
             ),
             child: Column(children: [
               if (c.v('sueldo') > 0) fila('Sueldo pendiente', '${diasTexto(c.n('dias_pendientes'))} d', c.v('sueldo')),
@@ -1078,7 +1078,7 @@ class _FormDocumentoState extends State<FormDocumento> {
               padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
               decoration: BoxDecoration(color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFE5E7EB))),
+                  border: Border.all(color: const Color(0xFFD1FAE5))),
               child: Row(children: [
                 Icon(f.$1.toLowerCase().endsWith('.pdf') ? Icons.picture_as_pdf_outlined
                     : Icons.image_outlined, size: 18, color: grisN),

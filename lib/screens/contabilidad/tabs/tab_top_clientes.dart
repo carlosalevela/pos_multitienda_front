@@ -435,7 +435,7 @@ class _TabTopClientesState extends State<TabTopClientes> {
 
   Color _avatarColor(int id) {
     const palette = [
-      Color(0xFF006C49), Color(0xFF5B4CF5), Color(0xFFD97706),
+      Color(0xFF047857), Color(0xFF5B4CF5), Color(0xFFD97706),
       Color(0xFF059669), Color(0xFFDB2777), Color(0xFF0284C7),
     ];
     return palette[id % palette.length];

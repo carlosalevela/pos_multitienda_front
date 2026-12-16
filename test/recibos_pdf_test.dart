@@ -12,6 +12,7 @@ import 'package:pos_multitienda_app/models/devolucion_model.dart';
 import 'package:pos_multitienda_app/models/item_carrito.dart';
 import 'package:pos_multitienda_app/models/producto.dart';
 import 'package:pos_multitienda_app/models/separado.dart';
+import 'package:pos_multitienda_app/screens/clientes/widgets/recibo_abono.dart' show antesDelAbono;
 import 'package:pos_multitienda_app/services/recibo_pdf_service.dart';
 
 const _pdfDir = String.fromEnvironment('PDF_DIR');
@@ -61,6 +62,37 @@ void main() {
     final s23 = Separado.fromJson(Map<String, dynamic>.from(_real['sep23'] as Map));
     await _guardar('recibo_abono.pdf', await ReciboPdfService.reciboAbonoBytes(
         separado: s23, monto: 2500, metodoPago: 'transferencia', telefono: '3167525926'));
+  });
+
+  test('reimprimir un abono viejo: cuentas de ese día, copia cliente y comercio', () async {
+    final s = Separado.fromJson({
+      'id': 27, 'tienda': 1, 'tienda_nombre': 'Centro', 'cliente': 3, 'cliente_nombre': 'Marta Ruiz',
+      'total': '120000', 'abono_acumulado': '120000', 'saldo_pendiente': '0', 'estado': 'pagado',
+      'created_at': '2026-11-20T10:00:00', 'detalles': [], 'motivo_cancelacion': '',
+      'abonos': [
+        {'id': 271, 'separado': 27, 'monto': '60000', 'metodo_pago': 'tarjeta', 'created_at': '2026-12-12T10:00:00'},
+        {'id': 270, 'separado': 27, 'monto': '60000', 'metodo_pago': 'efectivo', 'created_at': '2026-11-20T10:00:00'},
+      ],
+    });
+    // El primero: antes no había nada. El último: ya había 60.000 y quedó pagado.
+    final primero = antesDelAbono(s, s.abonos.firstWhere((a) => a.id == 270));
+    expect(primero.abonoAcumulado, 0);
+    expect(primero.saldoPendiente, 120000);
+    final ultimo = antesDelAbono(s, s.abonos.firstWhere((a) => a.id == 271));
+    expect(ultimo.abonoAcumulado, 60000);
+    final b = await ReciboPdfService.reciboAbonoBytes(separado: ultimo, monto: 60000, metodoPago: 'tarjeta',
+        fecha: DateTime(2026, 12, 12, 10), copias: const ['cliente', 'comercio'], reimpresion: true,
+        telefono: '3167525926');
+    await _guardar('recibo_abono_reimpreso.pdf', b);
+    expect(RegExp(r'/Type\s*/Page[^s]').allMatches(_texto(b)).length, 2, reason: 'una hoja por copia');
+  });
+
+  test('bono de regalo en PDF (sin impresora térmica)', () async {
+    final b = await ReciboPdfService.bonoRegaloBytes(codigo: 'BON-7Q2K', valor: 50000, metodoPago: 'efectivo',
+        tiendaNombre: 'Centro', cajeroNombre: 'Ginna Montilla', numeroFactura: 'FAC-000050',
+        montoRecibido: 100000, vuelta: 50000, fechaVencimiento: '2027-12-15', telefono: '3167525926');
+    await _guardar('recibo_bono_regalo.pdf', b);
+    expect(b.length, greaterThan(1000));
   });
 
   test('cambio DEV-39: lo que devolvió, lo que se lleva y la diferencia', () async {

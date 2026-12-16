@@ -12,13 +12,13 @@ import '../../services/caja_service.dart';
 import '../../services/registro_diario_builder.dart';
 import '../caja/widgets/registro_movimiento_diario.dart';
 
-const _cGreen   = Color(0xFF006C49);
-const _cNavy    = Color(0xFF131B2E);
-const _cSurface = Color(0xFFF7F9FB);
+const _cGreen   = Color(0xFF047857);
+const _cNavy    = Color(0xFF064E3B);
+const _cSurface = Color(0xFFECFDF5);
 const _cWhite   = Color(0xFFFFFFFF);
-const _cBorder  = Color(0xFFC6C6CD);
-const _cMuted   = Color(0xFF76777D);
-const _cOnSurf  = Color(0xFF191C1E);
+const _cBorder  = Color(0xFFA7F3D0);
+const _cMuted   = Color(0xFF6B7A73);
+const _cOnSurf  = Color(0xFF0F1A14);
 
 class FormatosDiariosScreen extends StatefulWidget {
   const FormatosDiariosScreen({super.key});
@@ -306,7 +306,7 @@ class _Header extends StatelessWidget {
         icon: const Icon(Icons.refresh_rounded, color: _cMuted, size: 20),
         tooltip: 'Actualizar',
         style: IconButton.styleFrom(
-          backgroundColor: const Color(0xFFECEEF0),
+          backgroundColor: const Color(0xFFD1FAE5),
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10)),
         ),

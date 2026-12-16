@@ -26,6 +26,7 @@ import '../compras/compras_modulo_screen.dart';
 import '../empresas/empresas_screen.dart';
 import '../devoluciones/devoluciones_screen.dart';
 import '../caja/caja_dashboard_admin.dart';
+import '../caja/caja_tiendas_escritorio.dart';
 import '../cajero_inicio/cajero_dashboard.dart';
 import '../separados/separados_screen.dart';
 import '../configuracion/configuracion_screen.dart';
@@ -37,25 +38,25 @@ import '../formatos/formatos_diarios_screen.dart';
 import '../../services/update_service.dart';
 import '../../core/dashboard_cache.dart';
 import '../../services/biometria_service.dart';
+import 'barra_cielo.dart';
+import 'dock_escritorio.dart';
+import 'inicio_escritorio.dart';
 import '../login/bloqueo_huella.dart' show InterruptorHuella, Salida, elegirSalida;
 
 class _C {
-  static const bg = Color(0xFFF5F7F8);
+  static const bg = Color(0xFFECFDF5);
   static const surface = Color(0xFFFFFFFF);
-  static const border = Color(0xFFE5E7EB);
-  static const divider = Color(0xFFEEF1F4);
-  static const textPrimary = Color(0xFF111827);
-  static const textSecond = Color(0xFF6B7280);
-  static const textFaint = Color(0xFF9CA3AF);
-  static const green = Color(0xFF61DDAA);
-  static const greenLight = Color(0xFFE8FFF4);
-  static const greenDark = Color(0xFF006C49);
+  static const border = Color(0xFFD1FAE5);
+  static const textPrimary = Color(0xFF0F1A14);
+  static const textSecond = Color(0xFF4F5F57);
+  static const textFaint = Color(0xFF6B7A73);
+  static const green = Color(0xFF34D399);
+  static const greenLight = Color(0xFFECFDF5);
+  static const greenDark = Color(0xFF047857);
   static const amber = Color(0xFFB45309);
   static const amberLight = Color(0xFFFEF3C7);
   static const rose = Color(0xFFBE123C);
   static const roseLight = Color(0xFFFFF1F2);
-  static const sidebar = Color(0xFFFFFFFF);
-  static const sidebarHov = Color(0xFFF3F4F6);
 }
 
 // Paleta móvil — análoga a la pantalla de bienvenida/login
@@ -120,7 +121,7 @@ const _allNavItems = <_NavItem>[
   _NavItem(label: 'Configuración',          screen: 'configuracion',icon: Icons.settings_outlined),
 ];
 
-// Sección del sidebar a la que pertenece cada pantalla.
+// Sección a la que pertenece cada pantalla (lista «Más» del celular).
 String _sectionFor(String screen) {
   switch (screen) {
     case 'dashboard':
@@ -194,7 +195,8 @@ class AdminDashboard extends StatefulWidget {
 class _AdminDashboardState extends State<AdminDashboard> {
   final _scaffoldKey  = GlobalKey<ScaffoldState>();
   String _activeScreen  = 'dashboard';
-  bool   _navCollapsed  = false;
+  /// Panel «Más» de la barra de abajo (computador).
+  bool   _masAbierto    = false;
   Timer? _updateTimer;
 
   @override
@@ -228,7 +230,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
   }
 
   void _navigate(String screen) {
-    setState(() { _activeScreen = screen; _navVisible = true; });
+    setState(() { _activeScreen = screen; _navVisible = true; _masAbierto = false; });
     _scaffoldKey.currentState?.closeDrawer();
   }
 
@@ -242,9 +244,13 @@ class _AdminDashboardState extends State<AdminDashboard> {
         if (rol == 'cajero') return CajeroDashboard(onNavigate: _navigate);
         return _DashboardBody(userName: userName.split(' ').first, onNavigate: _navigate);
       case 'pos': return PosScreen(onNavigate: _navigate);
-      case 'inventory': return const InventarioScreen();
+      case 'inventory': return InventarioScreen(onNavigate: _navigate);
       case 'cash':
-        if (rol == 'admin' || rol == 'superadmin') return const CajaDashboardAdmin();
+        if (rol == 'admin' || rol == 'superadmin') {
+          // Computador: «Caja de las tiendas»; celular y tableta angosta: la de antes.
+          return LayoutBuilder(builder: (_, c) =>
+              c.maxWidth >= 900 ? const CajaTiendasEscritorio() : const CajaDashboardAdmin());
+        }
         return const CajaScreen();
       case 'contabilidad': return const ContabilidadScreen();
       case 'gastos':       return GastosScreen(onIrANomina: () => _navigate('nomina'));
@@ -252,7 +258,10 @@ class _AdminDashboardState extends State<AdminDashboard> {
       case 'reports': return const ReportesScreen();
       case 'formatos': return const FormatosDiariosScreen();
       case 'clientes':
-        return ClientesScreen(esAdminOSupervisor: rol == 'admin' || rol == 'supervisor' || rol == 'superadmin');
+        return ClientesScreen(
+          esAdminOSupervisor: rol == 'admin' || rol == 'supervisor' || rol == 'superadmin',
+          onNavigate: _navigate,
+        );
       case 'separados': return const SeparadosScreen();
       case 'suppliers': return const ComprasModuloScreen();
       case 'compras': return const ComprasModuloScreen();
@@ -271,7 +280,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
   @override
   Widget build(BuildContext context) {
     final w         = MediaQuery.of(context).size.width;
-    final isDesktop = w >= 1024;
     final auth      = context.watch<AuthProvider>();
     final navItems  = _buildNavItems(auth.rol);
 
@@ -317,63 +325,63 @@ class _AdminDashboardState extends State<AdminDashboard> {
       );
     }
 
-    final sidebar = _Sidebar(
-      activeScreen: _activeScreen,
-      onNavigate:   _navigate,
-      userName:     widget.userName,
-      userRole:     widget.userRole,
-      navItems:     navItems,
-    );
-
-    final onMenuTap = isDesktop
-        ? () => setState(() => _navCollapsed = !_navCollapsed)
-        : () => _scaffoldKey.currentState?.openDrawer();
-
-    final mainContent = Column(children: [
-      _TopBar(
-        branch:         widget.branch,
-        userName:       widget.userName,
-        userRole:       widget.userRole,
-        showMenuBtn:    true,
-        navCollapsed:   _navCollapsed,
-        isDesktop:      isDesktop,
-        onMenuTap:      onMenuTap,
-      ),
-      Expanded(child: _buildScreenByKey(_activeScreen, auth.rol, widget.userName)),
-    ]);
-
-    if (isDesktop) {
-      return Scaffold(
-        key:             _scaffoldKey,
-        backgroundColor: _C.bg,
-        body: Row(children: [
-          ClipRect(
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              curve:    Curves.easeInOut,
-              width:    _navCollapsed ? 0.0 : 210.0,
-              child: OverflowBox(
-                alignment: Alignment.topLeft,
-                minWidth:  210,
-                maxWidth:  210,
-                child:     sidebar,
-              ),
-            ),
-          ),
-          Expanded(child: mainContent),
-        ]),
-      );
-    }
+    // ── Computador y tablet: barra de abajo tipo Mac ─────────
+    final permitidas = navItems.map((n) => n.screen).toSet();
+    final items      = itemsDock(permitidas);
+    final nIconos    = items.where((s) => s != '|').length + 1; // + «Más»
+    final nSep       = items.where((s) => s == '|').length + (items.isEmpty ? 0 : 1);
+    final base       = baseDock(w, nIconos, nSep);
+    final reserva    = reservaDock(base);
 
     return Scaffold(
       key:             _scaffoldKey,
       backgroundColor: _C.bg,
-      drawer: Drawer(
-        width:           280,
-        backgroundColor: _C.sidebar,
-        child:           sidebar,
-      ),
-      body: mainContent,
+      body: Column(children: [
+        BarraCielo(
+          branch:   widget.branch,
+          userName: widget.userName,
+          userRole: widget.userRole,
+          pantalla: _activeScreen == 'dashboard' ? null : _mobileScreenTitle(_activeScreen),
+        ),
+        Expanded(
+          child: Stack(children: [
+            // La pantalla deja libre el espacio de la barra: nunca queda tapada.
+            Positioned.fill(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: reserva),
+                child: _buildScreenByKey(_activeScreen, auth.rol, widget.userName),
+              ),
+            ),
+            if (_masAbierto)
+              Positioned.fill(
+                child: PanelMas(
+                  permitidas:   permitidas,
+                  activo:       _activeScreen,
+                  reservaAbajo: reserva,
+                  onAbrir:      _navigate,
+                  onCerrar:     () => setState(() => _masAbierto = false),
+                ),
+              ),
+            Positioned(
+              left: 0, right: 0, bottom: 14,
+              child: Center(
+                child: ValueListenableBuilder<Map<String, dynamic>?>(
+                  valueListenable: UpdateService.updateDisponible,
+                  builder: (_, info, _) => BarraDock(
+                    items:      items,
+                    activo:     _activeScreen,
+                    masAbierto: _masAbierto,
+                    avisoMas:   info != null,
+                    base:       base,
+                    onAbrir:    _navigate,
+                    onMas:      () => setState(() => _masAbierto = !_masAbierto),
+                  ),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ]),
     );
   }
 
@@ -438,286 +446,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
   }
 }
 
-List<Widget> _buildSidebarChildren(
-  List<_NavItem> navItems,
-  String activeScreen,
-  void Function(String) onNavigate,
-) {
-  final widgets = <Widget>[];
-  String lastSection = '';
-
-  for (final n in navItems) {
-    final section = _sectionFor(n.screen);
-    if (section.isNotEmpty && section != lastSection) {
-      if (lastSection.isNotEmpty) widgets.add(const SizedBox(height: 4));
-      widgets.add(_SidebarSection(label: section));
-      lastSection = section;
-    }
-    widgets.add(_NavTile(
-      item:   n,
-      active: activeScreen == n.screen,
-      onTap:  () => onNavigate(n.screen),
-    ));
-  }
-  return widgets;
-}
-
-class _Sidebar extends StatelessWidget {
-  final String activeScreen, userName, userRole;
-  final List<_NavItem> navItems;
-  final void Function(String) onNavigate;
-  const _Sidebar({required this.activeScreen, required this.onNavigate, required this.userName, required this.userRole, required this.navItems});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      color: _C.sidebar,
-      child: Column(children: [
-        Container(
-          height: 64,
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: _C.border)),
-          ),
-          child: Row(children: [
-            Container(width: 30, height: 30, decoration: BoxDecoration(color: _C.green, borderRadius: BorderRadius.circular(7)), child: const Icon(Icons.point_of_sale_rounded, size: 16, color: Colors.white)),
-            const SizedBox(width: 10),
-            Text('SIS POS', style: GoogleFonts.inter(color: _C.textPrimary, fontSize: 15, fontWeight: FontWeight.w700, letterSpacing: 0.4)),
-          ]),
-        ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-            children: _buildSidebarChildren(navItems, activeScreen, onNavigate),
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: const BoxDecoration(border: Border(top: BorderSide(color: _C.border))),
-          child: Row(children: [
-            Container(width: 34, height: 34, decoration: BoxDecoration(color: _C.greenLight, borderRadius: BorderRadius.circular(17)), child: Center(child: Text(userName[0], style: GoogleFonts.inter(color: _C.greenDark, fontWeight: FontWeight.w700, fontSize: 14)))),
-            const SizedBox(width: 10),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(userName.split(' ').first, style: GoogleFonts.inter(color: _C.textPrimary, fontSize: 12, fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis),
-              Text(userRole, style: GoogleFonts.inter(color: _C.textFaint, fontSize: 10), overflow: TextOverflow.ellipsis),
-            ])),
-            GestureDetector(onTap: () => context.read<AuthProvider>().logout(), child: Icon(Icons.logout_rounded, size: 16, color: _C.textSecond)),
-          ]),
-        ),
-      ]),
-    );
-  }
-}
-
-class _SidebarSection extends StatelessWidget {
-  final String label;
-  const _SidebarSection({required this.label});
-  @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.fromLTRB(10, 10, 0, 4), child: Text(label, style: GoogleFonts.inter(color: _C.textFaint, fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 1.2)));
-}
-
-class _NavTile extends StatelessWidget {
-  final _NavItem item;
-  final bool active;
-  final VoidCallback onTap;
-  const _NavTile({required this.item, required this.active, required this.onTap});
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      hoverColor: _C.sidebarHov,
-      splashColor: Colors.transparent,
-      highlightColor: Colors.transparent,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
-          color: active ? const Color(0xFFCFF7E4) : Colors.transparent,
-          border: active ? Border.all(color: const Color(0xFFA7EBCF)) : null,
-        ),
-        child: Row(children: [
-          Icon(item.icon, size: 18, color: active ? const Color(0xFF0F172A) : _C.textSecond),
-          const SizedBox(width: 10),
-          Expanded(child: Text(item.label, style: GoogleFonts.inter(color: active ? const Color(0xFF0F172A) : _C.textSecond, fontSize: 12.5, fontWeight: active ? FontWeight.w700 : FontWeight.w500))),
-        ]),
-      ),
-    );
-  }
-}
-
-class _TopBar extends StatelessWidget {
-  final String branch, userName, userRole;
-  final bool showMenuBtn, navCollapsed, isDesktop;
-  final VoidCallback onMenuTap;
-  const _TopBar({required this.branch, required this.userName, required this.userRole, required this.showMenuBtn, required this.onMenuTap, this.navCollapsed = false, this.isDesktop = false});
-  @override
-  Widget build(BuildContext context) {
-    final w        = MediaQuery.of(context).size.width;
-    final isNarrow = w < 700;
-    return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(color: _C.surface, border: Border(bottom: BorderSide(color: _C.border))),
-      child: Row(children: [
-
-        // ── Hamburguesa ──────────────────────────────
-        IconButton(
-          icon: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
-            child: Icon(
-              isDesktop && !navCollapsed ? Icons.menu_open_rounded : Icons.menu_rounded,
-              key: ValueKey('$isDesktop-$navCollapsed'),
-              size: 20,
-            ),
-          ),
-          onPressed: onMenuTap,
-          color: _C.textSecond,
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-        ),
-
-        // Logo inline cuando nav está cerrado en desktop
-        if (isDesktop && navCollapsed) ...[
-          const SizedBox(width: 6),
-          Container(
-            width: 26, height: 26,
-            decoration: BoxDecoration(color: _C.green, borderRadius: BorderRadius.circular(6)),
-            child: const Icon(Icons.point_of_sale_rounded, size: 14, color: Colors.white),
-          ),
-          const SizedBox(width: 8),
-          Text('SIS POS', style: GoogleFonts.inter(color: _C.textPrimary, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 0.3)),
-        ],
-
-        const Spacer(),
-
-        // ── Sucursal ──────────────────────────────────
-        if (!isNarrow)
-          Container(
-            constraints: const BoxConstraints(maxWidth: 200),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: _C.bg,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: _C.border),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.store_rounded, size: 13, color: _C.textFaint),
-              const SizedBox(width: 6),
-              Flexible(child: Text(branch,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.inter(color: _C.textSecond, fontSize: 12, fontWeight: FontWeight.w500))),
-            ]),
-          ),
-
-        const SizedBox(width: 12),
-
-        // ── Usuario ───────────────────────────────────
-        Row(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-            width: 32, height: 32,
-            decoration: BoxDecoration(color: _C.greenLight, borderRadius: BorderRadius.circular(8)),
-            child: Center(child: Text(userName[0],
-                style: GoogleFonts.inter(color: _C.greenDark, fontWeight: FontWeight.w800, fontSize: 13))),
-          ),
-          if (!isNarrow) ...[
-            const SizedBox(width: 9),
-            Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text(userName.split(' ').first,
-                  style: GoogleFonts.inter(color: _C.textPrimary, fontSize: 12, fontWeight: FontWeight.w600)),
-              Text(userRole,
-                  style: GoogleFonts.inter(color: _C.greenDark, fontSize: 10, fontWeight: FontWeight.w600)),
-            ]),
-          ],
-        ]),
-
-        const SizedBox(width: 8),
-
-        // ── Botón de actualización ────────────────────
-        ValueListenableBuilder<String?>(
-          valueListenable: UpdateService.updateError,
-          builder: (ctx, error, _) {
-            return ValueListenableBuilder<Map<String, dynamic>?>(
-              valueListenable: UpdateService.updateDisponible,
-              builder: (ctx2, info, _) {
-                final hayError  = error != null;
-                final hayUpdate = info != null && !hayError;
-
-                final IconData icono = hayError
-                    ? Icons.warning_amber_rounded
-                    : hayUpdate
-                        ? Icons.system_update_rounded
-                        : Icons.download_done_rounded;
-                final Color color = hayError
-                    ? const Color(0xFFB45309)
-                    : hayUpdate
-                        ? _C.greenDark
-                        : _C.textFaint;
-                final String tooltip = hayError
-                    ? 'Error al verificar: $error'
-                    : hayUpdate
-                        ? 'Nueva versión ${info!['version']} disponible'
-                        : 'v$currentVersion · toca para buscar actualizaciones';
-
-                return Tooltip(
-                  message: tooltip,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      IconButton(
-                        icon: Icon(icono, size: 20, color: color),
-                        // Tocar la versión busca de una vez: "Buscando…" y luego
-                        // "Ya tienes la última versión" o el mensaje de la nueva.
-                        onPressed: () {
-                          if (hayUpdate) {
-                            UpdateService.contraido.value = false;
-                            UpdateService.mostrarDialogo(ctx2);
-                          } else {
-                            UpdateService.verificarAhora();
-                          }
-                        },
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(
-                            minWidth: 36, minHeight: 36),
-                      ),
-                      if (hayUpdate || hayError)
-                        Positioned(
-                          top: 4, right: 4,
-                          child: Container(
-                            width: 16, height: 16,
-                            decoration: BoxDecoration(
-                              color: hayError
-                                  ? const Color(0xFFB45309)
-                                  : const Color(0xFFDC2626),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Center(
-                              child: Text(
-                                hayError ? '!' : '1',
-                                style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w700),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                );
-              },
-            );
-          },
-        ),
-
-        const SizedBox(width: 4),
-      ]),
-    );
-  }
-}
-
 class _DashboardBody extends StatefulWidget {
   final String userName;
   final void Function(String) onNavigate;
@@ -748,6 +476,8 @@ class _DashboardBodyState extends State<_DashboardBody> {
   List<Map<String, dynamic>> _transacciones   = [];
   List<Map<String, dynamic>> _desempeno       = [];
   List<Map<String, dynamic>> _metodosPago     = [];
+  /// Respuesta completa, para el inicio del computador.
+  Map<String, dynamic>       _datos           = const {};
 
   @override
   void initState() {
@@ -801,6 +531,7 @@ class _DashboardBodyState extends State<_DashboardBody> {
   void _applyData(Map<String, dynamic> d) {
     final kpis = d['kpis'] as Map<String, dynamic>;
     setState(() {
+      _datos             = d;
       _loading           = false;
       _ventasHoy         = (kpis['ventas_hoy']               as num).toDouble();
       _variacionPct      = (kpis['ventas_hoy_variacion_pct']  as num).toDouble();
@@ -851,6 +582,19 @@ class _DashboardBodyState extends State<_DashboardBody> {
           style: ElevatedButton.styleFrom(backgroundColor: _C.green, foregroundColor: Colors.white, elevation: 0),
         ),
       ]));
+    }
+
+    // Computador y tablet: el inicio nuevo (saludo, cifras, para revisar…).
+    if (MediaQuery.of(context).size.width >= 600) {
+      return InicioAdminEscritorio(
+        datos:        _datos,
+        nombre:       widget.userName,
+        periodo:      _periodo,
+        onPeriodo:    (p) { setState(() => _periodo = p); _cargar(); },
+        onActualizar: _cargar,
+        onNavigate:   widget.onNavigate,
+        permitidas:   _buildNavItems(context.read<AuthProvider>().rol).map((n) => n.screen).toSet(),
+      );
     }
 
     final totalBajo = _inventarioBajo + _alertasCriticas;
@@ -905,15 +649,14 @@ class _DashboardBodyState extends State<_DashboardBody> {
     }).toList();
 
     final w        = MediaQuery.of(context).size.width;
-    final isWide   = w >= 1100;
     final isNarrow = w < 700;
 
     return SingleChildScrollView(
       padding: EdgeInsets.all(isNarrow ? 16 : 28),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
 
-        // Banner + KPIs — versión según ancho
-        if (w < 600) ...[
+        // Celular: banner + KPIs (el computador usa InicioAdminEscritorio)
+        ...[
           // Hero móvil — fondo claro análogo al login
           Container(
             width: double.infinity,
@@ -951,37 +694,6 @@ class _DashboardBodyState extends State<_DashboardBody> {
             ],
           ),
           const SizedBox(height: 14),
-        ] else ...[
-          // Banner desktop — fondo oscuro
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(28),
-            decoration: BoxDecoration(color: _C.greenDark, borderRadius: BorderRadius.circular(16)),
-            child: Stack(children: [
-              Positioned(right: -20, top: -20, child: Icon(Icons.point_of_sale_rounded, size: 140, color: Colors.white.withOpacity(0.04))),
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 8, children: [
-                  Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: _C.green, borderRadius: BorderRadius.circular(4)), child: Text('PERSPECTIVA GENERAL DEL NEGOCIO', style: GoogleFonts.inter(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 1.2))),
-                  _PeriodToggle(value: _periodo, onChange: (p) { setState(() => _periodo = p); _cargar(); }),
-                ]),
-                const SizedBox(height: 12),
-                Text('¡Bienvenido, ${widget.userName}!', style: GoogleFonts.inter(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800, height: 1.2)),
-                const SizedBox(height: 8),
-                Text(
-                  totalBajo > 0
-                      ? 'Hay $totalBajo SKUs con stock bajo ($_alertasCriticas críticos) y $_comprasPendientes compras pendientes.'
-                      : 'Inventario en buen estado. $_comprasPendientes compras pendientes de recibir.',
-                  style: GoogleFonts.inter(color: Colors.white.withOpacity(0.65), fontSize: 12.5, height: 1.6),
-                ),
-              ]),
-            ]),
-          ),
-          const SizedBox(height: 24),
-          LayoutBuilder(builder: (_, c) {
-            final cols = c.maxWidth >= 1000 ? 4 : c.maxWidth >= 560 ? 2 : 1;
-            return GridView.count(crossAxisCount: cols, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisSpacing: 16, mainAxisSpacing: 16, childAspectRatio: c.maxWidth >= 1000 ? 1.7 : 2.1, children: kpis.map((k) => _KPICard(kpi: k)).toList());
-          }),
-          const SizedBox(height: 24),
         ],
 
         // Panel de alertas consolidado
@@ -992,7 +704,7 @@ class _DashboardBodyState extends State<_DashboardBody> {
           onNavigate: widget.onNavigate,
         ),
 
-        if (w < 600) ...[
+        ...[
           // ── Layout móvil: orden del mockup ──
           const SizedBox(height: 14),
 
@@ -1018,47 +730,6 @@ class _DashboardBodyState extends State<_DashboardBody> {
           _MobileBitacora(movements: movements),
           const SizedBox(height: 8),
 
-        ] else ...[
-          // ── Layout desktop ──
-          const SizedBox(height: 24),
-
-          // Bitácora + métodos de pago
-          isWide
-              ? IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Expanded(flex: 6, child: _MovementsCard(movements: movements)),
-                  const SizedBox(width: 20),
-                  Expanded(flex: 5, child: _MetodosPagoCard(metodos: _metodosPago, periodo: _periodo)),
-                ]))
-              : Column(children: [
-                  _MovementsCard(movements: movements),
-                  const SizedBox(height: 20),
-                  _MetodosPagoCard(metodos: _metodosPago, periodo: _periodo),
-                ]),
-
-          // Ventas por tienda + Estado de sucursales
-          if (_ventasPorTienda.isNotEmpty || _desempeno.isNotEmpty) ...[
-            const SizedBox(height: 24),
-            if (isWide)
-              IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                if (_ventasPorTienda.isNotEmpty)
-                  Expanded(child: _VentasPorTiendaCard(ventas: _ventasPorTienda, periodo: _periodo)),
-                if (_ventasPorTienda.isNotEmpty && _desempeno.isNotEmpty)
-                  const SizedBox(width: 20),
-                if (_desempeno.isNotEmpty)
-                  Expanded(child: _SucursalesCard(desempeno: _desempeno)),
-              ]))
-            else
-              Column(children: [
-                if (_ventasPorTienda.isNotEmpty)
-                  _VentasPorTiendaCard(ventas: _ventasPorTienda, periodo: _periodo),
-                if (_ventasPorTienda.isNotEmpty && _desempeno.isNotEmpty)
-                  const SizedBox(height: 20),
-                if (_desempeno.isNotEmpty)
-                  _SucursalesCard(desempeno: _desempeno),
-              ]),
-          ],
-
-          const SizedBox(height: 8),
         ],
       ]),
     );
@@ -1129,53 +800,6 @@ class _AlertasPanel extends StatelessWidget {
   }
 }
 
-class _KPICard extends StatelessWidget {
-  final _KPI kpi;
-  const _KPICard({required this.kpi});
-  @override
-  Widget build(BuildContext context) {
-    final trendColor = kpi.trendUp == null ? _C.textFaint : kpi.trendUp! ? _C.green : _C.rose;
-    final trendIcon = kpi.trendUp == null ? Icons.remove_rounded : kpi.trendUp! ? Icons.trending_up_rounded : Icons.trending_down_rounded;
-    return GestureDetector(
-      onTap: kpi.onTap,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          decoration: BoxDecoration(color: _C.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _C.border)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(height: 3, color: kpi.accent),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Expanded(child: Text(kpi.title, style: GoogleFonts.inter(color: _C.textSecond, fontSize: 11, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                  Container(width: 32, height: 32, decoration: BoxDecoration(color: kpi.accentBg, borderRadius: BorderRadius.circular(8)), child: Icon(kpi.icon, size: 16, color: kpi.accent)),
-                ]),
-                const SizedBox(height: 10),
-                Text(kpi.value, style: GoogleFonts.inter(color: _C.textPrimary, fontSize: 26, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 10),
-                Row(children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(color: trendColor.withOpacity(0.1), borderRadius: BorderRadius.circular(4)),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(trendIcon, size: 10, color: trendColor),
-                      const SizedBox(width: 3),
-                      Text(kpi.trend, style: GoogleFonts.inter(color: trendColor, fontSize: 10, fontWeight: FontWeight.w700)),
-                    ]),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(child: Text(kpi.sub, style: GoogleFonts.inter(color: _C.textFaint, fontSize: 10), overflow: TextOverflow.ellipsis)),
-                ]),
-              ]),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
 class _MobileKPICard extends StatelessWidget {
   final _KPI kpi;
   final List<Color> stripe;
@@ -1230,340 +854,11 @@ class _MobileKPICard extends StatelessWidget {
   }
 }
 
-class _MovementsCard extends StatelessWidget {
-  final List<_Movement> movements;
-  const _MovementsCard({required this.movements});
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(color: _C.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _C.border)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Row(children: [Icon(Icons.history_rounded, size: 15, color: _C.greenDark), const SizedBox(width: 8), Text('Auditoría: Bitácora del Día', style: GoogleFonts.inter(color: _C.textPrimary, fontSize: 13, fontWeight: FontWeight.w700))]), Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3), decoration: BoxDecoration(color: _C.bg, borderRadius: BorderRadius.circular(20), border: Border.all(color: _C.border)), child: Text('Últimas ${movements.length} acciones', style: GoogleFonts.inter(color: _C.textFaint, fontSize: 10)))]),
-        const SizedBox(height: 4),
-        Divider(color: _C.divider),
-        const SizedBox(height: 8),
-        ...movements.map((m) => _MovementRow(m: m)),
-      ]),
-    );
-  }
-}
-
-class _MovementRow extends StatelessWidget {
-  final _Movement m;
-  const _MovementRow({required this.m});
-  @override
-  Widget build(BuildContext context) {
-    final colors = {'in': (bg: const Color(0xFFECFDF5), fg: const Color(0xFF065F46), label: 'INGRESO'), 'out': (bg: const Color(0xFFFFF1F2), fg: const Color(0xFF9F1239), label: 'EGRESO'), 'transfer': (bg: const Color(0xFFEFF6FF), fg: const Color(0xFF1E40AF), label: 'TRASPASO')};
-    final c = colors[m.type]!;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: _C.bg, borderRadius: BorderRadius.circular(10), border: Border.all(color: _C.border.withOpacity(0.6))),
-      child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: c.bg, borderRadius: BorderRadius.circular(3), border: Border.all(color: c.fg.withOpacity(0.2))), child: Text(c.label, style: GoogleFonts.inter(color: c.fg, fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 0.5))), const SizedBox(width: 8), Flexible(child: Text('${m.time} · ${m.user}', style: GoogleFonts.inter(color: _C.textFaint, fontSize: 10), overflow: TextOverflow.ellipsis))]), const SizedBox(height: 5), Text(m.description, style: GoogleFonts.inter(color: _C.textPrimary, fontSize: 12, fontWeight: FontWeight.w600)), const SizedBox(height: 2), Text(m.detail, style: GoogleFonts.inter(color: _C.textSecond, fontSize: 11), overflow: TextOverflow.ellipsis)])), const SizedBox(width: 8), Text(m.id, style: GoogleFonts.inter(color: _C.textFaint, fontSize: 10))]),
-    );
-  }
-}
-
-class _MetodosPagoCard extends StatelessWidget {
-  final List<Map<String, dynamic>> metodos;
-  final String periodo;
-  const _MetodosPagoCard({required this.metodos, required this.periodo});
-
-  static const _info = {
-    'efectivo':      (label: 'Efectivo',      icon: Icons.payments_rounded,        color: Color(0xFF0B7A53)),
-    'tarjeta':       (label: 'Tarjeta',        icon: Icons.credit_card_rounded,      color: Color(0xFF3730A3)),
-    'transferencia': (label: 'Transferencia',  icon: Icons.account_balance_rounded,  color: Color(0xFFB45309)),
-    'mixto':         (label: 'Mixto',          icon: Icons.swap_horiz_rounded,       color: Color(0xFF0E7490)),
-    'credito':       (label: 'Fiado',          icon: Icons.handshake_rounded,        color: Color(0xFF7C3AED)),
-  };
-
-  String _fmt(double v) {
-    if (v >= 1000000) return '\$${(v / 1000000).toStringAsFixed(1)}M';
-    if (v >= 1000)    return '\$${(v / 1000).toStringAsFixed(0)}K';
-    return '\$${v.toStringAsFixed(0)}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final total = metodos.fold(0.0, (s, m) => s + (m['total'] as num).toDouble());
-
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: _C.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _C.border),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Icon(Icons.donut_small_rounded, size: 15, color: _C.greenDark),
-          const SizedBox(width: 8),
-          Text('Métodos de Pago',
-              style: GoogleFonts.inter(color: _C.textPrimary, fontSize: 13, fontWeight: FontWeight.w700)),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(color: _C.bg, borderRadius: BorderRadius.circular(20), border: Border.all(color: _C.border)),
-            child: Text(periodo == 'semanal' ? 'Esta semana' : 'Este mes',
-                style: GoogleFonts.inter(color: _C.textFaint, fontSize: 10)),
-          ),
-        ]),
-        const SizedBox(height: 4),
-        Divider(color: _C.divider),
-        const SizedBox(height: 12),
-
-        if (metodos.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 20),
-            child: Center(child: Text('Sin ventas en el período',
-                style: GoogleFonts.inter(color: _C.textFaint, fontSize: 12))),
-          )
-        else ...[
-          // Barra apilada total
-          if (total > 0) ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Row(
-                children: metodos.map((m) {
-                  final pct = (m['total'] as num).toDouble() / total;
-                  final info = _info[m['metodo']] ?? (label: m['metodo'] as String, icon: Icons.circle, color: _C.textFaint);
-                  return Expanded(
-                    flex: (pct * 1000).round(),
-                    child: Container(height: 10, color: info.color),
-                  );
-                }).toList(),
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
-
-          // Filas por método
-          ...metodos.map((m) {
-            final monto = (m['total'] as num).toDouble();
-            final count = (m['count'] as num).toInt();
-            final pct   = total > 0 ? monto / total : 0.0;
-            final info  = _info[m['metodo']] ?? (label: m['metodo'] as String, icon: Icons.circle, color: _C.textFaint);
-            final bg    = info.color.withValues(alpha: 0.08);
-
-            return Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: _C.bg,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: _C.border.withValues(alpha: 0.6)),
-              ),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Container(
-                    width: 28, height: 28,
-                    decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(7)),
-                    child: Icon(info.icon, size: 14, color: info.color),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(info.label,
-                      style: GoogleFonts.inter(color: _C.textPrimary, fontSize: 12, fontWeight: FontWeight.w600))),
-                  Text(_fmt(monto),
-                      style: GoogleFonts.inter(color: _C.textPrimary, fontSize: 13, fontWeight: FontWeight.w800)),
-                ]),
-                const SizedBox(height: 8),
-                Row(children: [
-                  Expanded(child: ClipRRect(
-                    borderRadius: BorderRadius.circular(3),
-                    child: LinearProgressIndicator(
-                      value: pct, minHeight: 4,
-                      backgroundColor: _C.border,
-                      valueColor: AlwaysStoppedAnimation<Color>(info.color),
-                    ),
-                  )),
-                  const SizedBox(width: 10),
-                  Text('${(pct * 100).toStringAsFixed(0)}%  ·  $count vtas',
-                      style: GoogleFonts.inter(color: _C.textFaint, fontSize: 10, fontWeight: FontWeight.w600)),
-                ]),
-              ]),
-            );
-          }),
-        ],
-      ]),
-    );
-  }
-}
-
 // ── Toggle semanal / mensual ───────────────────────────────────────────────
-
-class _PeriodToggle extends StatelessWidget {
-  final String value;
-  final void Function(String) onChange;
-  const _PeriodToggle({required this.value, required this.onChange});
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(color: Colors.white.withOpacity(0.15), borderRadius: BorderRadius.circular(8)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        _PeriodBtn(label: 'Semanal', active: value == 'semanal', onTap: () => onChange('semanal')),
-        _PeriodBtn(label: 'Mensual', active: value == 'mensual', onTap: () => onChange('mensual')),
-      ]),
-    );
-  }
-}
-
-class _PeriodBtn extends StatelessWidget {
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-  const _PeriodBtn({required this.label, required this.active, required this.onTap});
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(color: active ? Colors.white.withOpacity(0.25) : Colors.transparent, borderRadius: BorderRadius.circular(6)),
-        child: Text(label, style: GoogleFonts.inter(color: Colors.white, fontSize: 11, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
-      ),
-    );
-  }
-}
 
 // ── Ventas por tienda (barras horizontales) ────────────────────────────────
 
-class _VentasPorTiendaCard extends StatelessWidget {
-  final List<Map<String, dynamic>> ventas;
-  final String periodo;
-  const _VentasPorTiendaCard({required this.ventas, required this.periodo});
-  @override
-  Widget build(BuildContext context) {
-    final maxVal = ventas.map((v) => (v['total'] as num).toDouble()).reduce(max);
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(color: _C.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _C.border)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Icon(Icons.bar_chart_rounded, size: 15, color: _C.green),
-          const SizedBox(width: 8),
-          Text('Ventas por Tienda', style: GoogleFonts.inter(color: _C.textPrimary, fontSize: 13, fontWeight: FontWeight.w700)),
-          const SizedBox(width: 8),
-          Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3), decoration: BoxDecoration(color: _C.bg, borderRadius: BorderRadius.circular(20), border: Border.all(color: _C.border)), child: Text(periodo == 'semanal' ? 'Esta semana' : 'Este mes', style: GoogleFonts.inter(color: _C.textFaint, fontSize: 10))),
-        ]),
-        const SizedBox(height: 4),
-        Divider(color: _C.divider),
-        const SizedBox(height: 12),
-        ...ventas.map((v) {
-          final total = (v['total'] as num).toDouble();
-          final pct   = maxVal > 0 ? (total / maxVal).clamp(0.0, 1.0) : 0.0;
-          final label = '\$${total.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]},')}';
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Expanded(child: Text(v['nombre'] as String, style: GoogleFonts.inter(color: _C.textPrimary, fontSize: 12, fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis)),
-                Text(label, style: GoogleFonts.inter(color: _C.textSecond, fontSize: 11)),
-              ]),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(value: pct, backgroundColor: _C.bg, color: _C.green, minHeight: 8),
-              ),
-            ]),
-          );
-        }),
-      ]),
-    );
-  }
-}
-
 // ── Estado de sucursales en tiempo real ───────────────────────────────────
-
-class _SucursalesCard extends StatelessWidget {
-  final List<Map<String, dynamic>> desempeno;
-  const _SucursalesCard({required this.desempeno});
-
-  @override
-  Widget build(BuildContext context) {
-    final activas = desempeno.where((t) => (t['cajas_activas'] as num).toInt() > 0).length;
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(color: _C.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _C.border)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Icon(Icons.store_rounded, size: 15, color: _C.greenDark),
-          const SizedBox(width: 8),
-          Text('Estado de Sucursales', style: GoogleFonts.inter(color: _C.textPrimary, fontSize: 13, fontWeight: FontWeight.w700)),
-          const Spacer(),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: activas > 0 ? _C.greenLight : _C.bg,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: activas > 0 ? _C.green.withOpacity(0.3) : _C.border),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Container(width: 6, height: 6, decoration: BoxDecoration(color: activas > 0 ? const Color(0xFF22C55E) : _C.textFaint, shape: BoxShape.circle)),
-              const SizedBox(width: 5),
-              Text('$activas/${desempeno.length} activas', style: GoogleFonts.inter(color: activas > 0 ? _C.greenDark : _C.textFaint, fontSize: 10, fontWeight: FontWeight.w600)),
-            ]),
-          ),
-        ]),
-        const SizedBox(height: 4),
-        Divider(color: _C.divider),
-        const SizedBox(height: 8),
-        ...desempeno.map((t) => _SucursalRow(t: t)),
-      ]),
-    );
-  }
-}
-
-class _SucursalRow extends StatelessWidget {
-  final Map<String, dynamic> t;
-  const _SucursalRow({required this.t});
-
-  Color  _estadoBg(String e)  => e == 'optimo' ? _C.greenLight  : e == 'estable' ? _C.divider : _C.amberLight;
-  Color  _estadoFg(String e)  => e == 'optimo' ? _C.greenDark   : e == 'estable' ? _C.textSecond : _C.amber;
-  String _estadoLbl(String e) => e == 'optimo' ? 'ÓPTIMO'       : e == 'estable' ? 'ESTABLE'      : 'MODERADO';
-
-  @override
-  Widget build(BuildContext context) {
-    final estado       = t['estado'] as String;
-    final cajasActivas = (t['cajas_activas'] as num).toInt();
-    final eficiencia   = t['eficiencia_pct'] as int;
-    final ventasHoy    = (t['ventas_hoy'] as num).toDouble();
-    final isLive       = cajasActivas > 0;
-    final label = '\$${ventasHoy.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]},')}';
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: _C.bg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: isLive ? _C.border.withOpacity(0.7) : _C.border.withOpacity(0.4)),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(width: 8, height: 8, decoration: BoxDecoration(color: isLive ? const Color(0xFF22C55E) : _C.textFaint, shape: BoxShape.circle)),
-          const SizedBox(width: 8),
-          Expanded(child: Text(t['nombre'] as String, style: GoogleFonts.inter(color: _C.textPrimary, fontSize: 12, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis)),
-          Text(label, style: GoogleFonts.inter(color: _C.textPrimary, fontSize: 13, fontWeight: FontWeight.w800)),
-        ]),
-        const SizedBox(height: 6),
-        Row(children: [
-          const SizedBox(width: 16),
-          Container(padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1), decoration: BoxDecoration(color: _estadoBg(estado), borderRadius: BorderRadius.circular(3)), child: Text(_estadoLbl(estado), style: GoogleFonts.inter(color: _estadoFg(estado), fontSize: 8, fontWeight: FontWeight.w700, letterSpacing: 0.5))),
-          const SizedBox(width: 6),
-          Flexible(child: Text('${t['encargado']}${isLive ? ' · $cajasActivas caja${cajasActivas > 1 ? 's' : ''}' : ' · cerrada'}', style: GoogleFonts.inter(color: _C.textFaint, fontSize: 10), overflow: TextOverflow.ellipsis)),
-        ]),
-        const SizedBox(height: 8),
-        Row(children: [
-          const SizedBox(width: 16),
-          Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(3), child: LinearProgressIndicator(value: eficiencia / 100.0, backgroundColor: _C.border, color: isLive ? _C.green : _C.textFaint, minHeight: 4))),
-          const SizedBox(width: 8),
-          Text('$eficiencia%', style: GoogleFonts.inter(color: _C.textSecond, fontSize: 10, fontWeight: FontWeight.w600)),
-        ]),
-      ]),
-    );
-  }
-}
 
 // ── Mobile nav ─────────────────────────────────────────────────────────────
 

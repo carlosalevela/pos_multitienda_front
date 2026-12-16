@@ -21,7 +21,7 @@ class ProveedoresTabla extends StatelessWidget {
     required this.onNuevo,
   });
 
-  static const _dark   = Color(0xFF1A1A2E);
+  static const _dark   = Color(0xFF0F1A14);
   static const _accent = Color(Constants.primaryColor);
 
   @override

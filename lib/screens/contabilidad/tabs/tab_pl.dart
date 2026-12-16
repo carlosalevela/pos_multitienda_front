@@ -759,7 +759,7 @@ class _TabPLState extends State<TabPL> {
               .where((p) => p.isNotEmpty).take(2)
               .map((p) => p[0].toUpperCase()).join();
           const avatarPalette = [
-            Color(0xFF01696F), Color(0xFF5B4CF5), Color(0xFFD97706),
+            Color(0xFF0D9488), Color(0xFF5B4CF5), Color(0xFFD97706),
             Color(0xFF059669), Color(0xFFDB2777), Color(0xFF0284C7),
           ];
           final avatarColor = avatarPalette[c.clienteId % avatarPalette.length];

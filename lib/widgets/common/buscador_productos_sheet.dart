@@ -180,7 +180,7 @@ class _BuscadorProductosSheetState extends State<BuscadorProductosSheet> {
                   borderSide: BorderSide(color: Colors.grey.shade200)),
               focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFF01696F), width: 1.5)),
+                  borderSide: const BorderSide(color: Color(0xFF0D9488), width: 1.5)),
             ),
             style: GoogleFonts.poppins(fontSize: 14),
           ),
@@ -213,11 +213,11 @@ class _BuscadorProductosSheetState extends State<BuscadorProductosSheet> {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF01696F).withOpacity(0.08),
+                      color: const Color(0xFF0D9488).withOpacity(0.08),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(Icons.inventory_2_rounded,
-                        size: 20, color: const Color(0xFF01696F)),
+                        size: 20, color: const Color(0xFF0D9488)),
                   ),
                   title: Text(p.nombre,
                       style: GoogleFonts.poppins(
@@ -228,7 +228,7 @@ class _BuscadorProductosSheetState extends State<BuscadorProductosSheet> {
                       Text(p.categoria,
                           style: GoogleFonts.poppins(
                               fontSize: 11,
-                              color: const Color(0xFF01696F),
+                              color: const Color(0xFF0D9488),
                               fontWeight: FontWeight.w500)),
                       Text(p.referencia.isNotEmpty ? p.referencia : 'Sin código',
                           style: GoogleFonts.poppins(
@@ -243,7 +243,7 @@ class _BuscadorProductosSheetState extends State<BuscadorProductosSheet> {
                     style: GoogleFonts.poppins(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
-                        color: const Color(0xFF01696F)),
+                        color: const Color(0xFF0D9488)),
                   ),
                 );
               },

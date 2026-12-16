@@ -27,7 +27,7 @@ class ClienteCard extends StatelessWidget {
 
     // Color determinista según el id — siempre el mismo por cliente
     final colores = [
-      const Color(0xFF01696F), // teal
+      const Color(0xFF0D9488), // teal
       const Color(0xFF437A22), // verde
       const Color(0xFF006494), // azul
       const Color(0xFF7A39BB), // púrpura
@@ -243,7 +243,7 @@ class ClienteCard extends StatelessWidget {
                       value: 'editar',
                       child: Row(children: [
                         Icon(Icons.edit_outlined,
-                            size: 16, color: const Color(0xFF01696F)),
+                            size: 16, color: const Color(0xFF0D9488)),
                         const SizedBox(width: 10),
                         Text('Editar',
                             style: GoogleFonts.poppins(fontSize: 13)),

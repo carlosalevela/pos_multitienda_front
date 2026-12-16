@@ -91,6 +91,24 @@ void main() {
     expect(_paginas(b), 1);
   });
 
+  test('recepción en parte: costo de lo que llegó y sello «en parte»', () async {
+    final compra = {
+      'numero_orden': 'OC-0031', 'proveedor_nombre': 'Bolsos del Valle', 'tienda_nombre': 'Centro',
+      'total': '900000', 'estado': 'pendiente', 'fecha_orden': '2026-12-01T09:00:00',
+      'fecha_recepcion': '2026-12-05T10:00:00', 'a_credito': false,
+    };
+    final resultado = {
+      'estado': 'parcial', 'tienda': 'Centro', 'valor_recibido': 240000, 'total': 900000,
+      'productos': [
+        {'producto': 'Bolso tejido', 'cantidad_recibida': 4, 'precio_compra': 60000, 'precio_venta': 128000,
+         'es_nuevo': false, 'stock_actual': 9},
+      ],
+    };
+    final b = await ComprasPDFService.recepcionBytes(compra, resultado);
+    await _guardar('recepcion_parcial.pdf', b);
+    expect(_paginas(b), 1);
+  });
+
   test('cotización con precio por mayor y descuento', () async {
     Producto p(int id, String n, double precio, {double? mayor, String ref = ''}) => Producto(
         id: id, nombre: n, precio: precio, categoria: '', referencia: ref,

@@ -430,6 +430,22 @@ class ClienteProvider extends ChangeNotifier {
     return nuevo;
   }
 
+  /// Le da más días a un separado: guarda la nueva fecha límite.
+  Future<Separado?> cambiarFechaLimite(int id, DateTime fecha) async {
+    error = null;
+    final r = await _service.cambiarFechaLimite(id, fecha);
+    if (r['success'] != true) {
+      error = r['error']?.toString();
+      notifyListeners();
+      return null;
+    }
+    final nuevo = r['data'] as Separado;
+    separados = separados.map((s) => s.id == id ? nuevo : s).toList();
+    if (separadoSeleccionado?.id == id) separadoSeleccionado = nuevo;
+    notifyListeners();
+    return nuevo;
+  }
+
   Future<bool> cancelarSeparado(int id, {String? motivo}) async {
     if (_guardando) return false;
     mensajeCancelacion = null;

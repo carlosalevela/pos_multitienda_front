@@ -18,13 +18,13 @@ import '../../../services/thermal_printer_service.dart';
 import '../../../services/windows_printer_service.dart';
 
 // ── Paleta ────────────────────────────────────────────────
-const _kTeal      = Color(0xFF006C49);
-const _kTealMid   = Color(0xFF01696F);
+const _kTeal      = Color(0xFF047857);
+const _kTealMid   = Color(0xFF0D9488);
 const _kAmber     = Color(0xFFF59E0B);
-const _kText      = Color(0xFF191C1E);
-const _kMuted     = Color(0xFF76777D);
-const _kBorder    = Color(0xFFE0E3E5);
-const _kSurface   = Color(0xFFF7F9FB);
+const _kText      = Color(0xFF0F1A14);
+const _kMuted     = Color(0xFF6B7A73);
+const _kBorder    = Color(0xFFD1FAE5);
+const _kSurface   = Color(0xFFECFDF5);
 const _kRed       = Color(0xFFBA1A1A);
 
 class SeparadoDetalleSheet extends StatefulWidget {
@@ -968,7 +968,7 @@ class _CambiarProductoSheetState extends State<_CambiarProductoSheet> {
                   )
                 : null,
             filled: true,
-            fillColor: const Color(0xFFF7F9FB),
+            fillColor: const Color(0xFFECFDF5),
             border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: const BorderSide(color: _kBorder)),
@@ -1049,7 +1049,7 @@ class _CambiarProductoSheetState extends State<_CambiarProductoSheet> {
                 decoration: InputDecoration(
                   labelText:  'Cantidad',
                   filled:     true,
-                  fillColor:  const Color(0xFFF7F9FB),
+                  fillColor:  const Color(0xFFECFDF5),
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(color: _kBorder)),
@@ -1079,7 +1079,7 @@ class _CambiarProductoSheetState extends State<_CambiarProductoSheet> {
                   labelText:  'Precio unitario',
                   prefixText: '\$ ',
                   filled:     true,
-                  fillColor:  const Color(0xFFF7F9FB),
+                  fillColor:  const Color(0xFFECFDF5),
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(color: _kBorder)),

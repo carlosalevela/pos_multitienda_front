@@ -272,6 +272,20 @@ class ClienteService {
     }
   }
 
+  /// Le da más días a un separado activo (nueva fecha límite).
+  Future<Map<String, dynamic>> cambiarFechaLimite(int id, DateTime fecha) async {
+    try {
+      final f = '${fecha.year}-${fecha.month.toString().padLeft(2, '0')}-${fecha.day.toString().padLeft(2, '0')}';
+      final r = await ApiClient.instance.post('/clientes/separados/$id/fecha-limite/',
+          data: {'fecha_limite': f});
+      return {'success': true, 'data': Separado.fromJson(r.data as Map<String, dynamic>)};
+    } on DioException catch (e) {
+      return {'success': false, 'error': _extractError(e, 'No se pudo cambiar la fecha')};
+    } catch (_) {
+      return {'success': false, 'error': 'Error inesperado'};
+    }
+  }
+
   Future<Map<String, dynamic>> cambiarProductoSeparado({
     required int    separadoId,
     required int    detalleId,

@@ -123,19 +123,28 @@ const _cuentas = [
   CuentaBancaria(id: 2, nombre: 'Nequi', tipo: 'nequi', tipoDisplay: 'Nequi', numero: '***9876', activo: true, orden: 2),
 ];
 
+// Separado pagado: mismo id que la venta 1, a propósito.
+final _sep1 = VentaResumenModel(id: 1, numeroFactura: 'SEP-000001', clienteNombre: 'Carolina Paz', total: 128000,
+    estado: 'pagado', createdAt: DateTime(2026, 12, 11, 9, 20), separado: true);
+final _dispSep = VentaDisponibleModel(ventaId: 1, numeroFactura: 'SEP-000001', total: 128000, todosDevueltos: false,
+    clienteNombre: 'Carolina Paz', clienteId: 9, separado: true, productos: [
+  _pd(200, 'Bolso tejido', 64000, 2),
+]);
+
 class _Srv {
+  bool conSeparado = false;
   final dias = <DateTime>[];
   final pedidos = <PedidoDev>[];
   String? error;
   ServiciosNuevaDev get svc => ServiciosNuevaDev(
         ventasDelDia: (d) async {
           dias.add(d);
-          if (d.day == 11) return [_v2, _v1];
+          if (d.day == 11) return [_v2, _v1, if (conSeparado) _sep1];
           if (d.day == 4) return [_v3];
           return [];
         },
-        buscarFactura: (n) async => [_v1, _v2, _v3].where((v) => v.numeroFactura.contains(n)).toList(),
-        disponible: (v) async => switch (v.id) {
+        buscarFactura: (n) async => [_v1, _v2, _v3, _sep1].where((v) => v.numeroFactura.contains(n)).toList(),
+        disponible: (v) async => v.separado ? (_dispSep, null) : switch (v.id) {
               1 => (_disp1, null),
               3 => (_disp3, null),
               _ => (VentaDisponibleModel(ventaId: 2, numeroFactura: 'F-000411', total: 18000, todosDevueltos: true,
@@ -326,6 +335,40 @@ void main() {
     expect(p.motivoCambio, 'gusto');
     expect(p.reemplazos.single, {'producto': 13, 'cantidad': 1.0});
     expect(p.destinoDiferencia, isNull);
+  });
+
+  testWidgets('separado pagado: sale en la lista del día y el cambio va marcado como separado', (t) async {
+    final s = _Srv()..conSeparado = true;
+    await _abrir(t, s);
+    expect(find.text('2 ventas · 1 separado pagado'), findsOneWidget);
+    expect(find.text('SEP-000001'), findsOneWidget);
+    expect(find.text('Separado pagado'), findsOneWidget);
+    await _foto(t, 'dv_sep_1_lista.png');
+    await _tap(t, 'dv_sep_1');
+    expect(find.textContaining('SEP-000001'), findsWidgets);
+    expect(find.textContaining('separado pagado de \$128.000'), findsOneWidget);
+    await _tap(t, 'dv_mas_200');
+    await _tap(t, 'dv_bien_200');
+    await _tap(t, 'dv_tipo_cambio');
+    for (final (q, k) in [('reloj', 'dv_res_13'), ('gorra', 'dv_res_12')]) {
+      await t.enterText(find.byKey(const Key('dv_buscar_prod')), q);
+      await t.pump(const Duration(milliseconds: 300));
+      await t.pumpAndSettle();
+      await _tap(t, k);
+    }
+    expect(t.widget<Text>(find.byKey(const Key('dv_diferencia'))).data, '\$6.000');
+    await _tap(t, 'dv_billete_10000');
+    expect(t.widget<Text>(find.byKey(const Key('dv_vueltas'))).data, '\$4.000');
+    await _foto(t, 'dv_sep_2_cambio.png');
+    await _tap(t, 'dv_registrar');
+    final p = s.pedidos.single;
+    expect(p.separado, isTrue);
+    expect(p.ventaId, 1);
+    expect(p.tipo, TipoOp.cambio);
+    expect(p.metodo, 'efectivo');
+    expect(p.montoRecibido, 10000);
+    expect(p.detalles.single['producto'], 200);
+    expect(p.reemplazos.length, 2);
   });
 
   testWidgets('cambio por algo más barato: le sobra y elige bono; escaneo agrega', (t) async {

@@ -4,12 +4,12 @@ import 'package:intl/intl.dart';
 import '../../../models/devolucion_model.dart';
 import '../../../services/devolucion_print_service.dart';
 
-const _kGreen     = Color(0xFF006C49);
-const _kMintLight = Color(0xFFE8FFF4);
-const _kSurface   = Color(0xFFF7F9FB);
-const _kText      = Color(0xFF191C1E);
-const _kTextMuted = Color(0xFF76777D);
-const _kBorder    = Color(0xFFE0E3E5);
+const _kGreen     = Color(0xFF047857);
+const _kMintLight = Color(0xFFECFDF5);
+const _kSurface   = Color(0xFFECFDF5);
+const _kText      = Color(0xFF0F1A14);
+const _kTextMuted = Color(0xFF6B7A73);
+const _kBorder    = Color(0xFFD1FAE5);
 const _kOrange    = Color(0xFFF59E0B);
 
 class DevolucionDetalleSheet extends StatelessWidget {
@@ -71,7 +71,7 @@ class DevolucionDetalleSheet extends StatelessWidget {
           Container(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: Color(0xFFE0E3E5))),
+              border: Border(top: BorderSide(color: Color(0xFFD1FAE5))),
             ),
             child: SizedBox(
               width: double.infinity,

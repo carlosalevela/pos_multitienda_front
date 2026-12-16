@@ -8,16 +8,16 @@ import 'package:flutter/material.dart';
 import '../../clientes/widgets/clientes_movil.dart' show cf;
 
 class EP {
-  static const bg = Color(0xFFF5F7F8);
+  static const bg = Color(0xFFECFDF5);
   static const blanco = Colors.white;
   static const borde = Color(0xFFE1E5EB);
   static const linea = Color(0xFFEEF1F5);
   static const suave = Color(0xFFFAFBFC);
-  static const tinta = Color(0xFF111827);
+  static const tinta = Color(0xFF0F1A14);
   static const gris = Color(0xFF5B6170);
-  static const gris3 = Color(0xFF9CA3AF);
-  static const verde = Color(0xFF006C49);
-  static const verdeFondo = Color(0xFFE8FFF4);
+  static const gris3 = Color(0xFF6B7A73);
+  static const verde = Color(0xFF047857);
+  static const verdeFondo = Color(0xFFECFDF5);
   static const verdeBorde = Color(0xFFA7F3D0);
   static const ambar = Color(0xFF92400E);
   static const ambarFondo = Color(0xFFFEF3C7);

@@ -68,7 +68,7 @@ class _ClienteSearchBarState extends State<ClienteSearchBar> {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: _focus.hasFocus
-                    ? const Color(0xFF01696F)
+                    ? const Color(0xFF0D9488)
                     : const Color(0xFFD4D1CA),
                 width: _focus.hasFocus ? 1.5 : 1,
               ),
@@ -98,7 +98,7 @@ class _ClienteSearchBarState extends State<ClienteSearchBar> {
                       key: ValueKey(_focus.hasFocus),
                       size: 20,
                       color: _focus.hasFocus
-                          ? const Color(0xFF01696F)
+                          ? const Color(0xFF0D9488)
                           : const Color(0xFFBAB9B4),
                     ),
                   ),
@@ -146,11 +146,11 @@ class _BotonAgregar extends StatelessWidget {
         width: 46,
         height: 46,
         decoration: BoxDecoration(
-          color: const Color(0xFF01696F),
+          color: const Color(0xFF0D9488),
           borderRadius: BorderRadius.circular(14),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF01696F).withOpacity(0.30),
+              color: const Color(0xFF0D9488).withOpacity(0.30),
               blurRadius: 8,
               offset: const Offset(0, 3),
             ),

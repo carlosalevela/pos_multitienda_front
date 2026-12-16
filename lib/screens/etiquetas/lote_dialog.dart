@@ -17,9 +17,9 @@ import '../../services/etiqueta_service.dart';
 import '../../theme/app_text_styles.dart';
 import '../../widgets/common/escaneo_productos.dart';
 
-const _kBorder      = Color(0xFFE5E7EB);
-const _kMuted       = Color(0xFF6B7280);
-const _kText        = Color(0xFF111827);
+const _kBorder      = Color(0xFFD1FAE5);
+const _kMuted       = Color(0xFF4F5F57);
+const _kText        = Color(0xFF0F1A14);
 const _kPurple      = Color(0xFF7C3AED);
 const _kPurpleLight = Color(0xFFF5F3FF);
 const _kGreen       = Color(0xFF10B981);
@@ -267,7 +267,7 @@ class _LoteDialogState extends State<LoteDialog> {
                 value: _selectedPlantillaId,
                 isDense: true,
                 style: AppTextStyles.bodySm.copyWith(
-                    fontSize: 12, color: const Color(0xFF111827)),
+                    fontSize: 12, color: const Color(0xFF0F1A14)),
                 icon: const Icon(Icons.keyboard_arrow_down_rounded,
                     size: 16, color: _kMuted),
                 borderRadius: BorderRadius.circular(10),
@@ -298,7 +298,7 @@ class _LoteDialogState extends State<LoteDialog> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: const Color(0xFFF3F4F6),
+              color: const Color(0xFFF0FDF8),
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(dimLabel,
@@ -375,7 +375,7 @@ class _LoteDialogState extends State<LoteDialog> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
         decoration: BoxDecoration(
-          color:  active ? _kPurple : const Color(0xFFF3F4F6),
+          color:  active ? _kPurple : const Color(0xFFF0FDF8),
           borderRadius: BorderRadius.horizontal(
             left:  Radius.circular(isLeft ? 7 : 0),
             right: Radius.circular(isLeft ? 0 : 7),
@@ -451,7 +451,7 @@ class _LoteDialogState extends State<LoteDialog> {
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: _scanActivo ? _kGreenLight : const Color(0xFFF3F4F6),
+            color: _scanActivo ? _kGreenLight : const Color(0xFFF0FDF8),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: _scanActivo ? _kGreen : _kBorder),
           ),
@@ -624,7 +624,7 @@ class _LoteDialogState extends State<LoteDialog> {
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: const BoxDecoration(
-          color: Color(0xFFF9FAFB),
+          color: Color(0xFFF0FDF8),
           border: Border(bottom: BorderSide(color: _kBorder)),
         ),
         child: Row(children: [
@@ -752,7 +752,7 @@ class _LoteDialogState extends State<LoteDialog> {
           icon: Icon(icon, size: 14),
           padding: EdgeInsets.zero,
           style: IconButton.styleFrom(
-            backgroundColor: const Color(0xFFF3F4F6),
+            backgroundColor: const Color(0xFFF0FDF8),
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(6)),
           ),
@@ -780,7 +780,7 @@ class _LoteDialogState extends State<LoteDialog> {
                   padding: const EdgeInsets.symmetric(
                       horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF3F4F6),
+                    color: const Color(0xFFF0FDF8),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [

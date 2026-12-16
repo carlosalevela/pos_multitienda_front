@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/item_carrito.dart';
 import '../../providers/pos_provider.dart';
+import '../../utils/categoria_visual.dart';
 import 'pos_estilo.dart';
 
 /// Índices del carrito con el último que entró primero.
@@ -188,42 +189,65 @@ class FilaCarritoPc extends StatelessWidget {
   final bool nuevo;
   /// La tienda maneja mayoreo: hay columna MAYOR (con hueco si este producto no tiene).
   final bool columnaMayor;
+  /// Panel angosto del computador: dibujito de la categoría (si no hay
+  /// columna MAYOR), botones más chicos y fondo suave.
+  final bool compacta;
   final VoidCallback onMenos, onMas, onMayor;
   const FilaCarritoPc({super.key, required this.item, required this.nuevo,
       required this.columnaMayor, required this.onMenos, required this.onMas,
-      required this.onMayor});
+      required this.onMayor, this.compacta = false});
 
   @override
   Widget build(BuildContext context) => Container(
         height: alto,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: nuevo ? PosC.verdeSuave : Colors.white,
-          borderRadius: BorderRadius.circular(10),
+          color: nuevo ? PosC.verdeSuave : (compacta ? const Color(0xFFF7FEFB) : Colors.white),
+          borderRadius: BorderRadius.circular(compacta ? 14 : 10),
+          border: compacta ? Border.all(color: nuevo ? PosC.borde : const Color(0xFFECFDF5)) : null,
         ),
         child: Row(children: [
+          if (compacta && !columnaMayor) ...[
+            Container(
+              width: 36, height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: tonoCategoria(item.producto.categoria).$1,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Text(emojiCategoria(item.producto.categoria), style: const TextStyle(fontSize: 17)),
+            ),
+            const SizedBox(width: 10),
+          ],
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(item.producto.nombre, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: posT(15, w: FontWeight.w700)),
+                    style: posT(compacta ? 14 : 15, w: FontWeight.w700)),
                 const SizedBox(height: 3),
-                LineaPrecio(item: item, nuevo: nuevo),
+                LineaPrecio(item: item, nuevo: nuevo, tam: compacta ? 12 : 12.5),
               ],
             ),
           ),
-          const SizedBox(width: 10),
+          SizedBox(width: compacta ? 8 : 10),
           if (columnaMayor) ...[
             item.puedeMayoreo
-                ? BotonMayor(item: item, onTap: onMayor)
-                : const SizedBox(width: 52),
-            const SizedBox(width: 10),
+                ? BotonMayor(item: item, onTap: onMayor, ancho: compacta ? 48 : 52, alto: compacta ? 40 : 44)
+                : SizedBox(width: compacta ? 48 : 52),
+            SizedBox(width: compacta ? 8 : 10),
           ],
-          SelectorCantidad(cantidad: item.cantidad, onMenos: onMenos, onMas: onMas),
-          const SizedBox(width: 10),
-          SizedBox(width: 92, child: Align(alignment: Alignment.centerRight, child: Subtotal(item: item))),
+          SelectorCantidad(cantidad: item.cantidad, onMenos: onMenos, onMas: onMas, lado: compacta ? 34 : 40),
+          SizedBox(width: compacta ? 8 : 10),
+          SizedBox(
+            width: compacta ? 84 : 92,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight,
+                  child: Subtotal(item: item, tam: compacta ? 15 : 16)),
+            ),
+          ),
         ]),
       );
 }

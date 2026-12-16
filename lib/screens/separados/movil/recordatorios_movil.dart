@@ -121,7 +121,7 @@ class _RecordatoriosMovilState extends State<RecordatoriosMovil> {
                     ),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('Recordatorio de separado', style: cf(size: 12.5, w: FontWeight.w800,
-                          color: const Color(0xFF1F2937))),
+                          color: const Color(0xFF0F1A14))),
                       const SizedBox(height: 6),
                       for (final (k, v) in [
                         ('Cliente', ejemplo.cliente),
@@ -133,8 +133,8 @@ class _RecordatoriosMovilState extends State<RecordatoriosMovil> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 2),
                           child: Text.rich(TextSpan(children: [
-                            TextSpan(text: '$k: ', style: cf(size: 12.5, color: const Color(0xFF374151))),
-                            TextSpan(text: v, style: cf(size: 12.5, w: FontWeight.w700, color: const Color(0xFF1F2937))),
+                            TextSpan(text: '$k: ', style: cf(size: 12.5, color: const Color(0xFF3F5249))),
+                            TextSpan(text: v, style: cf(size: 12.5, w: FontWeight.w700, color: const Color(0xFF0F1A14))),
                           ])),
                         ),
                     ]),

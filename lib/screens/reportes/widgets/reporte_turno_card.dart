@@ -13,7 +13,7 @@ import '../../caja/widgets/pdf/cierre_pdf.dart';
 import 'reporte_utils.dart';
 
 // ── Paleta verde (caja cerrada / lista para imprimir) ─────────
-const _kGreen    = Color(0xFF0B7A53);
+const _kGreen    = Color(0xFF065F46);
 const _kGreenMid = Color(0xFF0D9E6A);
 
 // ── Paleta ámbar (caja abierta / turno en curso) ──────────────

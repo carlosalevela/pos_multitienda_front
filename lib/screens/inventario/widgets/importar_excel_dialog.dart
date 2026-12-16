@@ -12,12 +12,12 @@ import '../../../utils/xlsx_normalizar.dart';
 import '../../../utils/numero_excel.dart';
 
 // ── Design tokens (consistentes con inventario_screen) ────
-const _text    = Color(0xFF191C1E);
-const _muted   = Color(0xFF45464D);
-const _muted2  = Color(0xFF76777D);
-const _border  = Color(0xFFC6C6CD);
-const _surfLow = Color(0xFFF2F4F6);
-const _green   = Color(0xFF006C49);
+const _text    = Color(0xFF0F1A14);
+const _muted   = Color(0xFF3F5249);
+const _muted2  = Color(0xFF6B7A73);
+const _border  = Color(0xFFA7F3D0);
+const _surfLow = Color(0xFFF0FDF8);
+const _green   = Color(0xFF047857);
 const _greenBg = Color(0xFFE6F4EE);
 const _danger  = Color(0xFFBA1A1A);
 const _dangerBg = Color(0xFFFFDAD6);
@@ -629,7 +629,7 @@ class _ImportarExcelDialogState extends State<ImportarExcelDialog>
       Container(
         width: 42, height: 42,
         decoration: BoxDecoration(
-          color: const Color(0xFF131B2E),
+          color: const Color(0xFF064E3B),
           borderRadius: BorderRadius.circular(10),
         ),
         child: const Icon(Icons.table_chart_rounded,
@@ -666,7 +666,7 @@ class _ImportarExcelDialogState extends State<ImportarExcelDialog>
         child: Container(
           width: 34, height: 34,
           decoration: BoxDecoration(
-            color: const Color(0xFFF2F4F6),
+            color: const Color(0xFFF0FDF8),
             borderRadius: BorderRadius.circular(8),
           ),
           child: const Icon(Icons.close_rounded, size: 18, color: _muted),
@@ -722,7 +722,7 @@ class _ImportarExcelDialogState extends State<ImportarExcelDialog>
                 color: done
                     ? _green
                     : active
-                        ? const Color(0xFF131B2E)
+                        ? const Color(0xFF064E3B)
                         : Colors.white,
                 border: Border.all(
                   color: done || active ? Colors.transparent : _border,
@@ -1206,7 +1206,7 @@ class _ImportarExcelDialogState extends State<ImportarExcelDialog>
                 padding: const EdgeInsets.symmetric(
                     horizontal: 7, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF2F4F6),
+                  color: const Color(0xFFF0FDF8),
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(cat, overflow: TextOverflow.ellipsis,
@@ -1409,7 +1409,7 @@ class _ImportarExcelDialogState extends State<ImportarExcelDialog>
         Container(
           width: 58, height: 58,
           decoration: BoxDecoration(
-            color: const Color(0xFF131B2E),
+            color: const Color(0xFF064E3B),
             borderRadius: BorderRadius.circular(16),
           ),
           child: const Padding(
