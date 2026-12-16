@@ -78,6 +78,10 @@ class PosScreen extends StatefulWidget {
   /// «Venderle» desde Clientes: la venta empieza con este cliente puesto.
   static Cliente? clienteAlEntrar;
 
+  /// «Registrar y usarlo ya» desde Bonos: el código queda puesto para pagar
+  /// con bono.
+  static String? bonoAlEntrar;
+
   /// Al confirmar: abre el cajón y guarda el recibo (equipo + servidor).
   /// Las pruebas lo apagan porque no hay impresora ni carpeta de documentos.
   @visibleForTesting
@@ -149,6 +153,12 @@ class _PosScreenState extends State<PosScreen> {
       if (cliente != null) {
         setState(() => _clienteSeleccionado = cliente);
         unawaited(_cargarClienteResumen(cliente.id));
+      }
+      final bono = PosScreen.bonoAlEntrar;
+      PosScreen.bonoAlEntrar = null;
+      if (bono != null) {
+        _bonoCtrl.text = bono;
+        _showSnack('Bono $bono listo: al cobrar elige «Bono».', const Color(0xFF047857));
       }
       _cargarAlertas();
       _cargarCategorias();

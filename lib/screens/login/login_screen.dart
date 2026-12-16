@@ -288,7 +288,7 @@ class _Ayuda extends StatelessWidget {
   }
 }
 
-/// «v1.6.8 — al día». Tocarla busca si hay una nueva.
+/// «v1.6.9 — al día». Tocarla busca si hay una nueva.
 class _Version extends StatelessWidget {
   const _Version();
 

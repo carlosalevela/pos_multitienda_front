@@ -173,6 +173,12 @@ RegistroMovimientoData construirRegistroDiario(
       full.compraBonasTransferencia;
 
   final nVentas = full.numTransacciones - full.numCompraBonos;
+
+  // [ventasBono] es TODO lo que se pagó con bono (ventas solo con bono y la
+  // parte con bono de «bono + diferencia»). En BONOS REDIMIDOS va solo lo de
+  // las ventas pagadas enteras con bono: la otra parte ya sale en
+  // BONOS + DIFERENCIA y antes se contaba dos veces (turno #114).
+  final bonoPuro = (full.ventasBono - full.ventasBonoDifBonoParte).clamp(0.0, double.infinity);
   int contar(String campo, String puro) => full.ventasDetalle
       .where((v) => (v['metodo_pago'] == puro || v['metodo_pago'] == 'mixto') &&
           _esVentaDeProductos(v) &&
@@ -295,7 +301,7 @@ RegistroMovimientoData construirRegistroDiario(
           signo: '+',
           concepto: 'BONOS REDIMIDOS',
           cantidad: full.ventasBonoNum,
-          montos: full.ventasBono > 0 ? {MedioPago.bono: full.ventasBono} : {}),
+          montos: bonoPuro > 0 ? {MedioPago.bono: bonoPuro} : {}),
       FilaRegistro(
           signo: '+',
           concepto: 'BONOS + DIFERENCIA',
@@ -375,7 +381,7 @@ SesionHistorial sesionDesdeResumen(
     ventasMixtoEfectivo: v.mixtoEfectivo,
     ventasMixtoTarjeta: v.mixtoTarjeta,
     ventasMixtoTransferencia: v.mixtoTransferencia,
-    ventasBono: v.bono,
+    ventasBono: v.bono + v.bonoDifBonoParte,
     ventasBonoNum: v.bonoNum,
     ventasBonoEfectivo: v.bonoEfectivo,
     ventasBonoTarjeta: v.bonoTarjeta,

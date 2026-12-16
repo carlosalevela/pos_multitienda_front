@@ -182,9 +182,44 @@ class DevolucionesService {
     }
   }
 
-  /// Cambio (con [productosReemplazo]) o devolución (sin) de un separado pagado.
+  // ── Lo que se llevó en un cambio (DEV-…) ──────────────────
+  // Un cambio es como una venta nueva: lo que se llevó se devuelve o se
+  // vuelve a cambiar leyendo el DEV como si fuera una factura.
+
+  /// Cambios de un día o que coinciden con [q] (DEV-12 o cliente). Misma
+  /// forma que la lista de ventas. Si falla (servidor viejo), vacío.
+  Future<List<VentaResumenModel>> cambiosRecientes({int? tiendaId, String? fecha, String? q}) async {
+    try {
+      final r = await ApiClient.instance.get('/devoluciones/cambio/recientes/', queryParameters: {
+        if (tiendaId != null && tiendaId > 0) 'tienda_id': tiendaId,
+        if (fecha != null) 'fecha': fecha,
+        if (q != null && q.trim().isNotEmpty) 'q': q.trim(),
+      });
+      final l = r.data is List ? r.data as List : const [];
+      return l.map((e) => VentaResumenModel.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    } catch (e) {
+      debugPrint('❌ cambiosRecientes: $e');
+      return [];
+    }
+  }
+
+  /// Lo que todavía se puede devolver de lo que se llevó en un cambio.
+  Future<(VentaDisponibleModel?, String?)> cambioDisponible(int devolucionId) async {
+    try {
+      final r = await ApiClient.instance.get('/devoluciones/cambio/$devolucionId/disponible/');
+      return (VentaDisponibleModel.fromJson(Map<String, dynamic>.from(r.data as Map)), null);
+    } on DioException catch (e) {
+      return (null, _extractError(e, 'No se pudo cargar el cambio DEV-$devolucionId.'));
+    } catch (e) {
+      return (null, 'No se pudo cargar el cambio DEV-$devolucionId.');
+    }
+  }
+
+  /// Cambio (con [productosReemplazo]) o devolución (sin) de un separado
+  /// pagado, o —con [desdeCambio]— de lo que se llevó en el cambio DEV-[separadoId].
   Future<Map<String, dynamic>> crearCambioSeparado({
     required int separadoId,
+    bool desdeCambio = false,
     required List<Map<String, dynamic>> detalles,
     List<Map<String, dynamic>> productosReemplazo = const [],
     String? observaciones,
@@ -196,9 +231,9 @@ class DevolucionesService {
   }) async {
     try {
       final response = await ApiClient.instance.post(
-        '/devoluciones/separado/',
+        desdeCambio ? '/devoluciones/desde-cambio/' : '/devoluciones/separado/',
         data: {
-          'separado': separadoId,
+          desdeCambio ? 'cambio' : 'separado': separadoId,
           'detalles': detalles,
           'productos_reemplazo': productosReemplazo,
           if (metodoPagoDiferencia != null && metodoPagoDiferencia.isNotEmpty)

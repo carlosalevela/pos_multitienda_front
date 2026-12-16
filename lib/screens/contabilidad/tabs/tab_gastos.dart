@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../theme/app_colors.dart';
 import '../../../providers/contabilidad_provider.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../widgets/selector_cuenta_gasto.dart';
 
 
 enum _Rango { hoy, semana, mes, custom }
@@ -811,6 +812,9 @@ class _FormGastoState extends State<_FormGasto> {
   String _categoria  = 'Otros';
   String _metodoPago = 'efectivo';
   bool   _guardando  = false;
+  int?   _cuentaId;
+  int    _cuentasDelMetodo = 0;
+  String? _avisoCuenta;
 
   @override
   void dispose() {
@@ -826,6 +830,12 @@ class _FormGastoState extends State<_FormGasto> {
 
   Future<void> _guardar() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_metodoPago != 'efectivo' && _cuentasDelMetodo > 0 && _cuentaId == null) {
+      setState(() => _avisoCuenta = _metodoPago == 'tarjeta'
+          ? 'Elige con qué tarjeta se pagó.'
+          : 'Elige de qué cuenta salió la plata.');
+      return;
+    }
     setState(() => _guardando = true);
 
     final ok = await widget.cont.crearGasto({
@@ -834,6 +844,7 @@ class _FormGastoState extends State<_FormGasto> {
       'descripcion': _descCtrl.text.trim(),
       'monto':       _montoCtrl.text.trim(),
       'metodo_pago': _metodoPago,
+      if (_metodoPago != 'efectivo' && _cuentaId != null) 'cuenta_bancaria': _cuentaId,
       if (!widget.esCajero) 'visibilidad': _visibilidad(_categoria),
     }, tiendaId: widget.tiendaId);
 
@@ -951,8 +962,27 @@ class _FormGastoState extends State<_FormGasto> {
                           style: GoogleFonts.inter(fontSize: 14)),
                     ))
                 .toList(),
-            onChanged: (v) => setState(() => _metodoPago = v!),
+            onChanged: (v) => setState(() {
+              _metodoPago = v!;
+              _avisoCuenta = null;
+            }),
           ),
+          SelectorCuentaGasto(
+            tiendaId: widget.tiendaId,
+            metodo:   _metodoPago,
+            valor:    _cuentaId,
+            onCambio: (v) => setState(() {
+              _cuentaId = v;
+              _avisoCuenta = null;
+            }),
+            onCuantas: (n) => _cuentasDelMetodo = n,
+          ),
+          if (_avisoCuenta != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(_avisoCuenta!,
+                  style: GoogleFonts.inter(fontSize: 12, color: const Color(0xFFBA1A1A))),
+            ),
           const SizedBox(height: 24),
 
           SizedBox(

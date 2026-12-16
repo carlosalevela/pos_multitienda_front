@@ -63,6 +63,50 @@ FilaRegistro _fila(RegistroMovimientoData d, String concepto) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  // Turno real #114: FAC-000471 fue bono $25.000 + Nequi $44.900. El detalle
+  // del servidor manda ventas_bono = 25.000 (todo lo pagado con bono) y la
+  // planilla lo ponía en BONOS REDIMIDOS y otra vez en BONOS + DIFERENCIA.
+  test('bono + diferencia no se repite en BONOS REDIMIDOS (turno #114)', () {
+    final s = SesionHistorial(
+      id: 114, empleadoNombre: 'Leidy Estrada', tiendaNombre: 'Consentida',
+      fechaApertura: '2026-12-15T09:36:00', fechaCierre: '2026-12-15T20:10:00',
+      estado: 'cerrada', observaciones: '', saldoInicial: 100000,
+      ventasEfectivo: 249500, ventasTarjeta: 423300, ventasTransferencia: 196500, ventasMixto: 0,
+      ventasMixtoEfectivo: 0, ventasMixtoTransferencia: 0,
+      ventasBono: 25000, ventasBonoNum: 0, ventasBonoTransferencia: 44900,
+      ventasBonoDifBonoParte: 25000, ventasBonoDifNum: 1,
+      ventasTotal: 939200, gastosTotal: 76800,
+      abonosEfectivo: 548100, abonosTarjeta: 0, abonosTransferencia: 0, abonosTotal: 548100,
+      abonosCreditoEfectivo: 0, numAbonos: 1,
+      devolucionesEfectivo: 0, numDevoluciones: 1, numCambiosProducto: 0,
+      ventasDetalle: [_v('471', 'bono_transferencia', 69900, cuenta: 'nequi', tr: 44900)],
+      montoFinalSistema: 903600, montoFinalReal: 903600, diferencia: 0,
+      numTransacciones: 12,
+    );
+    final d = construirRegistroDiario(s);
+    expect(_fila(d, 'BONOS REDIMIDOS').montos, isEmpty);
+    expect(_fila(d, 'BONOS + DIFERENCIA').montos, {MedioPago.nequi: 44900, MedioPago.bono: 25000});
+    // El encabezado no cuenta el bono como plata nueva: 939.200 − 25.000 + 548.100.
+    expect(d.totalVentas, 1462300);
+  });
+
+  test('desde el resumen del cierre sale igual (allá ventas.bono es solo el bono puro)', () {
+    final r = ResumenCierre.fromJson({
+      'sesion_id': 114, 'tienda_nombre': 'Consentida', 'empleado_nombre': 'Leidy Estrada',
+      'fecha_apertura': '2026-12-15T09:36:00', 'monto_inicial': 100000, 'monto_esperado_caja': 903600,
+      'ventas': {'efectivo': 249500, 'tarjeta': 423300, 'transferencia': 196500, 'total': 939200,
+                 'bono': 0, 'bono_num': 0, 'bono_transferencia': 44900,
+                 'bono_dif_bono_parte': 25000, 'bono_dif_num': 1, 'num_transacciones': 12},
+      'gastos': {'efectivo': 0, 'otros': 76800, 'total': 76800, 'detalle': []},
+      'ventas_detalle': [_v('471', 'bono_transferencia', 69900, cuenta: 'nequi', tr: 44900)],
+    });
+    final d = construirRegistroDiario(sesionDesdeResumen(r, montoFinal: 903600));
+    expect(_fila(d, 'BONOS REDIMIDOS').montos, isEmpty);
+    expect(_fila(d, 'BONOS + DIFERENCIA').montos[MedioPago.bono], 25000);
+    expect(d.totalVentas, 939200 - 25000);
+  });
+
   test('transferencias suma la parte Nequi de la venta mixta, en su columna', () {
     final d = construirRegistroDiario(_turno81());
     final tr = _fila(d, 'TRANSFERENCIAS');

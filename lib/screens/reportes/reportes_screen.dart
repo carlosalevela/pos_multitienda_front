@@ -15,6 +15,17 @@ import '../../services/cliente_service.dart';
 import '../../services/recibo_pdf_service.dart';
 import '../../models/separado.dart';
 import '../../services/venta_service.dart';
+import '../../models/sesion_historial.dart';
+import '../../services/bono_service.dart';
+import '../../services/cierre_turno_print_service.dart';
+import '../caja/widgets/pdf/cierre_pdf.dart';
+import '../clientes/widgets/recibo_abono.dart' show reimprimirAbono;
+import 'pc/datos_reporte.dart';
+import 'pc/detalle_abono_pc.dart';
+import 'pc/detalle_cambio_pc.dart';
+import 'pc/detalle_venta_pc.dart';
+import 'pc/elegir_fecha_pc.dart';
+import 'pc/reportes_escritorio.dart';
 import 'widgets/reporte_detalle_dialog.dart';
 import 'widgets/reporte_turno_card.dart';
 import 'widgets/reporte_utils.dart';
@@ -48,6 +59,9 @@ class _ReportesScreenState extends State<ReportesScreen> {
   SesionCaja? _sesionHistorial;
   Timer? _refreshTimer;
   CajaProvider? _cajaEscuchado;
+  // Bonos de otra tienda registrados ese día (solo un dato, no es plata).
+  double _otraTienda = 0;
+  int _otraTiendaCant = 0;
 
   @override
   void initState() {
@@ -101,6 +115,7 @@ class _ReportesScreenState extends State<ReportesScreen> {
     final auth = context.read<AuthProvider>();
     final caja = context.read<CajaProvider>();
 
+    _cargarOtraTienda(auth.tiendaId);
     // Ventas y gastos contabilidad se cargan en paralelo
     context.read<ReportesProvider>().cargarVentas(
       tiendaId: auth.tiendaId,
@@ -122,7 +137,9 @@ class _ReportesScreenState extends State<ReportesScreen> {
     );
     // Para hoy: refresca la sesión activa y carga gastos en vivo.
     // Para fechas pasadas: carga la sesión cerrada de ese día desde historial.
-    if (auth.rol == 'cajero') {
+    // La cajera ve su turno; supervisor y admin, la caja de la tienda.
+    final misSesiones = auth.rol == 'cajero';
+    {
       if (_esHoy) {
         _sesionHistorial = null;
         await caja.verificarSesion(auth.tiendaId);
@@ -135,7 +152,7 @@ class _ReportesScreenState extends State<ReportesScreen> {
             tiendaId:    auth.tiendaId,
             fecha:       _fechaStr,
             estado:      'cerrada',
-            misSesiones: true,
+            misSesiones: misSesiones,
           );
           final lista2 = r2['items'] as List<Map<String, dynamic>>;
           if (mounted && lista2.isNotEmpty) {
@@ -147,7 +164,7 @@ class _ReportesScreenState extends State<ReportesScreen> {
           tiendaId:    auth.tiendaId,
           fecha:       _fechaStr,
           estado:      'cerrada',
-          misSesiones: true,
+          misSesiones: misSesiones,
         );
         final lista3 = r3['items'] as List<Map<String, dynamic>>;
         if (mounted) {
@@ -158,6 +175,21 @@ class _ReportesScreenState extends State<ReportesScreen> {
           });
         }
       }
+    }
+  }
+
+  Future<void> _cargarOtraTienda(int tiendaId) async {
+    final fecha = _fechaStr;
+    try {
+      final r = await BonoService().resumen(tiendaId: tiendaId, desde: fecha, hasta: fecha);
+      final l = (r['otra_tienda'] as List? ?? const []).whereType<Map>();
+      if (!mounted || fecha != _fechaStr) return;
+      setState(() {
+        _otraTienda = l.fold(0.0, (s, x) => s + (double.tryParse('${x['total']}') ?? 0));
+        _otraTiendaCant = l.fold(0, (s, x) => s + (int.tryParse('${x['cantidad']}') ?? 0));
+      });
+    } catch (_) {
+      if (mounted) setState(() { _otraTienda = 0; _otraTiendaCant = 0; });
     }
   }
 
@@ -229,7 +261,9 @@ class _ReportesScreenState extends State<ReportesScreen> {
     return Scaffold(
       backgroundColor: _kSurface,
       body: SafeArea(
-        child: Column(
+        child: LayoutBuilder(builder: (_, lbcPc) => lbcPc.maxWidth >= 1100 && lbcPc.maxHeight >= 500
+            ? _escritorio(rep, auth, caja, contab)
+            : Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildHeader(rep, auth, contab),
@@ -303,9 +337,151 @@ class _ReportesScreenState extends State<ReportesScreen> {
                     ),
             ),
           ],
-        ),
+        )),
       ),
     );
+  }
+
+  // ── Computador ─────────────────────────────────────────────
+
+  void _irAFecha(DateTime d) {
+    setState(() {
+      _fecha = DateTime(d.year, d.month, d.day);
+      _sesionHistorial = null;
+      _otraTienda = 0;
+      _otraTiendaCant = 0;
+    });
+    _cargar();
+  }
+
+  Future<void> _otraFechaPc() async {
+    final tiendaId = context.read<AuthProvider>().tiendaId;
+    final d = await elegirFechaPc(context,
+        inicial: _fecha, cargarMes: (m) => _ventaService.ventasPorDia(m, tiendaId: tiendaId));
+    if (d != null && mounted) _irAFecha(d);
+  }
+
+  Widget _escritorio(ReportesProvider rep, AuthProvider auth, CajaProvider caja,
+      ContabilidadProvider contab) {
+    final cfg = context.watch<ConfigProvider>();
+    final sesion = _esHoy ? (caja.sesionActiva ?? _sesionHistorial) : _sesionHistorial;
+    final dia = ReporteDia.armar(
+      ventas: rep.ventas,
+      abonos: rep.abonos,
+      devoluciones: rep.devoluciones,
+      gastos: contab.gastos,
+      otraTienda: _otraTienda,
+      otraTiendaCant: _otraTiendaCant,
+    );
+    return ReportesEscritorio(
+      fecha: _fecha,
+      dia: dia,
+      sesion: sesion,
+      cajaAbierta: _esHoy && caja.sesionActiva != null && sesion == caja.sesionActiva,
+      titulo: auth.rol == 'cajero' ? 'Reporte del turno' : 'Reporte del día',
+      meta: cfg.metaVentaDiaria,
+      cargando: rep.cargando,
+      onFecha: _irAFecha,
+      onOtraFecha: _otraFechaPc,
+      onAbrir: _abrirMovimiento,
+      onEditarMeta: () => _editarMeta(cfg),
+      onImprimirCierre: sesion == null ? null : () => _imprimirCierre(sesion, rep, contab, auth),
+      onReenviarCierre: sesion == null ? null : () => _reenviarCierre(sesion),
+    );
+  }
+
+  Future<void> _abrirMovimiento(Movimiento m) async {
+    final o = m.origen;
+    if (o is! Map) return;
+    if (m.tipo == TipoMov.abono) return _verAbonoPc(Map<String, dynamic>.from(o));
+    if (m.tipo == TipoMov.cambio) return mostrarDetalleCambioPc(context, Map<String, dynamic>.from(o));
+    final id = int.tryParse('${o['id']}');
+    if (id == null) return;
+    final detalle = await _ventaService.obtenerVenta(id);
+    if (!mounted) return;
+    if (detalle == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('No se pudo cargar la venta. Revisa la conexión.'),
+        backgroundColor: Color(0xFFBA1A1A),
+      ));
+      return;
+    }
+    await mostrarDetalleVentaPc(context, detalle);
+  }
+
+  Future<void> _verAbonoPc(Map<String, dynamic> fila) async {
+    final sepId = int.tryParse(separadoDe(fila));
+    Separado? sep;
+    if (sepId != null) {
+      try {
+        sep = await ClienteService().getSeparado(sepId);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    final monto = double.tryParse('${fila['monto']}') ?? 0;
+    final metodo = '${fila['metodo_pago'] ?? 'efectivo'}';
+    await showDialog<void>(
+      context: context,
+      barrierColor: const Color(0x8C0F1A14),
+      builder: (ctx) => DetalleAbonoPc(
+        fila: fila,
+        separado: sep,
+        onReimprimir: () {
+          final a = abonoDe(sep, fila);
+          if (sep == null || a == null) return;
+          reimprimirAbono(ctx, sep, a);
+        },
+        onPdf: sep == null ? null : () => _generarPdfAbono(sep!, monto, metodo),
+      ),
+    );
+  }
+
+  Future<void> _imprimirCierre(SesionCaja sesion, ReportesProvider rep,
+      ContabilidadProvider contab, AuthProvider auth) =>
+      CierreTurnoPrintService.imprimir(
+        context:       context,
+        sesion:        sesion,
+        fecha:         _fechaStr,
+        tiendaNombre:  auth.tiendaNombre,
+        empresaNombre: auth.empresaNombre,
+        metodosPago:   rep.totalPorMetodo,
+        gastosSesion: contab.gastos.map((g) => {
+            'monto':       g.monto,
+            'descripcion': g.descripcion,
+            'categoria':   g.categoria,
+            'metodo_pago': g.metodoPago,
+          }).toList(),
+        totalGastos:  sesion.gastosTotal,
+        topProductos: contab.topProductos,
+        separadosDia: contab.separadosDia,
+        ventasDia:    rep.ventas,
+        abonosDia:    contab.abonosDia,
+      );
+
+  /// Reenvía el PDF del cierre por WhatsApp (el mismo del cierre).
+  Future<void> _reenviarCierre(SesionCaja sesion) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final cfg       = context.read<ConfigProvider>();
+    try {
+      final r = await _cajaService.getDetalleSesion(sesion.id);
+      if (!mounted) return;
+      if (r['success'] != true) {
+        messenger.showSnackBar(const SnackBar(
+          content: Text('No se pudo cargar el detalle del cierre.'),
+          backgroundColor: Color(0xFFBA1A1A),
+        ));
+        return;
+      }
+      final historial = SesionHistorial.fromJson(r['data'] as Map<String, dynamic>);
+      await exportarCierrePDF(historial,
+          nit: cfg.nit, dir: cfg.direccion, tel: cfg.telefono,
+          messenger: messenger, skipThermal: true);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+        content: Text('Error al reenviar cierre: $e'),
+        backgroundColor: const Color(0xFFBA1A1A),
+      ));
+    }
   }
 
   // ── Header ─────────────────────────────────────────────────

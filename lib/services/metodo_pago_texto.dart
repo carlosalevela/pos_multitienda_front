@@ -24,6 +24,8 @@ String textoMetodoPago(String? metodo, {bool corto = false}) {
     'nota_credito' => ('Nota crédito', 'N.Crédito'),
     'saldo_favor' => ('Saldo a favor (bono)', 'A bono'),
     'devolucion' => ('Cambio (lo devuelto)', 'Cambio'),
+    'separado' => ('Saldo a favor (separado)', 'A favor'),
+    'otra_tienda' => ('De otra tienda (ya pagado)', 'Otra tienda'),
     _ => null,
   };
   if (t != null) return corto ? t.$2 : t.$1;

@@ -22,6 +22,7 @@ class BonoService {
     double?         montoRecibido,
     int?            sesionCajaId,
     int?            clienteId,
+    int?            cuentaDestinoId,
   }) async {
     try {
       final body = <String, dynamic>{
@@ -33,6 +34,7 @@ class BonoService {
       if (montoRecibido != null) body['monto_recibido'] = montoRecibido;
       if (sesionCajaId  != null) body['sesion_caja_id'] = sesionCajaId;
       if (clienteId     != null) body['cliente_id']     = clienteId;
+      if (cuentaDestinoId != null && metodoPago != 'efectivo') body['cuenta_destino'] = cuentaDestinoId;
       final r = await ApiClient.instance.post('/bonos/vender/', data: body);
       final raw = r.data as Map<String, dynamic>;
       return {
@@ -88,6 +90,10 @@ class BonoService {
     int?    tiendaId,
     String? estado,
     String? q,
+    /// 'aqui', 'favor' u 'otra'.
+    String? origen,
+    /// 'vence': los que vencen primero.
+    String? orden,
   }) async {
     try {
       // Sin tienda (o tienda 0) = todas: antes el superadmin mandaba la
@@ -99,6 +105,8 @@ class BonoService {
           if (tiendaId != null && tiendaId > 0) 'tienda_id': '$tiendaId',
           if (estado != null && estado.isNotEmpty) 'estado': estado,
           if (q != null && q.trim().isNotEmpty) 'q': q.trim(),
+          if (origen != null && origen.isNotEmpty) 'origen': origen,
+          if (orden != null && orden.isNotEmpty) 'orden': orden,
         },
       );
       final items = (r.data as List).map((e) => Bono.fromJson(e as Map<String, dynamic>)).toList();
@@ -121,14 +129,67 @@ class BonoService {
   /// Resumen para el admin y el superadmin (por usar, vendidos, usados,
   /// por vencer, estados y el saldo de cada empresa y tienda).
   Future<Map<String, dynamic>> resumen({int? empresaId, int? tiendaId, required String desde,
-      required String hasta}) async {
+      required String hasta, int? hoyTiendaId}) async {
     final r = await ApiClient.instance.get('/bonos/resumen/', queryParameters: {
       if (empresaId != null && empresaId > 0) 'empresa_id': '$empresaId',
       if (tiendaId != null && tiendaId > 0) 'tienda_id': '$tiendaId',
       'desde': desde,
       'hasta': hasta,
+      if (hoyTiendaId != null && hoyTiendaId > 0) 'hoy_tienda_id': '$hoyTiendaId',
     });
     return Map<String, dynamic>.from(r.data as Map);
+  }
+
+  /// Registra un bono que el cliente compró en una tienda sin el sistema. No
+  /// se cobra: no suma a ventas, datáfono ni efectivo. Lo autoriza un
+  /// supervisor o admin (con su clave si no es quien está en la app).
+  Future<Map<String, dynamic>> registrarOtraTienda({
+    required int tiendaId,
+    required double valor,
+    required String tiendaExterna,
+    String papelNumero = '',
+    String? fechaVencimiento,
+    int? clienteId,
+    int? autorizaId,
+    String autorizaPassword = '',
+  }) async {
+    try {
+      final r = await ApiClient.instance.post('/bonos/otra-tienda/', data: {
+        'tienda_id': tiendaId,
+        'valor': valor,
+        'tienda_externa': tiendaExterna.trim(),
+        'papel_numero': papelNumero.trim(),
+        if (fechaVencimiento != null && fechaVencimiento.isNotEmpty) 'fecha_vencimiento': fechaVencimiento,
+        'cliente_id': ?clienteId,
+        'autoriza_id': ?autorizaId,
+        if (autorizaPassword.isNotEmpty) 'autoriza_password': autorizaPassword,
+      });
+      return {'success': true, 'data': Bono.fromJson(Map<String, dynamic>.from(r.data as Map))};
+    } on DioException catch (e) {
+      final d = e.response?.data;
+      return {
+        'success': false,
+        'error': _extractError(e, 'No se pudo registrar el bono'),
+        if (d is Map && d['codigo'] != null) 'codigo': d['codigo'].toString(),
+      };
+    }
+  }
+
+  /// Las tiendas de donde ya se han registrado bonos, la última primero.
+  Future<List<({String tienda, int cantidad, String? ultima})>> otrasTiendas() async {
+    try {
+      final r = await ApiClient.instance.get('/bonos/otras-tiendas/');
+      return [
+        for (final f in (r.data as List))
+          (
+            tienda: '${(f as Map)['tienda'] ?? ''}',
+            cantidad: (f['cantidad'] as num?)?.toInt() ?? 0,
+            ultima: f['ultima'] as String?,
+          ),
+      ];
+    } catch (_) {
+      return const [];
+    }
   }
 
   /// Cancela un bono (solo admin/superadmin). Pone saldo=0 y estado='cancelado'.

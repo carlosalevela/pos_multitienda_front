@@ -27,178 +27,8 @@ class ReporteDetalleDialog extends StatefulWidget {
 class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
   Map<String, dynamic> get detalle => widget.detalle;
 
-  Future<void> _reimprimir() async {
-    final auth      = context.read<AuthProvider>();
-    final config    = context.read<ConfigProvider>();
-    final messenger = ScaffoldMessenger.of(context);
-    final nav       = Navigator.of(context);
-
-    final rawItems = (detalle['detalles'] as List? ?? []);
-    final items = rawItems.map((item) {
-      final precioBase = double.tryParse(
-              (item['precio_unitario'] ?? 0).toString()) ?? 0.0;
-      final descItem   = double.tryParse(
-              (item['descuento'] ?? 0).toString()) ?? 0.0;
-      final cantNum    = double.tryParse(
-              (item['cantidad'] ?? 1).toString()) ?? 1.0;
-      final prod = Producto(
-        id:        0,
-        nombre:    item['producto_nombre']?.toString() ?? '',
-        precio:    precioBase,
-        categoria: '',
-      );
-      return ItemCarrito(
-        producto:  prod,
-        cantidad:  cantNum.round(),
-        descuento: descItem,
-      );
-    }).toList();
-
-    final factura       = detalle['numero_factura']?.toString() ?? '';
-    final metodoPago    = detalle['metodo_pago']?.toString() ?? 'efectivo';
-    final descuento     = double.tryParse((detalle['descuento_total'] ?? 0).toString()) ?? 0.0;
-    final total         = double.tryParse((detalle['total'] ?? 0).toString()) ?? 0.0;
-    final montoRecibido = double.tryParse((detalle['monto_recibido'] ?? 0).toString()) ?? 0.0;
-    final vuelto        = double.tryParse((detalle['vuelto'] ?? 0).toString()) ?? 0.0;
-    // Extraer desglose bono desde los pagos registrados
-    final pagosR   = (detalle['pagos'] as List? ?? []).cast<Map<String, dynamic>>();
-    double montoBono    = 0;
-    double faltanteBono = 0;
-    double efeRecibido  = montoRecibido;
-    // Pago mixto: lo de efectivo y lo otro (transferencia o tarjeta).
-    double mixtoEfe   = 0;
-    double mixtoOtro  = 0;
-    String metodoOtro = 'transferencia';
-    if (metodoPago == 'mixto') {
-      for (final p in pagosR) {
-        final m = p['metodo']?.toString() ?? '';
-        final v = double.tryParse(p['monto']?.toString() ?? '0') ?? 0;
-        if (m == 'efectivo') {
-          mixtoEfe += v;
-        } else {
-          mixtoOtro += v;
-          metodoOtro = m;
-        }
-      }
-    }
-    // La fecha de la venta, no la de hoy.
-    final fechaVenta = DateTime.tryParse(detalle['created_at']?.toString() ?? '');
-    if (metodoPago.startsWith('bono')) {
-      for (final p in pagosR) {
-        final m = p['metodo']?.toString() ?? '';
-        final v = double.tryParse(p['monto']?.toString() ?? '0') ?? 0;
-        if (m == 'bono') montoBono = v;
-        else faltanteBono = v;
-      }
-      if (metodoPago == 'bono_efectivo') efeRecibido = montoRecibido;
-    }
-    final cliente       = detalle['cliente_nombre']?.toString() ?? '';
-    final empleado      = detalle['empleado_nombre']?.toString() ?? '';
-    final tienda        = detalle['tienda_nombre']?.toString() ?? auth.tiendaNombre;
-    final tipoPapel     = config.tipoPapel;
-    final paperSize     = tipoPapel == '58mm' ? PaperSize.mm58 : PaperSize.mm80;
-
-    // Obtener dispositivo ANTES de cerrar el diálogo para que el
-    // gesto de usuario (click del botón) siga activo cuando se muestre
-    // el selector WebUSB.
-    ThermalDevice? thermalDevice;
-    if (tipoPapel != 'pdf' && ThermalPrinterService.isWebUsbSupported) {
-      thermalDevice = await ThermalPrinterService.getOrRequestDevice();
-    }
-
-    // Cerrar el diálogo después de obtener el dispositivo
-    nav.pop();
-
-    try {
-      // ── WebUSB (solo web) ──────────────────────────────────────
-      if (thermalDevice != null) {
-        final bytes = await ThermalPrinterService.buildRecibo(
-          items: items, numeroFactura: factura,
-          tiendaNombre: tienda, empresaNombre: auth.empresaNombre,
-          cajeroNombre: empleado, metodoPago: metodoPago,
-          descuento: descuento, total: total,
-          montoRecibido: efeRecibido, vuelto: vuelto,
-          nit: config.nit, direccion: config.direccion, telefono: config.telefono,
-          clienteNombre: cliente, paperSize: paperSize,
-          montoBono: montoBono, faltanteBono: faltanteBono,
-          montoEfectivo: mixtoEfe, montoTarjeta: mixtoOtro, metodoOtro: metodoOtro,
-          fecha: fechaVenta,
-          esCopia: true,
-        );
-        await ThermalPrinterService.printBytes(thermalDevice, bytes);
-        return;
-      }
-
-      // ── Windows ESC/POS RAW ────────────────────────────────────
-      if (tipoPapel != 'pdf' && !kIsWeb &&
-                 await WindowsPrinterService.hasSavedPrinter()) {
-        final bytes = await ThermalPrinterService.buildRecibo(
-          items: items, numeroFactura: factura,
-          tiendaNombre: tienda, empresaNombre: auth.empresaNombre,
-          cajeroNombre: empleado, metodoPago: metodoPago,
-          descuento: descuento, total: total,
-          montoRecibido: efeRecibido, vuelto: vuelto,
-          nit: config.nit, direccion: config.direccion, telefono: config.telefono,
-          clienteNombre: cliente, paperSize: paperSize,
-          montoBono: montoBono, faltanteBono: faltanteBono,
-          montoEfectivo: mixtoEfe, montoTarjeta: mixtoOtro, metodoOtro: metodoOtro,
-          fecha: fechaVenta,
-          esCopia: true,
-        );
-        await WindowsPrinterService.printRaw(bytes);
-        return;
-      }
-
-      // ── Sin impresora térmica: mostrar error en lugar de caer al PDF ──
-      // (Evita que el PDF se imprima de lado en drivers de impresoras térmicas)
-      if (tipoPapel != 'pdf') {
-        final savedName = ThermalPrinterService.isWebUsbSupported
-            ? await ThermalPrinterService.getSavedName()
-            : null;
-        final msg = savedName != null
-            ? 'Impresora "$savedName" no encontrada. Verifica que esté conectada.'
-            : 'No hay impresora configurada. Ve a Configuración → Impresión.';
-        messenger.showSnackBar(SnackBar(
-          content: Text(msg),
-          backgroundColor: Colors.orange.shade700,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          margin: const EdgeInsets.all(16),
-          duration: const Duration(seconds: 5),
-        ));
-        return;
-      }
-
-      // ── Fallback PDF (solo cuando tipoPapel == 'pdf') ──────────
-      await ReciboPdfService.imprimirRecibo(
-        items:         items,
-        numeroFactura: factura,
-        tiendaNombre:  tienda,
-        empresaNombre: auth.empresaNombre,
-        cajeroNombre:  empleado,
-        metodoPago:    metodoPago,
-        descuento:     descuento,
-        total:         total,
-        montoRecibido: efeRecibido,
-        vuelto:        vuelto,
-        montoBono:     montoBono,
-        faltanteBono:  faltanteBono,
-        nit:           config.nit,
-        direccion:     config.direccion,
-        telefono:      config.telefono,
-        clienteNombre: cliente,
-        esCopia:       true,
-      );
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(
-        content: Text('Error al reimprimir: $e'),
-        backgroundColor: Colors.red.shade600,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        margin: const EdgeInsets.all(16),
-      ));
-    }
-  }
+  Future<void> _reimprimir() =>
+      reimprimirVentaReporte(context, detalle, antes: Navigator.of(context).pop);
 
   @override
   Widget build(BuildContext context) {
@@ -627,3 +457,178 @@ class _ReporteDetalleDialogState extends State<ReporteDetalleDialog> {
               color: color ?? const Color(0xFF0F1A14))),
     ]);
 }
+
+/// Vuelve a imprimir una venta vieja (copia). [antes] se llama después de
+/// pedir la impresora y antes de imprimir (para cerrar la ventana).
+Future<void> reimprimirVentaReporte(BuildContext context, Map<String, dynamic> detalle,
+    {VoidCallback? antes}) async {
+    final auth      = context.read<AuthProvider>();
+    final config    = context.read<ConfigProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+
+    final rawItems = (detalle['detalles'] as List? ?? []);
+    final items = rawItems.map((item) {
+      final precioBase = double.tryParse(
+              (item['precio_unitario'] ?? 0).toString()) ?? 0.0;
+      final descItem   = double.tryParse(
+              (item['descuento'] ?? 0).toString()) ?? 0.0;
+      final cantNum    = double.tryParse(
+              (item['cantidad'] ?? 1).toString()) ?? 1.0;
+      final prod = Producto(
+        id:        0,
+        nombre:    item['producto_nombre']?.toString() ?? '',
+        precio:    precioBase,
+        categoria: '',
+      );
+      return ItemCarrito(
+        producto:  prod,
+        cantidad:  cantNum.round(),
+        descuento: descItem,
+      );
+    }).toList();
+
+    final factura       = detalle['numero_factura']?.toString() ?? '';
+    final metodoPago    = detalle['metodo_pago']?.toString() ?? 'efectivo';
+    final descuento     = double.tryParse((detalle['descuento_total'] ?? 0).toString()) ?? 0.0;
+    final total         = double.tryParse((detalle['total'] ?? 0).toString()) ?? 0.0;
+    final montoRecibido = double.tryParse((detalle['monto_recibido'] ?? 0).toString()) ?? 0.0;
+    final vuelto        = double.tryParse((detalle['vuelto'] ?? 0).toString()) ?? 0.0;
+    // Extraer desglose bono desde los pagos registrados
+    final pagosR   = (detalle['pagos'] as List? ?? []).cast<Map<String, dynamic>>();
+    double montoBono    = 0;
+    double faltanteBono = 0;
+    double efeRecibido  = montoRecibido;
+    // Pago mixto: lo de efectivo y lo otro (transferencia o tarjeta).
+    double mixtoEfe   = 0;
+    double mixtoOtro  = 0;
+    String metodoOtro = 'transferencia';
+    if (metodoPago == 'mixto') {
+      for (final p in pagosR) {
+        final m = p['metodo']?.toString() ?? '';
+        final v = double.tryParse(p['monto']?.toString() ?? '0') ?? 0;
+        if (m == 'efectivo') {
+          mixtoEfe += v;
+        } else {
+          mixtoOtro += v;
+          metodoOtro = m;
+        }
+      }
+    }
+    // La fecha de la venta, no la de hoy.
+    final fechaVenta = DateTime.tryParse(detalle['created_at']?.toString() ?? '');
+    if (metodoPago.startsWith('bono')) {
+      for (final p in pagosR) {
+        final m = p['metodo']?.toString() ?? '';
+        final v = double.tryParse(p['monto']?.toString() ?? '0') ?? 0;
+        if (m == 'bono') montoBono = v;
+        else faltanteBono = v;
+      }
+      if (metodoPago == 'bono_efectivo') efeRecibido = montoRecibido;
+    }
+    final cliente       = detalle['cliente_nombre']?.toString() ?? '';
+    final empleado      = detalle['empleado_nombre']?.toString() ?? '';
+    final tienda        = detalle['tienda_nombre']?.toString() ?? auth.tiendaNombre;
+    final tipoPapel     = config.tipoPapel;
+    final paperSize     = tipoPapel == '58mm' ? PaperSize.mm58 : PaperSize.mm80;
+
+    // Obtener dispositivo ANTES de cerrar el diálogo para que el
+    // gesto de usuario (click del botón) siga activo cuando se muestre
+    // el selector WebUSB.
+    ThermalDevice? thermalDevice;
+    if (tipoPapel != 'pdf' && ThermalPrinterService.isWebUsbSupported) {
+      thermalDevice = await ThermalPrinterService.getOrRequestDevice();
+    }
+
+    // Cerrar el diálogo después de obtener el dispositivo
+    antes?.call();
+
+    try {
+      // ── WebUSB (solo web) ──────────────────────────────────────
+      if (thermalDevice != null) {
+        final bytes = await ThermalPrinterService.buildRecibo(
+          items: items, numeroFactura: factura,
+          tiendaNombre: tienda, empresaNombre: auth.empresaNombre,
+          cajeroNombre: empleado, metodoPago: metodoPago,
+          descuento: descuento, total: total,
+          montoRecibido: efeRecibido, vuelto: vuelto,
+          nit: config.nit, direccion: config.direccion, telefono: config.telefono,
+          clienteNombre: cliente, paperSize: paperSize,
+          montoBono: montoBono, faltanteBono: faltanteBono,
+          montoEfectivo: mixtoEfe, montoTarjeta: mixtoOtro, metodoOtro: metodoOtro,
+          fecha: fechaVenta,
+          esCopia: true,
+        );
+        await ThermalPrinterService.printBytes(thermalDevice, bytes);
+        return;
+      }
+
+      // ── Windows ESC/POS RAW ────────────────────────────────────
+      if (tipoPapel != 'pdf' && !kIsWeb &&
+                 await WindowsPrinterService.hasSavedPrinter()) {
+        final bytes = await ThermalPrinterService.buildRecibo(
+          items: items, numeroFactura: factura,
+          tiendaNombre: tienda, empresaNombre: auth.empresaNombre,
+          cajeroNombre: empleado, metodoPago: metodoPago,
+          descuento: descuento, total: total,
+          montoRecibido: efeRecibido, vuelto: vuelto,
+          nit: config.nit, direccion: config.direccion, telefono: config.telefono,
+          clienteNombre: cliente, paperSize: paperSize,
+          montoBono: montoBono, faltanteBono: faltanteBono,
+          montoEfectivo: mixtoEfe, montoTarjeta: mixtoOtro, metodoOtro: metodoOtro,
+          fecha: fechaVenta,
+          esCopia: true,
+        );
+        await WindowsPrinterService.printRaw(bytes);
+        return;
+      }
+
+      // ── Sin impresora térmica: mostrar error en lugar de caer al PDF ──
+      // (Evita que el PDF se imprima de lado en drivers de impresoras térmicas)
+      if (tipoPapel != 'pdf') {
+        final savedName = ThermalPrinterService.isWebUsbSupported
+            ? await ThermalPrinterService.getSavedName()
+            : null;
+        final msg = savedName != null
+            ? 'Impresora "$savedName" no encontrada. Verifica que esté conectada.'
+            : 'No hay impresora configurada. Ve a Configuración → Impresión.';
+        messenger.showSnackBar(SnackBar(
+          content: Text(msg),
+          backgroundColor: Colors.orange.shade700,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          margin: const EdgeInsets.all(16),
+          duration: const Duration(seconds: 5),
+        ));
+        return;
+      }
+
+      // ── Fallback PDF (solo cuando tipoPapel == 'pdf') ──────────
+      await ReciboPdfService.imprimirRecibo(
+        items:         items,
+        numeroFactura: factura,
+        tiendaNombre:  tienda,
+        empresaNombre: auth.empresaNombre,
+        cajeroNombre:  empleado,
+        metodoPago:    metodoPago,
+        descuento:     descuento,
+        total:         total,
+        montoRecibido: efeRecibido,
+        vuelto:        vuelto,
+        montoBono:     montoBono,
+        faltanteBono:  faltanteBono,
+        nit:           config.nit,
+        direccion:     config.direccion,
+        telefono:      config.telefono,
+        clienteNombre: cliente,
+        esCopia:       true,
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+        content: Text('Error al reimprimir: $e'),
+        backgroundColor: Colors.red.shade600,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        margin: const EdgeInsets.all(16),
+      ));
+    }
+  }

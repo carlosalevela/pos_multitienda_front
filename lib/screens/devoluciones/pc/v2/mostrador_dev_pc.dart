@@ -205,7 +205,7 @@ class _MostradorDevPcState extends State<MostradorDevPc> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('¿Qué viene a cambiar o devolver?', style: fT(19, FontWeight.w800, TPc.tinta, espacio: -.3)),
-                  Text('Busca la venta o el separado. Si no trae el recibo, escribe su nombre o el producto.',
+                  Text('Busca la venta, el separado o el cambio. Si no trae el recibo, escribe su nombre o el producto.',
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: fT(12.5, FontWeight.w500, TPc.tintaSuave)),
                 ]),
               ),
@@ -240,7 +240,7 @@ class _MostradorDevPcState extends State<MostradorDevPc> {
                     decoration: InputDecoration(
                       isCollapsed: true,
                       border: InputBorder.none,
-                      hintText: 'Escanea el recibo, o escribe FAC, SEP, cliente o producto…',
+                      hintText: 'Escanea el recibo, o escribe FAC, SEP, DEV, cliente o producto…',
                       hintStyle: fT(14.5, FontWeight.w500, TPc.tintaTenue),
                     ),
                   ),
@@ -281,7 +281,7 @@ class _MostradorDevPcState extends State<MostradorDevPc> {
                     ? 'RESULTADOS PARA «${q.toUpperCase()}»'
                     : q.isNotEmpty
                         ? '${vis.length} DE LA ÚLTIMA SEMANA CON «${q.toUpperCase()}»'
-                        : 'VENTAS Y SEPARADOS PAGADOS DE LOS ÚLTIMOS ${widget.diasVentas} DÍAS',
+                        : 'VENTAS, SEPARADOS Y CAMBIOS DE LOS ÚLTIMOS ${widget.diasVentas} DÍAS',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: fEtiqueta(),
@@ -344,8 +344,9 @@ class _MostradorDevPcState extends State<MostradorDevPc> {
 
   Widget _recibo(VentaResumenModel v) {
     final sep = v.separado;
-    final fondo = sep ? const Color(0xFFF0FDFA) : DV.papel;
-    final borde = sep ? const Color(0xFF99F6E4) : DV.papelBorde;
+    final cam = v.cambio;
+    final fondo = sep ? const Color(0xFFF0FDFA) : cam ? DV.llevaFondo : DV.papel;
+    final borde = sep ? const Color(0xFF99F6E4) : cam ? DV.llevaBorde : DV.papelBorde;
     final prods = v.productos;
     return Material(
       color: Colors.transparent,
@@ -387,6 +388,13 @@ class _MostradorDevPcState extends State<MostradorDevPc> {
                       decoration: BoxDecoration(color: TPc.tealFondo, borderRadius: BorderRadius.circular(99)),
                       child: Text('separado', style: fT(10, FontWeight.w800, TPc.teal)),
                     ),
+                  if (cam)
+                    Container(
+                      margin: const EdgeInsets.only(left: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                      decoration: BoxDecoration(color: TPc.azulFondo, borderRadius: BorderRadius.circular(99)),
+                      child: Text('cambio', style: fT(10, FontWeight.w800, DV.lleva)),
+                    ),
                 ]),
                 const SizedBox(height: 5),
                 for (final p in prods.take(2))
@@ -398,7 +406,7 @@ class _MostradorDevPcState extends State<MostradorDevPc> {
                 const SizedBox(height: 5),
                 Row(children: [
                   Expanded(
-                    child: Text('${sep ? 'pagado' : 'compró'} ${haceCorto(v.createdAt, widget.ahora)}',
+                    child: Text('${sep ? 'pagado' : cam ? 'se lo llevó' : 'compró'} ${haceCorto(v.createdAt, widget.ahora)}',
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: fT(11, FontWeight.w700, TPc.verde)),
                   ),
                   Text(pesosT(v.total), style: fT(14, FontWeight.w800, TPc.tinta)),

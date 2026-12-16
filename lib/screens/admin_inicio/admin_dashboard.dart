@@ -271,7 +271,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
       case 'stores': return const TiendasScreen();
       case 'empresas': return const EmpresasScreen();
       case 'configuracion': return const ConfiguracionScreen();
-      case 'bonos':         return const PantallaBonos();
+      case 'bonos':         return PantallaBonos(onNavigate: _navigate);
       case 'documentos':    return const DocumentosScreen();
       default: return _PlaceholderScreen(screen: screen, onBack: () => _navigate('dashboard'));
     }

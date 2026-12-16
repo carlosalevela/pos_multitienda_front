@@ -163,6 +163,7 @@ class CajaService {
     required String descripcion,
     required double monto,
     required String metodoPago,
+    int?            cuentaId,
   }) async {
     try {
       final r = await ApiClient.instance.post(
@@ -176,6 +177,8 @@ class CajaService {
           'descripcion': descripcion,
           'monto':       monto.toStringAsFixed(2),
           'metodo_pago': metodoPago,
+          // Transferencia o tarjeta: de qué cuenta salió (su extracto).
+          if (metodoPago != 'efectivo' && cuentaId != null) 'cuenta_bancaria': cuentaId,
           'visibilidad': 'todos',
           'tipo_gasto':  'variable',
         },

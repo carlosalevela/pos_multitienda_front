@@ -285,6 +285,7 @@ class CajaProvider extends ChangeNotifier {
     required String descripcion,
     required double monto,
     required String metodoPago,
+    int?            cuentaId,
   }) async {
     if (_procesando) return false;
     _procesando = true;
@@ -298,6 +299,7 @@ class CajaProvider extends ChangeNotifier {
         descripcion: descripcion,
         monto:       monto,
         metodoPago:  metodoPago,
+        cuentaId:    cuentaId,
       );
 
       if (result['success'] == true) {

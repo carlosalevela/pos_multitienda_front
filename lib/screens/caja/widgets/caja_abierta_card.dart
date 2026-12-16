@@ -9,6 +9,7 @@ import '../../../providers/auth_provider.dart';
 import '../../../providers/caja_provider.dart';
 import '../../../services/thermal_printer_service.dart';
 import '../../../services/windows_printer_service.dart';
+import '../../../widgets/selector_cuenta_gasto.dart';
 import '../../admin_inicio/dock_escritorio.dart' show IconoModulo;
 import 'caja_estilo.dart';
 import 'detalle_cierre_sheet.dart';
@@ -901,6 +902,8 @@ class _RegistrarGastoDialogState extends State<_RegistrarGastoDialog> {
 
   String _categoria  = 'Insumos';
   String _metodoPago = 'efectivo';
+  int?   _cuentaId;
+  int    _cuentasDelMetodo = 0;
 
   static const _categorias = [
     'Insumos', 'Transporte', 'Mantenimiento', 'Publicidad', 'Otros',
@@ -941,6 +944,12 @@ class _RegistrarGastoDialogState extends State<_RegistrarGastoDialog> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_metodoPago != 'efectivo' && _cuentasDelMetodo > 0 && _cuentaId == null) {
+      setState(() => _error = _metodoPago == 'tarjeta'
+          ? 'Elige con qué tarjeta se pagó.'
+          : 'Elige de qué cuenta salió la plata.');
+      return;
+    }
     setState(() { _guardando = true; _error = null; });
 
     // «46.500» es cuarenta y seis mil quinientos (antes se leía 46,5).
@@ -955,6 +964,7 @@ class _RegistrarGastoDialogState extends State<_RegistrarGastoDialog> {
       descripcion: _descCtrl.text.trim(),
       monto:       monto,
       metodoPago:  _metodoPago,
+      cuentaId:    _metodoPago == 'efectivo' ? null : _cuentaId,
     );
 
     if (mounted) {
@@ -1081,8 +1091,22 @@ class _RegistrarGastoDialogState extends State<_RegistrarGastoDialog> {
                           child: Text(m.$2,
                               style: GoogleFonts.inter(fontSize: 13))))
                       .toList(),
-                  onChanged: (v) { if (v != null) _metodoPago = v; },
+                  onChanged: (v) { if (v != null) setState(() => _metodoPago = v); },
                 ),
+                if (_metodoPago == 'efectivo')
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text('Sale del cajón: se descuenta del efectivo del cierre.',
+                        style: GoogleFonts.inter(fontSize: 12, color: _C.textSecond)),
+                  )
+                else
+                  SelectorCuentaGasto(
+                    tiendaId: context.read<AuthProvider>().tiendaId,
+                    metodo:   _metodoPago,
+                    valor:    _cuentaId,
+                    onCambio: (v) => setState(() { _cuentaId = v; _error = null; }),
+                    onCuantas: (n) => _cuentasDelMetodo = n,
+                  ),
                 const SizedBox(height: 24),
 
                 // ── Error servidor ─────────────────────

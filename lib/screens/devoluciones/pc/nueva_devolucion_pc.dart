@@ -431,6 +431,7 @@ class _NuevaDevolucionPcState extends State<NuevaDevolucionPc> {
       tipo: _tipo,
       ventaId: _disp!.ventaId,
       separado: _disp!.separado,
+      cambio: _disp!.cambio,
       detalles: detallesPedido(_trae),
       reemplazos: [
         for (final x in _lleva.where((x) => x.cantidad > 0)) {'producto': x.producto.id, 'cantidad': x.cantidad},

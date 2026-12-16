@@ -251,7 +251,7 @@ class _DevolucionesMovilScreenState extends State<DevolucionesMovilScreen> {
   Future<(DevolucionModel?, String?)> _registrar(PedidoDev p) async {
     _imprimirUltima = p.imprimir;
     final Map<String, dynamic> r;
-    if (p.separado) {
+    if (p.separado || p.cambio) {
       r = await _origen.registrarSeparado(p);
     } else if (p.tipo == TipoOp.cambio) {
       r = await _prov.crearCambio(

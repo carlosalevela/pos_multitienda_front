@@ -477,4 +477,55 @@ void main() {
     ), tam: const Size(1180, 540));
     expect(t.takeException(), isNull);
   });
+
+  testWidgets('lo que se llevó en un cambio se devuelve como una factura (DEV-…)', (t) async {
+    // El mostrador muestra el cambio con su tarjeta azul y lo abre con su clave.
+    final abiertas = <String>[];
+    final cambioV = VentaResumenModel(id: 41, numeroFactura: 'DEV-41', clienteNombre: 'Laura Gustin', total: 89900,
+        estado: 'completada', createdAt: DateTime(2026, 12, 15, 11, 20), cambio: true, origen: 'FAC-000061',
+        productos: const ['Jean talla 10']);
+    await _montar(t, MostradorDevPc(
+      ventas: [cambioV, ..._ventas],
+      cargando: false,
+      recientes: _devs,
+      ahora: _ahora,
+      onAbrir: (v) async {
+        abiertas.add(v.clave);
+        return null;
+      },
+      onBuscar: (_) async => [],
+      onHistorial: () {},
+    ));
+    expect(find.byKey(const Key('dvm_c41')), findsOneWidget);
+    expect(find.text('cambio'), findsOneWidget);
+    expect(find.text('se lo llevó hoy'), findsOneWidget);
+    await fotoPc(t, 'dev2_mostrador_cambio.png');
+    await t.tap(find.byKey(const Key('dvm_c41')));
+    await t.pump();
+    expect(abiertas, ['c41']);
+
+    // En la mesa: dice de dónde viene y el pedido va marcado como cambio.
+    final pedidos = <PedidoDev>[];
+    final disp = VentaDisponibleModel(ventaId: 41, numeroFactura: 'DEV-41', total: 89900, todosDevueltos: false,
+        clienteNombre: 'Laura Gustin', clienteId: 9, cambio: true, origen: 'FAC-000061',
+        productos: [_pd(70, 'Jean talla 10', 89900, 1)]);
+    await _montar(t, _cambio(disp, cambioV, pedidos));
+    expect(find.text('Cambio de FAC-000061'), findsOneWidget);
+    expect(find.textContaining('DEV-41'), findsWidgets);
+    expect(find.text('Se lo llevó en un cambio: lo que trae vale lo que costó en ese cambio.', skipOffstage: false), findsOneWidget);
+    await t.tap(find.byKey(const Key('dvc_motivo_No le gustó')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('dvc_destino_plata')));
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.text('Devolver \$89.900'), findsOneWidget);
+    await fotoPc(t, 'dev2_devolver_cambio.png');
+    await t.tap(find.byKey(const Key('dvc_registrar')));
+    await t.pump();
+    final p = pedidos.single;
+    expect(p.cambio, isTrue);
+    expect(p.separado, isFalse);
+    expect(p.ventaId, 41);
+    expect(p.tipo, TipoOp.devolucion);
+    expect(t.takeException(), isNull);
+  });
 }

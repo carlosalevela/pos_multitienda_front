@@ -186,6 +186,30 @@ class VentaService {
     }
   }
 
+  /// Lo vendido en cada día de un mes (calendario de Reportes):
+  /// {fecha: (total, cantidad, descuadre)}. Vacío si no se pudo.
+  Future<Map<String, ({double total, int cantidad, double descuadre})>> ventasPorDia(
+      DateTime mes, {int? tiendaId}) async {
+    try {
+      final r = await ApiClient.instance.get('/ventas/por-dia/', queryParameters: {
+        'mes': '${mes.year}-${mes.month.toString().padLeft(2, '0')}',
+        if (tiendaId != null && tiendaId > 0) 'tienda_id': '$tiendaId',
+      });
+      final dias = (r.data is Map ? r.data['dias'] : null) as List? ?? const [];
+      return {
+        for (final d in dias.whereType<Map>())
+          '${d['fecha']}': (
+            total: double.tryParse('${d['total']}') ?? 0,
+            cantidad: int.tryParse('${d['cantidad']}') ?? 0,
+            descuadre: double.tryParse('${d['descuadre']}') ?? 0,
+          ),
+      };
+    } catch (e) {
+      debugPrint('❌ ventasPorDia error: $e');
+      return {};
+    }
+  }
+
 
   // ── Anular venta ───────────────────────────────────────
 

@@ -1,6 +1,7 @@
 // lib/screens/devoluciones/origen_dev.dart
 //
-// De dónde sale lo que se devuelve: una factura o un separado pagado.
+// De dónde sale lo que se devuelve: una factura, un separado pagado o lo
+// que se llevó en un cambio (DEV-…), que es como una venta nueva.
 // Un separado pagado no tiene factura (la plata entró como abonos), así que
 // Devoluciones lo busca aparte y lo muestra en la misma lista que las ventas,
 // con su número SEP-…. Lo usan el computador y el celular.
@@ -20,15 +21,17 @@ class OrigenDev {
         devoluciones = devoluciones ?? DevolucionesService();
 
   static final _sep = RegExp(r'^\s*sep', caseSensitive: false);
+  static final _dev = RegExp(r'^\s*dev', caseSensitive: false);
 
-  /// Ventas del día y separados que quedaron pagados ese día.
+  /// Ventas del día, separados que quedaron pagados ese día y cambios.
   Future<List<VentaResumenModel>> delDia(DateTime d, String fecha) async {
     final r = await Future.wait([
       ventas.listarVentas(tiendaId: tiendaId, fecha: fecha)
           .then((l) => l.map(VentaResumenModel.fromJson).toList()),
       devoluciones.separadosPagados(tiendaId: tiendaId, fecha: fecha),
+      devoluciones.cambiosRecientes(tiendaId: tiendaId, fecha: fecha),
     ]);
-    return [...r[0], ...r[1]];
+    return [...r[0], ...r[1], ...r[2]];
   }
 
   /// Ventas y separados pagados de los últimos [dias] días (más nuevos
@@ -47,16 +50,23 @@ class OrigenDev {
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 
-  /// Por número: «SEP-58» busca solo separados; lo demás, facturas primero
-  /// y, si no hay ninguna, separados (por número o cliente).
+  /// Por número: «SEP-58» busca solo separados y «DEV-12» solo cambios; lo
+  /// demás, facturas primero y, si no hay ninguna, separados y cambios (por
+  /// número o cliente).
   Future<List<VentaResumenModel>> buscar(String n) async {
     if (_sep.hasMatch(n)) return devoluciones.separadosPagados(tiendaId: tiendaId, q: n);
+    if (_dev.hasMatch(n)) return devoluciones.cambiosRecientes(tiendaId: tiendaId, q: n);
     final v = (await ventas.buscarPorNumeroOrden(n, tiendaId: tiendaId)).map(VentaResumenModel.fromJson).toList();
     if (v.isNotEmpty) return v;
-    return devoluciones.separadosPagados(tiendaId: tiendaId, q: n);
+    final r = await Future.wait([
+      devoluciones.separadosPagados(tiendaId: tiendaId, q: n),
+      devoluciones.cambiosRecientes(tiendaId: tiendaId, q: n),
+    ]);
+    return [...r[0], ...r[1]];
   }
 
   Future<(VentaDisponibleModel?, String?)> disponible(VentaResumenModel v) async {
+    if (v.cambio) return devoluciones.cambioDisponible(v.id);
     if (v.separado) return devoluciones.separadoDisponible(v.id);
     final raw = await ventas.ventaDisponibleDevolucion(v.id);
     return raw == null
@@ -64,9 +74,11 @@ class OrigenDev {
         : (VentaDisponibleModel.fromJson(raw), null);
   }
 
-  /// Registra el cambio o la devolución de un separado pagado.
+  /// Registra el cambio o la devolución de un separado pagado o de lo que
+  /// se llevó en un cambio ([PedidoDev.cambio]).
   Future<Map<String, dynamic>> registrarSeparado(PedidoDev p) => devoluciones.crearCambioSeparado(
         separadoId: p.ventaId,
+        desdeCambio: p.cambio,
         detalles: p.detalles,
         productosReemplazo: p.tipo == TipoOp.cambio ? p.reemplazos : const [],
         observaciones: p.observaciones,

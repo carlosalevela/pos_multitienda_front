@@ -27,13 +27,15 @@ import 'bonos_screen.dart';
 /// Bonos: el admin y el superadmin en el celular revisan (pantalla nueva);
 /// el cajero, y el computador, siguen con la de vender y validar.
 class PantallaBonos extends StatelessWidget {
-  const PantallaBonos({super.key});
+  /// Para ir a la caja («Registrar y usarlo ya» de un bono de otra tienda).
+  final void Function(String screen)? onNavigate;
+  const PantallaBonos({super.key, this.onNavigate});
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final celular = MediaQuery.sizeOf(context).width < 700;
     if (celular && (auth.esAdmin || auth.esSuperadmin)) return const BonosAdminMovil();
-    return const BonosScreen();
+    return BonosScreen(onNavigate: onNavigate);
   }
 }
 

@@ -42,6 +42,8 @@ class PedidoDev {
   final Autorizacion? autorizacion;
   /// [ventaId] es un separado pagado (va a /devoluciones/separado/).
   final bool separado;
+  /// [ventaId] es un cambio DEV-… (va a /devoluciones/desde-cambio/).
+  final bool cambio;
 
   const PedidoDev({
     required this.tipo,
@@ -57,6 +59,7 @@ class PedidoDev {
     this.destinoDiferencia,
     this.autorizacion,
     this.separado = false,
+    this.cambio = false,
   });
 }
 
@@ -373,6 +376,7 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
       tipo: _tipo!,
       ventaId: _disp!.ventaId,
       separado: _disp!.separado,
+      cambio: _disp!.cambio,
       detalles: detalles,
       reemplazos: [
         for (final x in _lleva.where((x) => x.cantidad > 0)) {'producto': x.producto.id, 'cantidad': x.cantidad},
@@ -675,6 +679,14 @@ class _NuevaDevolucionMovilState extends State<NuevaDevolucionMovil> {
                     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(20)),
                     child: Text('Separado pagado', style: cf(size: 10.5, w: FontWeight.w800, color: CM.ambar)),
+                  ),
+                ],
+                if (v.cambio) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(color: const Color(0xFFE0F2FE), borderRadius: BorderRadius.circular(20)),
+                    child: Text('Se llevó en un cambio', style: cf(size: 10.5, w: FontWeight.w800, color: const Color(0xFF0369A1))),
                   ),
                 ],
                 const Spacer(),

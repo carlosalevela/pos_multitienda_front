@@ -1,19 +1,17 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import '../../models/bono.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/caja_provider.dart';
 import '../../providers/config_provider.dart';
 import '../../services/bono_service.dart';
-import '../../services/recibo_pdf_service.dart';
-import '../../services/thermal_printer_service.dart';
-import '../../services/windows_printer_service.dart';
+import '../pos/pos_screen.dart' show PosScreen;
+import 'imprimir_bono.dart';
+import 'pc/bonos_escritorio.dart';
 
 // ── Paleta (verde institucional) ──────────────────────────
 const _kGreen      = Color(0xFF047857);
@@ -30,7 +28,8 @@ const _kMuted      = Color(0xFF6B7A73);
 const _kCard       = Color(0xFFFFFFFF);
 
 class BonosScreen extends StatefulWidget {
-  const BonosScreen({super.key});
+  final void Function(String screen)? onNavigate;
+  const BonosScreen({super.key, this.onNavigate});
 
   @override
   State<BonosScreen> createState() => _BonosScreenState();
@@ -399,6 +398,18 @@ class _BonosScreenState extends State<BonosScreen>
       body: SafeArea(
         child: LayoutBuilder(
           builder: (_, c) {
+            // Computador: el rediseño en tres columnas.
+            if (c.maxWidth >= 900) {
+              return BonosEscritorio(
+                onUsarEnCompra: widget.onNavigate == null
+                    ? null
+                    : (bono, cliente) {
+                        PosScreen.bonoAlEntrar = bono.codigo;
+                        if (cliente != null) PosScreen.clienteAlEntrar = cliente;
+                        widget.onNavigate!('pos');
+                      },
+              );
+            }
             final isWide = c.maxWidth >= 700;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -787,6 +798,7 @@ class _PanelVenderState extends State<_PanelVender> {
       metodoPago:    metodoPago,
       montoRecibido: _metodo == 'efectivo' && _recibido > 0 ? _recibido : null,
       sesionCajaId:  sesionId,
+      cuentaDestinoId: _metodo == 'efectivo' ? null : _cuentaId,
     );
 
     if (!mounted) return;
@@ -824,66 +836,8 @@ class _PanelVenderState extends State<_PanelVender> {
     required double montoRecibido,
   }) async {
     if (!mounted) return;
-    try {
-      final config    = context.read<ConfigProvider>();
-      final auth      = context.read<AuthProvider>();
-      final tipoPapel = config.tipoPapel;
-      final paperSize = tipoPapel == '58mm' ? PaperSize.mm58 : PaperSize.mm80;
-
-      var impreso = false;
-      if (tipoPapel != 'pdf' && ThermalPrinterService.isWebUsbSupported) {
-        final device = await ThermalPrinterService.getOrRequestDevice();
-        if (device != null) {
-          final bytes = await ThermalPrinterService.buildReciboBono(
-            codigo:           bono.codigo,
-            valor:            bono.valorOriginal,
-            metodoPago:       metodoPago,
-            montoRecibido:    montoRecibido,
-            vuelta:           vuelta,
-            fechaVencimiento: bono.fechaVencimiento,
-            tiendaNombre:     auth.tiendaNombre,
-            cajeroNombre:     auth.nombre,
-            numeroFactura:    numeroFactura,
-            nit:              config.nit,
-            direccion:        config.direccion,
-            telefono:         config.telefono,
-            mensajePie:       config.mensajePie,
-            paperSize:        paperSize,
-          );
-          await ThermalPrinterService.printBytes(device, bytes);
-          impreso = true;
-        }
-      } else if (tipoPapel != 'pdf' && !kIsWeb &&
-                 await WindowsPrinterService.hasSavedPrinter()) {
-        final bytes = await ThermalPrinterService.buildReciboBono(
-          codigo:           bono.codigo,
-          valor:            bono.valorOriginal,
-          metodoPago:       metodoPago,
-          montoRecibido:    montoRecibido,
-          vuelta:           vuelta,
-          fechaVencimiento: bono.fechaVencimiento,
-          tiendaNombre:     auth.tiendaNombre,
-          cajeroNombre:     auth.nombre,
-          numeroFactura:    numeroFactura,
-          nit:              config.nit,
-          direccion:        config.direccion,
-          telefono:         config.telefono,
-          mensajePie:       config.mensajePie,
-          paperSize:        paperSize,
-        );
-        await WindowsPrinterService.printRaw(bytes);
-        impreso = true;
-      }
-      // Sin impresora térmica (o el papel es PDF): antes no salía nada.
-      if (!impreso) {
-        await ReciboPdfService.imprimirBonoRegalo(
-          codigo: bono.codigo, valor: bono.valorOriginal, metodoPago: metodoPago,
-          tiendaNombre: auth.tiendaNombre, cajeroNombre: auth.nombre, numeroFactura: numeroFactura,
-          montoRecibido: montoRecibido, vuelta: vuelta, fechaVencimiento: bono.fechaVencimiento,
-          nit: config.nit, direccion: config.direccion, telefono: config.telefono,
-        );
-      }
-    } catch (_) {}
+    await imprimirReciboBono(context, bono: bono, vuelta: vuelta, numeroFactura: numeroFactura,
+        metodoPago: metodoPago, montoRecibido: montoRecibido);
   }
 
   @override

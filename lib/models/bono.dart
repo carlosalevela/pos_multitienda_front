@@ -37,6 +37,9 @@ class Bono {
   /// No se vendió: es plata del cliente que quedó a su favor.
   bool get esSaldoFavor => origen == 'separado' || origen == 'devolucion';
 
+  /// Lo compró en una tienda sin el sistema y aquí solo se registró.
+  bool get esOtraTienda => origen == 'otra_tienda' || metodoPago == 'otra_tienda';
+
   /// De dónde salió el saldo a favor.
   String get origenSaldoFavor =>
       origen == 'devolucion' ? 'devolución o cambio' : 'separado cancelado';
@@ -46,6 +49,14 @@ class Bono {
   final String? ultimoUso;
   final List<UsoBono> usos;
   final String? canceladoPorNombre, canceladoAt, motivoCancelacion;
+  /// De qué tienda (sin el sistema) viene y el número del papel.
+  final String tiendaExterna, papelNumero;
+  final String? creadoPorNombre, autorizadoPorNombre;
+  /// La última compra en que se usó: factura y cuánto.
+  final String? ultimaFactura;
+  final double ultimoMonto;
+  /// Celular del cliente (solo en el detalle), para mandarle el bono.
+  final String clienteTelefono;
 
   const Bono({
     required this.id,
@@ -68,6 +79,13 @@ class Bono {
     this.canceladoPorNombre,
     this.canceladoAt,
     this.motivoCancelacion,
+    this.tiendaExterna = '',
+    this.papelNumero = '',
+    this.creadoPorNombre,
+    this.autorizadoPorNombre,
+    this.ultimaFactura,
+    this.ultimoMonto = 0,
+    this.clienteTelefono = '',
   }) : estadoReal = estadoReal ?? estado;
 
   double get usado => (valorOriginal - saldo).clamp(0, valorOriginal).toDouble();
@@ -93,5 +111,12 @@ class Bono {
         canceladoPorNombre: j['cancelado_por_nombre'] as String?,
         canceladoAt:        j['cancelado_at'] as String?,
         motivoCancelacion:  j['motivo_cancelacion'] as String?,
+        tiendaExterna:      j['tienda_externa'] as String? ?? '',
+        papelNumero:        j['papel_numero'] as String? ?? '',
+        creadoPorNombre:    j['creado_por_nombre'] as String?,
+        autorizadoPorNombre: j['autorizado_por_nombre'] as String?,
+        ultimaFactura:      (j['ultima_factura'] as Map?)?['factura'] as String?,
+        clienteTelefono:    j['cliente_telefono'] as String? ?? '',
+        ultimoMonto:        double.tryParse('${(j['ultima_factura'] as Map?)?['monto'] ?? 0}') ?? 0,
       );
 }

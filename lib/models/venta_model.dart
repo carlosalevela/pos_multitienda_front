@@ -9,6 +9,10 @@ class VentaResumenModel {
   /// Es un separado pagado (SEP-…), no una factura. [createdAt] es el día en
   /// que quedó pagado.
   final bool     separado;
+  /// Es un cambio (DEV-…): lo que se llevó el cliente, que se devuelve como
+  /// si fuera una factura. [origen] es de dónde vino (FAC-…, SEP-… o DEV-…).
+  final bool     cambio;
+  final String   origen;
   /// Lo que se llevó, para mostrarlo en la tarjeta («Blusa lino ×2»).
   final List<String> productos;
 
@@ -20,11 +24,13 @@ class VentaResumenModel {
     required this.estado,
     required this.createdAt,
     this.separado = false,
+    this.cambio = false,
+    this.origen = '',
     this.productos = const [],
   });
 
-  /// Clave única: una venta y un separado pueden tener el mismo id.
-  String get clave => '${separado ? 's' : 'v'}$id';
+  /// Clave única: una venta, un separado y un cambio pueden tener el mismo id.
+  String get clave => '${cambio ? 'c' : separado ? 's' : 'v'}$id';
 
   factory VentaResumenModel.fromJson(Map<String, dynamic> j) =>
       VentaResumenModel(
@@ -35,6 +41,8 @@ class VentaResumenModel {
         estado:        j['estado']         as String? ?? '',
         createdAt:     DateTime.parse(j['created_at'] as String).toLocal(),
         separado:      j['separado'] == true,
+        cambio:        j['cambio'] == true,
+        origen:        j['origen'] as String? ?? '',
         productos:     _productosDe(j),
       );
 
@@ -73,6 +81,10 @@ class VentaDisponibleModel {
   final double                     pagadoConBono;
   /// Es un separado pagado: [ventaId] es el id del separado.
   final bool                       separado;
+  /// Es lo que se llevó en un cambio: [ventaId] es el id de la devolución
+  /// (DEV-…) y [origen] la factura o el separado de donde vino.
+  final bool                       cambio;
+  final String                     origen;
 
   const VentaDisponibleModel({
     required this.ventaId,
@@ -86,6 +98,8 @@ class VentaDisponibleModel {
     this.clienteId,
     this.pagadoConBono = 0,
     this.separado = false,
+    this.cambio = false,
+    this.origen = '',
   });
 
   factory VentaDisponibleModel.fromJson(Map<String, dynamic> j) =>
@@ -100,6 +114,8 @@ class VentaDisponibleModel {
         clienteId:      j['cliente_id'] as int?,
         pagadoConBono:  double.tryParse(j['pagado_con_bono']?.toString() ?? '') ?? 0,
         separado:       j['separado'] == true,
+        cambio:         j['cambio'] == true,
+        origen:         j['origen'] as String? ?? '',
         productos: (j['productos'] as List? ?? [])
             .map((p) => ProductoDisponibleModel.fromJson(p))
             .toList(),

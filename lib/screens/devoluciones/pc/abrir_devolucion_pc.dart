@@ -109,7 +109,7 @@ String mensajeDevolucionCreada(DevolucionModel d) {
 /// (devolución creada, error)
 Future<(DevolucionModel?, String?)> registrarPedidoDev(DevolucionesProvider prov, PedidoDev p, OrigenDev origen) async {
   final Map<String, dynamic> r;
-  if (p.separado) {
+  if (p.separado || p.cambio) {
     r = await origen.registrarSeparado(p);
   } else if (p.tipo == TipoOp.cambio) {
     r = await prov.crearCambio(

@@ -333,6 +333,7 @@ class _CambioDevPcState extends State<CambioDevPc> {
       tipo: _tipo,
       ventaId: _disp.ventaId,
       separado: _disp.separado,
+      cambio: _disp.cambio,
       detalles: detallesPedido(_trae),
       reemplazos: [
         for (final x in _lleva.where((x) => x.cantidad > 0)) {'producto': x.producto.id, 'cantidad': x.cantidad},
@@ -416,12 +417,15 @@ class _CambioDevPcState extends State<CambioDevPc> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           Text(_cliente, maxLines: 1, overflow: TextOverflow.ellipsis, style: fT(17, FontWeight.w800, TPc.tinta)),
           Text('${_disp.numeroFactura.isEmpty ? v.numeroFactura : _disp.numeroFactura} · '
-              '${_disp.separado ? 'pagado' : 'compró'} ${hace(v.createdAt, widget.ahora)}',
+              '${_disp.separado ? 'pagado' : _disp.cambio ? 'se lo llevó' : 'compró'} ${hace(v.createdAt, widget.ahora)}',
               maxLines: 1, overflow: TextOverflow.ellipsis, style: fT(12, FontWeight.w500, TPc.tintaSuave)),
         ]),
       ),
       const SizedBox(width: 12),
       if (_disp.separado) _pildora('Separado pagado', TPc.tealFondo, TPc.teal, Icons.inventory_2_outlined),
+      if (_disp.cambio)
+        _pildora(_disp.origen.isEmpty ? 'Se lo llevó en un cambio' : 'Cambio de ${_disp.origen}',
+            DV.llevaFondo, DV.lleva, Icons.swap_horiz_rounded),
       if (_disp.aCredito && _disp.saldoPendiente > 0)
         _pildora('A crédito · debe ${pesosT(_disp.saldoPendiente)}', TPc.ambarFondo, TPc.ambar, Icons.account_balance_wallet_outlined),
       if (_disp.pagadoConBono > 0)
@@ -580,6 +584,8 @@ class _CambioDevPcState extends State<CambioDevPc> {
   Widget? _notaVenta() {
     final l = <(IconData, String)>[
       if (_disp.separado) (Icons.inventory_2_outlined, 'Es un separado pagado: lo que trae vale lo que pagó por él.'),
+      if (_disp.cambio)
+        (Icons.swap_horiz_rounded, 'Se lo llevó en un cambio: lo que trae vale lo que costó en ese cambio.'),
       if (_disp.aCredito && _disp.saldoPendiente > 0)
         (Icons.account_balance_wallet_outlined, 'Se vendió a crédito y debe ${pesosT(_disp.saldoPendiente)}: lo que trae abona primero a la deuda.'),
       if (_disp.pagadoConBono > 0)
