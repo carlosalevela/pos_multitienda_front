@@ -33,7 +33,8 @@ class _Servidor implements HttpClientAdapter {
       throw DioException(
           requestOptions: o, type: DioExceptionType.connectionError);
     }
-    if (o.path.contains('/api/token/refresh/')) {
+    // La ruta real del servidor (baseUrl termina en /api).
+    if (o.uri.path == '/api/auth/token/refresh/') {
       final llave = (o.data as Map)['refresh'] as String;
       if (!llavesValidas.remove(llave)) {
         return _json({'detail': 'Token is blacklisted'}, 401);
@@ -43,6 +44,9 @@ class _Servidor implements HttpClientAdapter {
       accesoValido = 'acc-$n';
       llavesValidas.add('ref-$n');
       return _json({'access': 'acc-$n', 'refresh': 'ref-$n'}, 200);
+    }
+    if (o.uri.path.contains('token/refresh')) {
+      return _json({'detail': 'No encontrado'}, 404); // ruta que no existe
     }
     final auth = o.headers['Authorization'] as String?;
     if (auth != 'Bearer $accesoValido') {
@@ -125,13 +129,24 @@ void main() {
     expect(prefs.getString('refresh_token'), isNotNull);
   });
 
-  test('llave rechazada por el servidor sí cierra la sesión', () async {
+  test('llave rechazada por el servidor sí cierra la sesión y avisa', () async {
+    var avisos = 0;
+    ApiClient.alVencerSesion = () => avisos++;
+    addTearDown(() => ApiClient.alVencerSesion = null);
     _vencerAcceso(s);
     s.llavesValidas.clear();
     await expectLater(
         ApiClient.instance.get('/api/ventas/'), throwsA(isA<DioException>()));
     expect(prefs.getString('access_token'), isNull);
     expect(prefs.getString('refresh_token'), isNull);
+    expect(avisos, 1, reason: 'la app vuelve al login en vez de quedarse con errores');
+  });
+
+  test('después de 8 horas (acceso vencido) renueva en la ruta real', () async {
+    _vencerAcceso(s);
+    final r = await ApiClient.instance.get('/caja/activa/');
+    expect(r.statusCode, 200);
+    expect(s.renovaciones, 1);
   });
 
   test('al abrir la app sin internet la sesión se conserva', () async {

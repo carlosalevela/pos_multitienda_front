@@ -4,10 +4,29 @@ import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../services/biometria_service.dart';
 import '../services/documento_service.dart';
+import '../core/api_client.dart';
 import '../core/dashboard_cache.dart';
 
 class AuthProvider extends ChangeNotifier {
   final AuthService _authService = AuthService();
+
+  AuthProvider() {
+    ApiClient.alVencerSesion = _sesionVencida;
+  }
+
+  /// El servidor ya no acepta la sesión (venció de verdad): volver al login
+  /// con un aviso claro. No quita la huella ni cierra la caja (sigue abierta
+  /// en el servidor y se retoma al entrar).
+  void _sesionVencida() {
+    if (!_isLoggedIn) return;
+    clearAllDashboardCaches();
+    _isLoading    = false;
+    _isLoggedIn   = false;
+    _bloqueada    = false;
+    _recienEntro  = false;
+    _errorMsg     = 'Tu sesión venció. Vuelve a entrar; la caja sigue abierta.';
+    notifyListeners();
+  }
 
   bool   _isLoading     = false;
   bool   _isLoggedIn    = false;

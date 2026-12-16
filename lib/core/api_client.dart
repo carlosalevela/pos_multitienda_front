@@ -18,6 +18,10 @@ class ApiClient {
   /// estaba usada), y eso cerraba la sesión.
   static Future<_Renovacion>? _renovando;
 
+  /// Se llama cuando el servidor rechaza la renovación (la sesión venció de
+  /// verdad): la app vuelve al login en vez de quedarse mostrando errores.
+  static void Function()? alVencerSesion;
+
   static Dio _buildDio() {
     final dio = Dio(
       BaseOptions(
@@ -146,8 +150,11 @@ class ApiClient {
         receiveTimeout: const Duration(seconds: 30),
         headers:        Map<String, dynamic>.from(_dio.options.headers),
       ))..httpClientAdapter = _dio.httpClientAdapter;
+      // baseUrl ya termina en /api: la ruta del servidor es /api/auth/token/refresh/.
+      // Antes iba a /api/api/token/refresh/ (no existe): a las 8 horas el
+      // acceso vencía, la renovación daba 404 y todo quedaba en «token not valid».
       final response = await tempDio.post(
-        '/api/token/refresh/',
+        '/auth/token/refresh/',
         data: {'refresh': refreshToken},
       );
       final newAccess = response.data['access'] as String?;
@@ -163,7 +170,9 @@ class ApiClient {
       return _Renovacion.lista;
     } on DioException catch (e) {
       final c = e.response?.statusCode;
-      if (c == 400 || c == 401) return _Renovacion.rechazada;
+      // 404/403: la renovación no sirve; mejor volver a entrar que quedarse
+      // atascado con errores en todas las pantallas.
+      if (c == 400 || c == 401 || c == 403 || c == 404) return _Renovacion.rechazada;
       return _Renovacion.sinRed;
     } catch (_) {
       return _Renovacion.sinRed;
@@ -177,5 +186,6 @@ class ApiClient {
     await prefs.remove('empresa_id');       // ✅ limpiar empresa también
     await prefs.remove('empresa_nombre');
     await prefs.remove('usuario');
+    alVencerSesion?.call();
   }
 }

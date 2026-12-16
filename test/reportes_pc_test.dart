@@ -184,8 +184,15 @@ class _Falso implements HttpClientAdapter {
         estado = 404;
         cuerpo = {'detail': 'no hay'};
       }
+    } else if (RegExp(r'/caja/historial/\d+/$').hasMatch(p)) {
+      // El detalle del turno: trae lo que contaron y la nota.
+      cuerpo = {..._sesion(abierta: false), 'monto_final_sistema': '310900', 'diferencia': '35600'};
     } else if (p.contains('/caja/historial/')) {
-      cuerpo = {'results': _abierta ? [] : [_sesion(abierta: false)], 'count': _abierta ? 0 : 1};
+      // La lista (como el servidor): sin lo contado ni la nota.
+      final fila = {..._sesion(abierta: false), 'diferencia': '35600'}
+        ..remove('monto_final_real')
+        ..remove('observaciones');
+      cuerpo = {'results': _abierta ? [] : [fila], 'count': _abierta ? 0 : 1};
     } else if (p.contains('/bonos/resumen/')) {
       cuerpo = {
         'otra_tienda': [

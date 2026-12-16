@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:pos_multitienda_app/providers/auth_provider.dart';
 import 'package:pos_multitienda_app/screens/login/cielo_del_dia.dart';
+import 'package:pos_multitienda_app/services/update_service.dart' show currentVersion;
 import 'package:pos_multitienda_app/screens/login/login_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -159,7 +160,7 @@ void main() {
         expect(find.textContaining(x.titulo2), findsOneWidget);
         expect(_textoDe(t, const Key('login_dia')),
             contains('${fechaCorta(_hora)} · ${horaCorta(_hora)}'.toUpperCase()));
-        expect(find.text('v1.6.7 — al día'), findsOneWidget);
+        expect(find.text('v$currentVersion — al día'), findsOneWidget);
         await _foto(t, 'cel_bienvenida_${e.key}.png');
       });
     }

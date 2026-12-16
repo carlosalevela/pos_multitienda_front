@@ -44,6 +44,8 @@ Map<String, dynamic> _cerrarCuerpo = {};
 double _esperado = 1248500;
 int _pedidosActiva = 0;
 final _enviado = <String, dynamic>{};
+int _waCodigo = 200;
+int _waPedidos = 0;
 
 Map<String, dynamic> _sesionActiva() => {
       ..._activa,
@@ -87,7 +89,11 @@ class _Falso implements HttpClientAdapter {
     dynamic r = <dynamic>[];
     var cod = 200;
     if (o.data is Map) _enviado[p] = Map<String, dynamic>.from(o.data as Map);
-    if (p.contains('/caja/activa/')) {
+    if (p.contains('enviar-pdf-whatsapp') || p.contains('enviar-formato-diario')) {
+      if (p.contains('enviar-pdf-whatsapp')) _waPedidos++;
+      cod = _waCodigo;
+      r = cod == 200 ? {'enviados': 2, 'errores': []} : {'error': 'Sin conexión con WhatsApp'};
+    } else if (p.contains('/caja/activa/')) {
       _pedidosActiva++;
       if (_abierta) {
         r = _sesionActiva();
@@ -269,6 +275,8 @@ void main() {
     _esperado = 1248500;
     _pedidosActiva = 0;
     _enviado.clear();
+    _waCodigo = 200;
+    _waPedidos = 0;
   });
 
   group('montos con puntos de miles', () {
@@ -479,6 +487,41 @@ void main() {
     expect(cerrar['monto_final_real'], '1246500.0');
     expect(cerrar['observaciones'], contains('Di mal un cambio'));
     await _foto(t, 'cierre_3_listo.png');
+
+    // «Listo, ya copié» → ventana «Todo listo» en vivo. El WhatsApp falla
+    // primero: lo dice con «Reintentar» y no deja el cierre a medias.
+    _waCodigo = 500;
+    await _tocar(t, find.byKey(const Key('cierre_listo')));
+    for (var i = 0; i < 30 && find.text('Casi listo').evaluate().isEmpty; i++) {
+      await _esperar(t);
+    }
+    await t.pump(const Duration(seconds: 1)); // termina de salir la ventana del cierre
+    expect(find.byKey(const Key('cierre_hecho')), findsNothing);
+    expect(find.text('Casi listo'), findsOneWidget);
+    expect(find.text('Falta enviar el cierre por WhatsApp.'), findsOneWidget);
+    expect(find.text('No se envió: Sin conexión con WhatsApp'), findsOneWidget);
+    // En la prueba no hay impresora: lo dice en vez de fingir que salió.
+    expect(find.text('No hay impresora configurada en este equipo'), findsOneWidget);
+    expect(find.text('Cerrar sesión igual'), findsOneWidget);
+    await _foto(t, 'cierre_4_falta.png');
+
+    _waCodigo = 200;
+    await _tocar(t, find.byKey(const Key('todo_listo_whatsapp_reintentar')));
+    for (var i = 0; i < 30 && find.text('¡Todo listo!').evaluate().isEmpty; i++) {
+      await _esperar(t);
+    }
+    expect(find.text('¡Todo listo!'), findsOneWidget);
+    expect(find.text('Enviado a 2 personas'), findsOneWidget);
+    expect(_waPedidos, 2);
+    expect(find.textContaining('Cierra sesión para que nadie use la app'), findsOneWidget);
+    // Ventana pequeña (520 de ancho), no una pantalla entera.
+    expect(t.getRect(find.byKey(const Key('todo_listo_propuesta'))).width, lessThanOrEqualTo(520));
+    await _foto(t, 'cierre_5_todo_listo.png');
+
+    // «Seguir en la app» solo cierra la ventana; la sesión sigue.
+    await _tocar(t, find.byKey(const Key('todo_listo_seguir')));
+    await _esperar(t);
+    expect(find.text('¡Todo listo!'), findsNothing);
     await _cerrarApp(t);
   });
 

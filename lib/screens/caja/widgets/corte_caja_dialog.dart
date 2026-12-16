@@ -29,6 +29,8 @@ import '../../../services/formato_pdf_service.dart';
 import '../../../services/registro_diario_builder.dart';
 import '../../../services/update_service.dart';
 import 'caja_estilo.dart';
+import 'cierre_todo_listo.dart';
+import '../../../services/biometria_service.dart';
 import 'pdf/cierre_pdf.dart';
 import 'vista_ticket.dart';
 
@@ -1407,27 +1409,49 @@ class _CorteCajaDialogState extends State<CorteCajaDialog> {
         ]),
       );
 
-  // Registro copiado → cerrar y enviar PDF/WhatsApp (igual que antes).
+  // Registro copiado → se cierra esta ventana y sale «Todo listo», que
+  // muestra en vivo el recibo y el WhatsApp y propone cerrar sesión.
   void _terminar() {
     if (_terminado) return;
     _terminado = true;
     final montoParaFormato  = _p4MontoFinal ?? 0;
     final sesionParaFormato = _p4SesionId;
     _overlayApp = Overlay.of(context, rootOverlay: true);
+    final nav  = Navigator.of(context, rootNavigator: true);
+    final auth = context.read<AuthProvider>();
     Navigator.pop(context);
-    if (sesionParaFormato != null) {
-      unawaited(_imprimirCierreFinalizado(
-        sesionId:   sesionParaFormato,
-        montoFinal: montoParaFormato,
-        obs:        _p4Obs,
-        tipoPapel:  _p4TipoPapel,
-        fallback:   _p4Resumen,
-        nit:        _p4Nit,
-        dir:        _p4Dir,
-        tel:        _p4Tel,
-        tiendaId:   _p4TiendaId,
-        messenger:  _p4Msgr,
-      ));
+    if (sesionParaFormato == null) return;
+
+    final progreso = ProgresoCierre(horaCierre: horaCorta(DateTime.now()));
+    unawaited(_imprimirCierreFinalizado(
+      sesionId:   sesionParaFormato,
+      montoFinal: montoParaFormato,
+      obs:        _p4Obs,
+      tipoPapel:  _p4TipoPapel,
+      fallback:   _p4Resumen,
+      nit:        _p4Nit,
+      dir:        _p4Dir,
+      tel:        _p4Tel,
+      tiendaId:   _p4TiendaId,
+      messenger:  _p4Msgr,
+      progreso:   progreso,
+    ));
+    unawaited(_mostrarTodoListo(nav, auth, progreso));
+  }
+
+  /// La ventana «Todo listo». Si el cajero toca «Cerrar sesión»: con la
+  /// huella activa se bloquea (vuelve con la huella); si no, sale del todo.
+  static Future<void> _mostrarTodoListo(
+      NavigatorState nav, AuthProvider auth, ProgresoCierre progreso) async {
+    if (!nav.mounted) return;
+    final conHuella = await BiometriaService.instance.activadaPara(auth.email);
+    if (!nav.mounted) return;
+    final salir = await mostrarTodoListo(nav.context, progreso, conHuella: conHuella);
+    if (!salir) return;
+    if (conHuella) {
+      await auth.bloquear();
+    } else {
+      await auth.logout();
     }
   }
 
@@ -1445,6 +1469,7 @@ class _CorteCajaDialogState extends State<CorteCajaDialog> {
     String                          tel       = '',
     int                             tiendaId  = 0,
     ScaffoldMessengerState?         messenger,
+    required ProgresoCierre         progreso,
   }) async {
     // Mientras imprime, el aviso de actualización espera (no reinicia la app
     // a mitad de la impresión).
@@ -1475,50 +1500,75 @@ class _CorteCajaDialogState extends State<CorteCajaDialog> {
       }
 
       if (sesion == null) {
-        _avisarCierre(messenger,
-            'No se pudo armar el recibo del cierre. Reimprímelo desde Reportes.');
+        const msg = 'No se pudo armar el cierre. Reimprímelo desde Reportes.';
+        progreso.impresora.value = const PasoCierre(EstadoPaso.fallo, msg);
+        progreso.whatsapp.value  = const PasoCierre(EstadoPaso.fallo, msg);
+        if (!progreso.visible) _avisarCierre(messenger, msg);
         return;
       }
+      final s = sesion;
 
-      // 1) Primero la impresora: es lo que el cajero espera ver salir.
-      //    Antes esperaba al PDF y a WhatsApp, y si se cerraba la app no salía.
-      if (tipoPapel != 'pdf') {
-        await _imprimirTicketCierre(sesion,
-            tipoPapel: tipoPapel, nit: nit, dir: dir, tel: tel,
-            tiendaId: tiendaId, messenger: messenger);
+      // La impresora y el WhatsApp van a la vez; la ventana «Todo listo»
+      // muestra cómo va cada uno.
+      // El PDF del cierre se arma una sola vez (si falla, el reintento lo arma de nuevo).
+      Future<Uint8List>? pdfFut;
+      Future<Uint8List> pdf() => pdfFut ??= generarBytesCierrePDF(s).catchError((Object e) {
+            pdfFut = null;
+            throw e;
+          });
+
+      Future<void> imprimir() async {
+        progreso.impresora.value =
+            const PasoCierre(EstadoPaso.enCurso, 'Mandando a la impresora…');
+        final r = tipoPapel == 'pdf'
+            ? const PasoCierre(EstadoPaso.omitido, 'Esta tienda no usa recibo de papel')
+            : await _imprimirTicketCierre(s,
+                tipoPapel: tipoPapel, nit: nit, dir: dir, tel: tel,
+                tiendaId: tiendaId);
+        progreso.impresora.value = r;
+        if (r.estado == EstadoPaso.fallo && !progreso.visible) {
+          _avisarCierre(messenger, r.texto, reintentar: () => unawaited(imprimir()));
+        }
       }
 
-      // 2) Después el PDF, WhatsApp y el formato diario.
-      unawaited(_guardarFormatoPdf(sesion, sesionId));
-      try {
-        await exportarCierrePDF(sesion,
-            tipoPapel: tipoPapel, nit: nit, dir: dir, tel: tel,
-            messenger: messenger, skipThermal: true);
-      } catch (e) {
-        debugPrint('[Cierre] Error en PDF/WhatsApp: $e');
-        _avisarCierre(messenger, 'Error al generar el PDF del cierre: $e');
+      Future<void> enviar() async {
+        progreso.whatsapp.value =
+            const PasoCierre(EstadoPaso.enCurso, 'Enviando el PDF del cierre…');
+        final r = await _enviarCierreWhatsApp(s, pdf);
+        progreso.whatsapp.value = r;
+        if (r.estado == EstadoPaso.fallo && !progreso.visible) {
+          _avisarCierre(messenger, r.texto, reintentar: () => unawaited(enviar()));
+        }
       }
+
+      progreso.reintentarImpresora = () => unawaited(imprimir());
+      progreso.reintentarWhatsApp  = () => unawaited(enviar());
+
+      unawaited(_guardarFormatoPdf(s, sesionId));
+      unawaited(_guardarPdfCierre(s, pdf));
+      await Future.wait([imprimir(), enviar()]);
     } finally {
       UpdateService.marcarOcupado('cierre_impresion', false);
     }
   }
 
-  // Imprime el ticket del cierre (computador o navegador). Si no sale, avisa
-  // con «Reintentar» para no tener que ir a reimprimir.
-  Future<void> _imprimirTicketCierre(
+  // Imprime el ticket del cierre (computador o navegador) y dice cómo le fue.
+  Future<PasoCierre> _imprimirTicketCierre(
     SesionHistorial sesion, {
     required dynamic tipoPapel,
     required String nit,
     required String dir,
     required String tel,
     required int tiendaId,
-    ScaffoldMessengerState? messenger,
   }) async {
     String? error;
     try {
       final usaWindows = !kIsWeb && await WindowsPrinterService.hasSavedPrinter();
       final usaUsb = !usaWindows && ThermalPrinterService.isWebUsbSupported;
-      if (!usaWindows && !usaUsb) return; // sin impresora térmica configurada
+      if (!usaWindows && !usaUsb) {
+        return const PasoCierre(EstadoPaso.omitido,
+            'No hay impresora configurada en este equipo');
+      }
 
       // Separados del turno (misma fecha de apertura)
       final fechaSep = sesion.fechaApertura.length >= 10
@@ -1554,11 +1604,58 @@ class _CorteCajaDialogState extends State<CorteCajaDialog> {
       error = 'No se pudo imprimir el cierre: $e';
     }
 
-    if (error != null) {
-      _avisarCierre(messenger, error,
-          reintentar: () => _imprimirTicketCierre(sesion,
-              tipoPapel: tipoPapel, nit: nit, dir: dir, tel: tel,
-              tiendaId: tiendaId, messenger: messenger));
+    if (error != null) return PasoCierre(EstadoPaso.fallo, error);
+    return const PasoCierre(EstadoPaso.listo, 'Se mandó a la impresora');
+  }
+
+  String _nombrePdfCierre(SesionHistorial s) {
+    final fecha = s.fechaCierre.length >= 10
+        ? s.fechaCierre.substring(0, 10)
+        : s.fechaApertura.length >= 10
+            ? s.fechaApertura.substring(0, 10)
+            : DateTime.now().toIso8601String().substring(0, 10);
+    return 'CIERRE_${s.id}_${fecha}_${s.tiendaNombre.replaceAll(' ', '_')}';
+  }
+
+  /// Guarda el PDF del cierre en el equipo (Documentos).
+  Future<void> _guardarPdfCierre(
+      SesionHistorial s, Future<Uint8List> Function() pdf) async {
+    try {
+      final bytes = await pdf();
+      await DocumentoService.instance.guardarCierre(
+          bytes: bytes,
+          referencia: _nombrePdfCierre(s).replaceFirst('CIERRE_', 'cierre_'));
+    } catch (e) {
+      debugPrint('[Cierre] No se guardó el PDF: $e');
+    }
+  }
+
+  /// Manda el PDF del cierre por WhatsApp y dice a cuántos les llegó.
+  Future<PasoCierre> _enviarCierreWhatsApp(
+      SesionHistorial s, Future<Uint8List> Function() pdf) async {
+    try {
+      final bytes = await pdf();
+      final res = await CajaService()
+          .enviarPdfWhatsApp(s.id, bytes, '${_nombrePdfCierre(s)}.pdf');
+      final data = res['data'] is Map ? res['data'] as Map : null;
+      final enviados = (data?['enviados'] as num?)?.toInt() ?? 0;
+      final errores = (data?['errores'] as List?)?.map((e) => '$e').toList() ?? const [];
+      if (res['success'] == true && enviados > 0) {
+        return PasoCierre(EstadoPaso.listo,
+            'Enviado a $enviados persona${enviados == 1 ? '' : 's'}');
+      }
+      if (res['success'] == true) {
+        return PasoCierre(EstadoPaso.fallo,
+            errores.isNotEmpty
+                ? 'No se envió: ${errores.first}'
+                : 'No hay números para avisar. Revísalos en Configuración.');
+      }
+      return PasoCierre(EstadoPaso.fallo,
+          'No se envió: ${res['error'] ?? 'revisa el internet'}');
+    } catch (e) {
+      debugPrint('[Cierre] Error en PDF/WhatsApp: $e');
+      return const PasoCierre(EstadoPaso.fallo,
+          'No se pudo armar el PDF del cierre. Reintenta.');
     }
   }
 

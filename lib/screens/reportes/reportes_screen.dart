@@ -155,8 +155,9 @@ class _ReportesScreenState extends State<ReportesScreen> {
             misSesiones: misSesiones,
           );
           final lista2 = r2['items'] as List<Map<String, dynamic>>;
-          if (mounted && lista2.isNotEmpty) {
-            setState(() => _sesionHistorial = SesionCaja.fromJson(lista2.first));
+          if (lista2.isNotEmpty) {
+            final s2 = await _sesionCompleta(lista2.first);
+            if (mounted) setState(() => _sesionHistorial = s2);
           }
         }
       } else {
@@ -167,15 +168,33 @@ class _ReportesScreenState extends State<ReportesScreen> {
           misSesiones: misSesiones,
         );
         final lista3 = r3['items'] as List<Map<String, dynamic>>;
-        if (mounted) {
-          setState(() {
-            _sesionHistorial = lista3.isNotEmpty
-                ? SesionCaja.fromJson(lista3.first)
-                : null;
-          });
+        final s3 = lista3.isNotEmpty ? await _sesionCompleta(lista3.first) : null;
+        if (mounted) setState(() => _sesionHistorial = s3);
+      }
+    }
+  }
+
+  /// La lista del historial no trae lo que contaron ni la nota de la
+  /// cajera: se completa con el detalle del turno. Si el detalle no llega,
+  /// lo contado sale de lo que debía haber más la diferencia.
+  Future<SesionCaja> _sesionCompleta(Map<String, dynamic> fila) async {
+    final datos = Map<String, dynamic>.from(fila);
+    final id = int.tryParse('${fila['id']}');
+    if (id != null) {
+      final r = await _cajaService.getDetalleSesion(id);
+      if (r['success'] == true && r['data'] is Map) {
+        final det = Map<String, dynamic>.from(r['data'] as Map);
+        for (final k in ['monto_final_real', 'observaciones', 'diferencia', 'monto_final_sistema']) {
+          if (det[k] != null) datos[k] = det[k];
         }
       }
     }
+    if (datos['monto_final_real'] == null) {
+      final debia = double.tryParse('${datos['monto_esperado'] ?? datos['monto_final_sistema'] ?? ''}');
+      final dif = double.tryParse('${datos['diferencia'] ?? ''}');
+      if (debia != null && dif != null) datos['monto_final_real'] = debia + dif;
+    }
+    return SesionCaja.fromJson(datos);
   }
 
   Future<void> _cargarOtraTienda(int tiendaId) async {
