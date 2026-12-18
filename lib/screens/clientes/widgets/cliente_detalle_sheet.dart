@@ -2213,7 +2213,7 @@ class _CreditoCard extends StatelessWidget {
     final saldo    = (venta['saldo_pendiente'] as num).toDouble();
     final total    = (venta['total']           as num).toDouble();
     final pagado   = (venta['total_pagado']    as num).toDouble();
-    final fecha    = DateTime.tryParse(venta['fecha'] as String? ?? '');
+    final fecha    = DateTime.tryParse(venta['fecha'] as String? ?? '')?.toLocal();
     final estadoOk = saldo <= 0;
 
     return Container(

@@ -75,6 +75,9 @@ class SesionHistorial {
   final double montoFinalSistema;
   final double montoFinalReal;
   final double diferencia;
+  /// Base que se dejó en el cajón para el siguiente turno (cierre nuevo).
+  /// Nulo en los cierres de antes, que contaban todo junto.
+  final double? baseQueda;
   // Stats
   final int    numTransacciones;
   final int    numCambiosProducto;
@@ -144,6 +147,7 @@ class SesionHistorial {
     required this.montoFinalSistema,
     required this.montoFinalReal,
     required this.diferencia,
+    this.baseQueda,
     required this.numTransacciones,
   });
 
@@ -237,6 +241,7 @@ class SesionHistorial {
                              (j['monto_esperado'] ?? j['monto_final_sistema'])?.toString() ?? '0') ?? 0.0,
     montoFinalReal:        double.tryParse(j['monto_final_real']?.toString()           ?? '0') ?? 0.0,
     diferencia:            double.tryParse(j['diferencia']?.toString()                 ?? '0') ?? 0.0,
+    baseQueda:             double.tryParse(j['base_queda']?.toString() ?? ''),
     numTransacciones:      (j['num_transacciones'] as num?)?.toInt() ?? 0,
   );
 

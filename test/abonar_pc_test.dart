@@ -239,4 +239,24 @@ void main() {
     await t.pump();
     await fotoPc(t, 'abonar_640.png');
   });
+
+  testWidgets('el pie no se sale con ventana angosta y letra más ancha', (t) async {
+    // En el computador del almacén la letra sale más ancha: el botón
+    // «Abonar $…» se salía 6 px del borde.
+    t.platformDispatcher.textScaleFactorTestValue = 1.12;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await _abrir(t, tam: const Size(1250, 806));
+    await t.tap(find.byKey(const Key('ab_metodo_varios')));
+    await t.pump();
+    await t.enterText(find.byKey(const Key('ab_linea_monto_0')), '80000');
+    await t.pump();
+    expect(t.takeException(), isNull);
+    final caja = t.getRect(find.byKey(const Key('abonar_pc')));
+    final boton = t.getRect(find.byKey(const Key('ab_abonar')));
+    expect(boton.right, lessThanOrEqualTo(caja.right));
+    expect(boton.width, greaterThan(150)); // no se encoge: el que cede es el recibo
+    expect(find.text('Cliente + tienda'), findsOneWidget);
+    expect(find.textContaining('debía \$80.000'), findsOneWidget);
+    await fotoPc(t, 'abonar_angosto.png');
+  });
 }

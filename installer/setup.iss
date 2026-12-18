@@ -4,7 +4,7 @@
 ; ─────────────────────────────────────────────────────────────────────────────
 
 #define AppName      "SIS POS"
-#define AppVersion   "1.6.10"
+#define AppVersion   "1.7.0"
 #define AppPublisher "SIS"
 #define AppExeName   "pos_multitienda_app.exe"
 #define BuildDir     "..\build\windows\x64\runner\Release"

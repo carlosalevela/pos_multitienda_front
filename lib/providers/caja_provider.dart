@@ -154,6 +154,7 @@ class CajaProvider extends ChangeNotifier {
   Future<bool> cerrarCaja({
     required double montoFinalReal,
     String observaciones = '',
+    double? baseQueda,
   }) async {
     if (_procesando) return false;
     if (_sesionActiva == null) return false;
@@ -167,6 +168,7 @@ class CajaProvider extends ChangeNotifier {
         _sesionActiva!.id,
         montoFinalReal: montoFinalReal,
         observaciones:  observaciones,
+        baseQueda:      baseQueda,
       );
 
       // Si se cayó internet justo después de cerrar, al reintentar el

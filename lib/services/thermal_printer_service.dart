@@ -1518,7 +1518,8 @@ class ThermalPrinterService {
       // entregar", sin lo contado ni el sobrante, y no se entendía la cuenta.
       ..._cuadreBytes(gen, fmt,
           base: sesion.saldo_inicial, esperado: sesion.montoEsperado,
-          contado: sesion.abierta ? null : sesion.saldo_final),
+          contado: sesion.abierta ? null : sesion.saldo_final,
+          baseQueda: sesion.baseQueda),
 
       // ── Observaciones ──────────────────────────────────────
       if (sesion.observaciones.isNotEmpty) ...[
@@ -1745,7 +1746,7 @@ class ThermalPrinterService {
       // ── Cuadre y efectivo a entregar (igual que el ticket del cierre) ──
       ..._cuadreBytes(gen, fmt,
           base: sesion.saldoInicial, esperado: sesion.montoFinalSistema,
-          contado: sesion.montoFinalReal),
+          contado: sesion.montoFinalReal, baseQueda: sesion.baseQueda),
 
       // ── Observaciones ──────────────────────────────────────
       if (sesion.observaciones.isNotEmpty) ...[
@@ -1770,8 +1771,11 @@ class ThermalPrinterService {
   /// "efectivo a entregar" = contado − base, diciendo si incluye un sobrante
   /// o le falta un faltante. Con la caja abierta ([contado] null) muestra lo
   /// que debería haber.
+  /// Cierre nuevo ([baseQueda] no nulo): [contado] es todo lo que había
+  /// (lo entregado + la base que se quedó en el cajón), y a entregar es lo
+  /// que el cajero contó, sin restar nada más.
   static List<int> _cuadreBytes(Generator gen, NumberFormat fmt,
-      {required double base, required double esperado, double? contado}) {
+      {required double base, required double esperado, double? contado, double? baseQueda}) {
     String p(num v) => '\$${fmt.format(v)}';
     List<int> fila(String k, String v, {bool b = false}) => gen.row([
           PosColumn(text: k, width: 7, styles: PosStyles(bold: b)),
@@ -1779,7 +1783,31 @@ class ThermalPrinterService {
         ]);
     final dif = contado == null ? 0.0 : contado - esperado;
     final hayDif = dif.abs() >= 0.01;
-    final entregar = (contado ?? esperado) - base;
+    final entregar = (contado ?? esperado) - (baseQueda ?? base);
+    if (contado != null && baseQueda != null) {
+      return [
+        ...gen.text('------ CUADRE DE EFECTIVO ------',
+            styles: PosStyles(align: PosAlign.center, bold: true)),
+        ...fila('Base al abrir', p(base)),
+        ...fila('+ Entro en efectivo', p(esperado - base)),
+        ...fila('= Habia en el cajon', p(esperado), b: true),
+        ...fila('- Base que queda', '-${p(baseQueda)}'),
+        ...fila('= Debia entregar', p(esperado - baseQueda), b: true),
+        ...fila('Entrega (contado)', p(entregar), b: true),
+        ...gen.text(
+            !hayDif ? 'CUADRE EXACTO'
+                : dif > 0 ? 'SOBRANTE  +${p(dif)}' : 'FALTANTE  -${p(-dif)}',
+            styles: PosStyles(align: PosAlign.center, bold: true)),
+        ...gen.hr(),
+        ...gen.text('----- EFECTIVO A ENTREGAR -----',
+            styles: PosStyles(align: PosAlign.center, bold: true)),
+        ...gen.text(p(entregar),
+            styles: PosStyles(align: PosAlign.center, bold: true,
+                height: PosTextSize.size2, width: PosTextSize.size2)),
+        ...gen.text('Base en el cajon: ${p(baseQueda)}', styles: PosStyles(align: PosAlign.center)),
+        ...gen.hr(),
+      ];
+    }
     return [
       ...gen.text('------ CUADRE DE EFECTIVO ------',
           styles: PosStyles(align: PosAlign.center, bold: true)),

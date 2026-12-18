@@ -363,6 +363,7 @@ SesionHistorial sesionDesdeResumen(
   required double montoFinal,
   String observaciones = '',
   List<Map<String, dynamic>> cuentasResumen = const [],
+  double? baseQueda,
 }) {
   final v = r.ventas, a = r.abonos, d = r.devoluciones, cb = r.compraBonos;
   return SesionHistorial(
@@ -373,6 +374,7 @@ SesionHistorial sesionDesdeResumen(
     fechaCierre: DateTime.now().toIso8601String(),
     estado: 'cerrada',
     observaciones: observaciones,
+    baseQueda: baseQueda,
     saldoInicial: r.montoInicial,
     ventasEfectivo: v.efectivo,
     ventasTarjeta: v.tarjeta,

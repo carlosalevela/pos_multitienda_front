@@ -41,6 +41,8 @@ class SeparadosTablero extends StatefulWidget {
   final ValueChanged<Separado> onDetalle;
   final ValueChanged<Separado> onRecordar;
   final ValueChanged<Separado>? onImprimir;
+  /// «Cambiar»: corregir cómo se pagó un abono, el producto o la fecha.
+  final ValueChanged<Separado>? onCambiar;
   /// Volver a imprimir un abono ya hecho: copias 'cliente' y/o 'comercio'.
   final void Function(Separado s, AbonoSeparado a, List<String> copias)? onReimprimirAbono;
 
@@ -60,6 +62,7 @@ class SeparadosTablero extends StatefulWidget {
     this.error,
     this.onImprimir,
     this.onReimprimirAbono,
+    this.onCambiar,
     this.onRecordarTodos,
     this.enviandoRecordatorios = false,
     this.ahora,
@@ -846,11 +849,14 @@ class _SeparadosTableroState extends State<SeparadosTablero> {
                         ),
                         style: fT(12.5, FontWeight.w700, TPc.tinta),
                       ),
-                      Text(
-                        [nombreMetodo(abonos[i].metodoPago).toLowerCase(), if ((abonos[i].empleadoNombre ?? '').isNotEmpty) abonos[i].empleadoNombre!.split(' ').first]
-                            .join(' · '),
-                        style: fT(11, FontWeight.w500, TPc.tintaTenue),
-                      ),
+                      if (abonos[i].corregido == null)
+                        Text(
+                          [nombreMetodo(abonos[i].metodoPago).toLowerCase(), if ((abonos[i].empleadoNombre ?? '').isNotEmpty) abonos[i].empleadoNombre!.split(' ').first]
+                              .join(' · '),
+                          style: fT(11, FontWeight.w500, TPc.tintaTenue),
+                        )
+                      else
+                        _corregido(abonos[i]),
                     ]),
                   ),
                   Text('+ ${pesosT(abonos[i].monto)}', style: fT(13, FontWeight.w800, TPc.verde)),
@@ -862,41 +868,83 @@ class _SeparadosTableroState extends State<SeparadosTablero> {
         Container(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
           decoration: const BoxDecoration(color: TPc.suave, border: Border(top: BorderSide(color: TPc.fondo))),
-          child: fin
-              ? Row(children: [
-                  Expanded(
-                    child: BotonVerdePc(
-                      key: const Key('sep_panel_imprimir'),
-                      texto: 'Imprimir recibo del separado',
-                      icono: Icons.print_outlined,
-                      alto: 46,
-                      onTap: widget.onImprimir == null ? null : () => widget.onImprimir!(s),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  cuadro('sep_panel_mas', Icons.more_horiz_rounded, 'Ver la ficha completa', () => widget.onDetalle(s)),
-                ])
-              : Row(children: [
-            Expanded(
-              child: g == _Grupo.entregar
-                  ? BotonVerdePc(
-                      key: const Key('sep_panel_entregar'),
-                      texto: 'Entregar',
-                      icono: Icons.check_rounded,
-                      alto: 46,
-                      onTap: () => widget.onDetalle(s),
-                    )
-                  : _BotonAbonar(key: const Key('sep_panel_abonar'), onTap: () => widget.onAbonar(s)),
-            ),
-            const SizedBox(width: 8),
-            cuadro('sep_panel_recordar', Icons.chat_outlined, 'Recordarle por WhatsApp',
-                (s.clienteTelefono ?? '').isEmpty ? null : () => widget.onRecordar(s)),
-            const SizedBox(width: 8),
-            cuadro('sep_panel_recibo', Icons.print_outlined, 'Imprimir recibo',
-                widget.onImprimir == null ? null : () => widget.onImprimir!(s)),
-            const SizedBox(width: 8),
-            cuadro('sep_panel_mas', Icons.more_horiz_rounded, 'Más: cambiar producto o cancelar', () => widget.onDetalle(s)),
-          ]),
+          // Si el panel es angosto, el botón grande va solo arriba y los
+          // demás abajo, para que «Abonar» no quede apretado.
+          child: LayoutBuilder(builder: (_, c) {
+            final principal = fin
+                ? BotonVerdePc(
+                    key: const Key('sep_panel_imprimir'),
+                    texto: 'Imprimir recibo del separado',
+                    icono: Icons.print_outlined,
+                    alto: 46,
+                    onTap: widget.onImprimir == null ? null : () => widget.onImprimir!(s),
+                  )
+                : g == _Grupo.entregar
+                    ? BotonVerdePc(
+                        key: const Key('sep_panel_entregar'),
+                        texto: 'Entregar',
+                        icono: Icons.check_rounded,
+                        alto: 46,
+                        onTap: () => widget.onDetalle(s),
+                      )
+                    : _BotonAbonar(key: const Key('sep_panel_abonar'), onTap: () => widget.onAbonar(s));
+            final cuadros = <Widget>[
+              if (!fin) ...[
+                cuadro('sep_panel_recordar', Icons.chat_outlined, 'Recordarle por WhatsApp',
+                    (s.clienteTelefono ?? '').isEmpty ? null : () => widget.onRecordar(s)),
+                const SizedBox(width: 8),
+                cuadro('sep_panel_recibo', Icons.print_outlined, 'Imprimir recibo',
+                    widget.onImprimir == null ? null : () => widget.onImprimir!(s)),
+                const SizedBox(width: 8),
+              ],
+              cuadro('sep_panel_mas', Icons.more_horiz_rounded,
+                  fin ? 'Ver la ficha completa' : 'Más: ver la ficha o cancelar', () => widget.onDetalle(s)),
+            ];
+            final cambiar = widget.onCambiar == null ? null : _BotonCambiar(onTap: () => widget.onCambiar!(s));
+            // Una fila si caben: botón grande ≥ 190, «Cambiar» ~130 y los cuadros.
+            final anchoCuadros = fin ? 54.0 : 54.0 * 3 + 16;
+            final unaFila = cambiar == null || c.maxWidth - anchoCuadros - 138 - 8 >= (fin ? 250 : 190);
+            if (unaFila) {
+              return Row(children: [
+                Expanded(child: principal),
+                if (cambiar != null) ...[const SizedBox(width: 8), cambiar],
+                const SizedBox(width: 8),
+                ...cuadros,
+              ]);
+            }
+            return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              principal,
+              const SizedBox(height: 8),
+              Row(children: [
+                Expanded(child: _BotonCambiar(lleno: true, onTap: () => widget.onCambiar!(s))),
+                const SizedBox(width: 8),
+                ...cuadros,
+              ]),
+            ]);
+          }),
+        ),
+      ]),
+    );
+  }
+
+  /// Un abono que el admin corrigió: «~~efectivo~~ → Nequi · Carlos lo corrigió».
+  Widget _corregido(AbonoSeparado a) {
+    final c = a.corregido!;
+    final quien = c.por.split(' ').first;
+    return Tooltip(
+      message: [
+        '${c.por} lo corrigió el ${_fechaCorta(c.fecha, _hoy)}',
+        if (c.motivo.isNotEmpty) '«${c.motivo}»',
+      ].join('\n'),
+      child: Wrap(spacing: 5, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text(c.antes, style: fT(11, FontWeight.w600, TPc.tintaTenue, deco: TextDecoration.lineThrough)),
+        Text('→', style: fT(11, FontWeight.w800, const Color(0xFF14B8A6))),
+        Text(c.despues, style: fT(11, FontWeight.w700, const Color(0xFF115E59))),
+        Container(
+          key: Key('sep_corregido_${a.id}'),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+          decoration: BoxDecoration(color: TPc.tealFondo, borderRadius: BorderRadius.circular(99)),
+          child: Text(quien.isEmpty ? 'CORREGIDO' : 'CORREGIDO · $quien', style: fT(9, FontWeight.w800, const Color(0xFF115E59), espacio: .4)),
         ),
       ]),
     );
@@ -1381,6 +1429,42 @@ class _SeparadosTableroState extends State<SeparadosTablero> {
       ]),
     );
   }
+}
+
+/// «Cambiar»: abre la ventana por pasos (cómo pagó, producto o más días).
+class _BotonCambiar extends StatelessWidget {
+  final VoidCallback onTap;
+  /// Ocupa todo el ancho que le den (panel angosto, segunda fila).
+  final bool lleno;
+  const _BotonCambiar({required this.onTap, this.lleno = false});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: 'Cambiar: cómo pagó, el producto o más días',
+        child: Material(
+          color: const Color(0xFFF0FDFA),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(13),
+            side: const BorderSide(color: Color(0xFF14B8A6), width: 1.5),
+          ),
+          child: InkWell(
+            key: const Key('sep_panel_cambiar'),
+            borderRadius: BorderRadius.circular(13),
+            onTap: onTap,
+            child: SizedBox(
+              height: 46,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(mainAxisSize: lleno ? MainAxisSize.max : MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const IconoPropio('sep_cambio', tam: 24, radio: 7, sombra: false, fondo: Colors.transparent),
+                  const SizedBox(width: 6),
+                  Text('Cambiar', style: fT(14, FontWeight.w800, const Color(0xFF115E59))),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 /// Botón ámbar de «Abonar» del panel.

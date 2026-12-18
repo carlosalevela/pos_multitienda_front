@@ -239,12 +239,13 @@ class _CajaScreenState extends State<CajaScreen>
     if (_cargandoCierre) return;
     _cargandoCierre = true;
     try {
-      final listo = await mostrarAvisoAntesDeContar(context);
-      if (!listo || !mounted) return;
+      // Primero se deja la base y se saca lo demás; devuelve la base que quedó.
+      final base = await mostrarAvisoAntesDeContar(context);
+      if (base == null || !mounted) return;
       await showDialog(
         context: context,
         barrierDismissible: false,
-        builder: (_) => const CorteCajaDialog(),
+        builder: (_) => CorteCajaDialog(baseQueda: base),
       );
       if (!mounted) return;
       unawaited(caja.cargarMisCierres(context.read<AuthProvider>().tiendaId));

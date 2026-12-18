@@ -70,6 +70,8 @@ class SesionCaja {
   final double cambiosCobrarTra;
   final double cambiosDevTra;
   final String observaciones;
+  /// Base que quedó en el cajón al cerrar (nulo en los cierres de antes).
+  final double? baseQueda;
   final DesgloseEfectivo? desglose;
 
   SesionCaja({
@@ -109,6 +111,7 @@ class SesionCaja {
     this.cambiosDevTra       = 0,
     this.observaciones       = '',
     this.desglose,
+    this.baseQueda,
   });
 
   double get netoCambiosTarjeta       => cambiosCobrarTar - cambiosDevTar;
@@ -167,6 +170,7 @@ class SesionCaja {
                             ?? json['cambios_devolver_tra'])?.toString() ?? '0') ?? 0,
     observaciones:       json['observaciones']?.toString() ?? '',
     desglose:            DesgloseEfectivo.fromJson(json['desglose_efectivo']),
+    baseQueda:           double.tryParse(json['base_queda']?.toString() ?? ''),
   );
 
   bool get abierta => estado == 'abierta';

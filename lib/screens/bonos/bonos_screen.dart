@@ -111,7 +111,7 @@ class _BonosScreenState extends State<BonosScreen>
       _valorCirculacion = listaActivos.fold(0, (s, b) => s + b.saldo);
       _creadosHoy       = listaActivos.where((b) {
         try {
-          final d = DateTime.parse(b.createdAt);
+          final d = DateTime.parse(b.createdAt).toLocal();
           return d.year == hoy.year &&
               d.month == hoy.month &&
               d.day == hoy.day;

@@ -1649,7 +1649,7 @@ extension _CobrarPc on _PosScreenState {
   }
 
   static String _fechaCorta(String iso) {
-    final d = DateTime.tryParse(iso);
+    final d = DateTime.tryParse(iso)?.toLocal();
     if (d == null) return iso;
     return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
   }

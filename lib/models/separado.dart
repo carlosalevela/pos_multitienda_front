@@ -53,6 +53,46 @@ class DetalleSeparado {
 
 
 // ═════════════════════════════════════════════════════
+/// Algo que se le cambió a un separado: cómo se pagó un abono ('pago'),
+/// el producto ('producto') o la fecha límite ('fecha').
+class CambioSeparado {
+  final int      id;
+  final String   tipo;
+  final String   antes;
+  final String   despues;
+  final String   motivo;
+  final String   por;
+  final DateTime fecha;
+  final int?     abono;
+  final int?     sesion;
+
+  const CambioSeparado({
+    required this.id,
+    required this.tipo,
+    required this.antes,
+    required this.despues,
+    this.motivo = '',
+    this.por = '',
+    required this.fecha,
+    this.abono,
+    this.sesion,
+  });
+
+  factory CambioSeparado.fromJson(Map<String, dynamic> j) => CambioSeparado(
+    id:      j['id'] as int,
+    tipo:    j['tipo'] as String? ?? '',
+    antes:   j['antes'] as String? ?? '',
+    despues: j['despues'] as String? ?? '',
+    motivo:  j['motivo'] as String? ?? '',
+    por:     j['por'] as String? ?? '',
+    fecha:   DateTime.tryParse('${j['fecha']}')?.toLocal() ?? DateTime.now(),
+    abono:   j['abono'] as int?,
+    sesion:  j['sesion'] as int?,
+  );
+}
+
+
+// ═════════════════════════════════════════════════════
 class AbonoSeparado {
   final int     id;
   final int     separado;
@@ -61,6 +101,8 @@ class AbonoSeparado {
   final String  metodoPago;
   final DateTime createdAt;   // ✅ DateTime en lugar de String
   final String? cuentaNombre;
+  /// Si un admin corrigió cómo se pagó: quién, cuándo, qué decía antes.
+  final CambioSeparado? corregido;
 
   AbonoSeparado({
     required this.id,
@@ -70,6 +112,7 @@ class AbonoSeparado {
     required this.metodoPago,
     required this.createdAt,
     this.cuentaNombre,
+    this.corregido,
   });
 
   factory AbonoSeparado.fromJson(Map<String, dynamic> j) => AbonoSeparado(
@@ -82,7 +125,13 @@ class AbonoSeparado {
         ? DateTime.parse(j['created_at'] as String).toLocal()
         : DateTime.now(),
     cuentaNombre:   j['cuenta_nombre'] as String?,
+    corregido:      j['corregido'] is Map
+        ? CambioSeparado.fromJson(Map<String, dynamic>.from(j['corregido'] as Map))
+        : null,
   );
+
+  /// Los pagos con bono no se pueden corregir.
+  bool get esBono => metodoPago.startsWith('bono');
 
   Map<String, dynamic> toJsonFull() => {
     'id':              id,
@@ -122,6 +171,8 @@ class Separado {
   final String?               bonoEstado;
   final String?               bonoVence;
   final String                motivoCancelacion;
+  /// Lo que se le ha cambiado, del más nuevo al más viejo.
+  final List<CambioSeparado>  cambios;
 
   Separado({
     required this.id,
@@ -147,6 +198,7 @@ class Separado {
     this.bonoEstado,
     this.bonoVence,
     this.motivoCancelacion = '',
+    this.cambios = const [],
   });
 
   factory Separado.fromJson(Map<String, dynamic> j) => Separado(
@@ -181,6 +233,9 @@ class Separado {
     bonoEstado: j['bono_estado'] as String?,
     bonoVence:  j['bono_vence'] as String?,
     motivoCancelacion: j['motivo_cancelacion'] as String? ?? '',
+    cambios: (j['cambios'] as List? ?? [])
+        .map((e) => CambioSeparado.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList(),
   );
 
   // ✅ copyWith — resuelve el error del provider
@@ -233,6 +288,7 @@ class Separado {
         bonoEstado:         bonoEstado         ?? this.bonoEstado,
         bonoVence:          bonoVence          ?? this.bonoVence,
         motivoCancelacion:  motivoCancelacion  ?? this.motivoCancelacion,
+        cambios:            cambios,
       );
 
   // ── Getters de estado ──────────────────────────────────────

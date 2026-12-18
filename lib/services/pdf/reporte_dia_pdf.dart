@@ -15,7 +15,7 @@ String _t(dynamic v) => v?.toString().trim() ?? '';
 String _hora(dynamic iso) {
   final s = _t(iso);
   final d = DateTime.tryParse(s);
-  if (d != null) return horaCorta(d.isUtc ? d.toLocal() : d);
+  if (d != null) return horaCorta(d.toLocal());
   return s.length >= 16 ? s.substring(11, 16) : '';
 }
 

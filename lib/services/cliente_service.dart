@@ -273,11 +273,11 @@ class ClienteService {
   }
 
   /// Le da más días a un separado activo (nueva fecha límite).
-  Future<Map<String, dynamic>> cambiarFechaLimite(int id, DateTime fecha) async {
+  Future<Map<String, dynamic>> cambiarFechaLimite(int id, DateTime fecha, {String motivo = ''}) async {
     try {
       final f = '${fecha.year}-${fecha.month.toString().padLeft(2, '0')}-${fecha.day.toString().padLeft(2, '0')}';
       final r = await ApiClient.instance.post('/clientes/separados/$id/fecha-limite/',
-          data: {'fecha_limite': f});
+          data: {'fecha_limite': f, if (motivo.trim().isNotEmpty) 'motivo': motivo.trim()});
       return {'success': true, 'data': Separado.fromJson(r.data as Map<String, dynamic>)};
     } on DioException catch (e) {
       return {'success': false, 'error': _extractError(e, 'No se pudo cambiar la fecha')};
@@ -292,6 +292,7 @@ class ClienteService {
     required int    nuevoProductoId,
     required double nuevaCantidad,
     required double nuevoPrecio,
+    String motivo = '',
   }) async {
     try {
       final r = await ApiClient.instance.post(
@@ -301,11 +302,40 @@ class ClienteService {
           'nuevo_producto_id':    nuevoProductoId,
           'nueva_cantidad':       nuevaCantidad.toStringAsFixed(2),
           'nuevo_precio_unitario': nuevoPrecio.toStringAsFixed(2),
+          if (motivo.trim().isNotEmpty) 'motivo': motivo.trim(),
         },
       );
       return {'success': true, 'data': r.data as Map<String, dynamic>};
     } on DioException catch (e) {
       return {'success': false, 'error': _extractError(e, 'Error al cambiar producto')};
+    } catch (_) {
+      return {'success': false, 'error': 'Error inesperado'};
+    }
+  }
+
+  /// Corrige cómo se pagó un abono (solo admin). Con [soloVer] no guarda:
+  /// devuelve cómo quedaría el turno de caja ('turno').
+  Future<Map<String, dynamic>> cambiarPagoAbono({
+    required int separadoId,
+    required int abonoId,
+    required String metodo,
+    int? cuentaId,
+    String motivo = '',
+    bool soloVer = false,
+  }) async {
+    try {
+      final r = await ApiClient.instance.post(
+        '/clientes/separados/$separadoId/abonos/$abonoId/cambiar-pago/',
+        data: {
+          'metodo_pago': metodo,
+          if (metodo != 'efectivo' && cuentaId != null) 'cuenta_destino': cuentaId,
+          if (motivo.trim().isNotEmpty) 'motivo': motivo.trim(),
+          if (soloVer) 'solo_ver': true,
+        },
+      );
+      return {'success': true, 'data': Map<String, dynamic>.from(r.data as Map)};
+    } on DioException catch (e) {
+      return {'success': false, 'error': _extractError(e, 'No se pudo cambiar el pago')};
     } catch (_) {
       return {'success': false, 'error': 'Error inesperado'};
     }

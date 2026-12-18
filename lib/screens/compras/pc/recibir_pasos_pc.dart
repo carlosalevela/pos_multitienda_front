@@ -299,7 +299,7 @@ class _RecibirPasosPcState extends State<RecibirPasosPc> {
   }
 
   String _fecha(String iso) {
-    final f = DateTime.tryParse(iso);
+    final f = DateTime.tryParse(iso)?.toLocal();
     if (f == null) return iso;
     const m = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
     return '${f.day} ${m[f.month - 1]} ${f.year}';

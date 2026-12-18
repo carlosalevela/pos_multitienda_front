@@ -10,6 +10,7 @@ import 'dart:io';
 import 'dart:async';
 
 import '../../models/alerta_separado.dart';
+import '../../models/producto.dart';
 import '../../models/separado.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/cliente_provider.dart';
@@ -17,12 +18,14 @@ import '../../providers/config_provider.dart';
 import '../../services/barcode_service.dart';
 import '../../services/cliente_service.dart';
 import '../../services/documento_service.dart';
+import '../../services/inventario_service.dart';
 import '../../widgets/tablero_pc.dart' show FondoPuntos;
 import '../clientes/widgets/abonar_sheet.dart';
 import '../clientes/widgets/cliente_contacto.dart' show abrirWhatsAppNumero;
 import '../clientes/widgets/recibo_abono.dart' show reimprimirAbono;
 import '../clientes/widgets/separado_detalle_sheet.dart';
 import 'movil/separados_movil_screen.dart';
+import 'pc/cambiar_separado_pc.dart';
 import 'pc/separados_tablero.dart';
 import 'recibo_separado.dart';
 
@@ -214,6 +217,7 @@ class _SeparadosScreenState extends State<SeparadosEscritorio> {
           onRecordar: _recordar,
           onImprimir: _imprimir,
           onReimprimirAbono: (s, a, c) => reimprimirAbono(context, s, a, copias: c),
+          onCambiar: (s) => _cambiar(s, auth),
           onRecordarTodos: admin ? () => _enviarRecordatorios(auth) : null,
           enviandoRecordatorios: _enviandoWa,
         ),
@@ -1421,6 +1425,50 @@ class _SeparadosScreenState extends State<SeparadosEscritorio> {
     final cfg = context.read<ConfigProvider>();
     final copias = await copiasGuardadas();
     await imprimirReciboSeparado(s, empresa: auth.empresaNombre, cfg: cfg, copias: copias);
+  }
+
+  /// «Cambiar» del tablero: corregir cómo pagó (solo admin), el producto
+  /// (admin y supervisor) o darle más días (todos).
+  Future<void> _cambiar(Separado s, AuthProvider auth) async {
+    final svc = ClienteService();
+    final aviso = await mostrarCambiarSeparado(
+      context,
+      separado: s,
+      puedePago: auth.esAdmin || auth.esSuperadmin,
+      // El cajero también: ya hace cambios de producto en ventas.
+      puedeProducto: auth.esAdmin || auth.esSuperadmin || auth.esSupervisor || auth.esCajero,
+      cuentas: context.read<ConfigProvider>().cuentas,
+      servicios: ServiciosCambioSep(
+        pago: ({required abonoId, required metodo, cuentaId, motivo = '', soloVer = false}) => svc.cambiarPagoAbono(
+            separadoId: s.id, abonoId: abonoId, metodo: metodo, cuentaId: cuentaId, motivo: motivo, soloVer: soloVer),
+        producto: ({required detalle, required nuevo, required motivo}) async {
+          final r = await svc.cambiarProductoSeparado(
+            separadoId: s.id,
+            detalleId: detalle.id,
+            nuevoProductoId: nuevo.id,
+            nuevaCantidad: detalle.cantidad,
+            nuevoPrecio: nuevo.precio,
+            motivo: motivo,
+          );
+          return r['success'] == true ? null : '${r['error'] ?? 'No se pudo cambiar el producto'}';
+        },
+        fecha: (f, motivo) async {
+          final r = await svc.cambiarFechaLimite(s.id, f, motivo: motivo);
+          return r['success'] == true ? null : '${r['error'] ?? 'No se pudo cambiar la fecha'}';
+        },
+        buscarProductos: (q) async {
+          final r = await InventarioService().buscarProductoPos(q: q, tiendaId: s.tienda);
+          return (r['data'] as List<Producto>?) ?? const [];
+        },
+      ),
+    );
+    if (aviso == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('✅ $aviso'),
+      backgroundColor: _kGreenDark,
+      duration: const Duration(seconds: 5),
+    ));
+    await _cargarTodo();
   }
 
   void _abrirAbono(Separado s) {

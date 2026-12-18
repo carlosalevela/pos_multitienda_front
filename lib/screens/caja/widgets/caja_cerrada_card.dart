@@ -499,6 +499,10 @@ class _AbrirCajaPcState extends State<AbrirCajaPc> {
     final cielo = ahora.hour < 12 ? '☀️' : ahora.hour < 19 ? '🌤️' : '🌙';
     final ultimo = caja.misCierres.isNotEmpty ? caja.misCierres.first : null;
     final inicio = widget.enInicio;
+    // La base que dejó el turno anterior en el cajón (los cierres viejos no la
+    // guardaban: entonces se usa con la que abrió).
+    final dejo = previo == null ? null : (previo.baseQueda ?? previo.saldoInicial);
+    final quien = previo == null || previo.empleadoNombre.isEmpty ? 'el turno anterior' : primerNombre(previo.empleadoNombre);
 
     Widget chip(String texto, {Key? key, required VoidCallback onTap, bool fuerte = false}) => Material(
           color: fuerte ? CJ.verdeFondo : CJ.blanco,
@@ -581,12 +585,16 @@ class _AbrirCajaPcState extends State<AbrirCajaPc> {
         Text(_error!, textAlign: TextAlign.center,
             style: ct(12.5, w: FontWeight.w600, color: const Color(0xFFBE123C))),
       ],
+      if (dejo != null && monto != null) ...[
+        const SizedBox(height: 10),
+        _comparaBase(quien, dejo, monto),
+      ],
       SizedBox(height: inicio ? 10 : 14),
       Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
-        if (previo != null)
-          chip('↺ Igual que el turno anterior · ${plata(previo.saldoInicial)}',
+        if (dejo != null)
+          chip('↺ Igual a lo que dejó $quien · ${plata(dejo)}',
               key: const Key('caja_usar_base'), fuerte: true,
-              onTap: () => ctrl.text = MontoFormatter.formatear(previo.saldoInicial.round().toString())),
+              onTap: () => ctrl.text = MontoFormatter.formatear(dejo.round().toString())),
         chip('🧮 Contar por billetes', key: const Key('caja_contar_billetes'), onTap: _abrirConteo),
       ]),
       SizedBox(height: inicio ? 14 : 24),
@@ -681,7 +689,9 @@ class _AbrirCajaPcState extends State<AbrirCajaPc> {
                   Text(auth.nombre.isNotEmpty ? '${saludo(ahora)}, ${primerNombre(auth.nombre)}' : saludo(ahora),
                       style: ct(23, w: FontWeight.w800, color: CJ.oscuro, ls: -.4)),
                   const SizedBox(height: 6),
-                  Text('Cuenta el efectivo del cajón y abre tu turno.', style: ct(14, color: CJ.tinta2)),
+                  Text(dejo == null
+                      ? 'Cuenta el efectivo del cajón y abre tu turno.'
+                      : 'Cuenta la base que quedó en el cajón y abre tu turno.', style: ct(14, color: CJ.tinta2)),
                 ]),
               ),
           ]),
@@ -711,7 +721,8 @@ class _AbrirCajaPcState extends State<AbrirCajaPc> {
               border: Border(top: BorderSide(color: CJ.mentaTexto)),
             ),
             child: Row(children: [
-              dato('💵', 'Base del turno anterior', plata(previo.saldoInicial)),
+              dato('💵', previo.baseQueda != null ? 'Base que dejó en el cajón' : 'Base del turno anterior',
+                  plata(dejo ?? previo.saldoInicial)),
               raya,
               if (ultimo != null) ...[
                 Builder(builder: (_) {
@@ -724,6 +735,40 @@ class _AbrirCajaPcState extends State<AbrirCajaPc> {
                   cerro == null ? '—' : cuandoCerro(cerro)),
             ]),
           ),
+      ]),
+    );
+  }
+
+  /// Lo que dejó el turno anterior contra lo que cuenta quien abre.
+  Widget _comparaBase(String quien, double dejo, double cuenta) {
+    final dif = cuenta - dejo;
+    final igual = dif.abs() < 1;
+    final color = igual ? CJ.verde : dif < 0 ? CJ.ambar : CJ.azul;
+    final fondo = igual ? CJ.verdeFondo : dif < 0 ? CJ.ambarClaro : const Color(0xFFF0F9FF);
+    Widget celda(String t, String v, {Color c = CJ.tinta}) => Expanded(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: ct(11.5, color: CJ.tinta2)),
+            FittedBox(fit: BoxFit.scaleDown, child: Text(v, style: ct(14.5, w: FontWeight.w800, color: c))),
+          ]),
+        );
+    return Container(
+      key: const Key('caja_compara_base'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(12)),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          celda('Dejó $quien', plata(dejo)),
+          celda('Cuentas tú', plata(cuenta)),
+          celda('Diferencia', igual ? '\$0' : '${dif < 0 ? '−' : '+'} ${plata(dif.abs())}', c: color),
+        ]),
+        if (!igual) ...[
+          const SizedBox(height: 4),
+          Text(dif < 0
+                  ? 'Hay menos de lo que dejó. Vuelve a contar; si sigue igual, avísale al administrador.'
+                  : 'Hay más de lo que dejó. Vuelve a contar; si sigue igual, avísale al administrador.',
+              textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: ct(12, w: FontWeight.w600, color: color)),
+        ],
       ]),
     );
   }

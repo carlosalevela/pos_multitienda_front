@@ -787,47 +787,69 @@ class _AbonarPcState extends State<AbonarPc> {
     );
   }
 
+  /// Pie: recibo, cancelar y abonar. El botón y «Cancelar» nunca se encogen;
+  /// el grupo del recibo usa lo que sobra y, si no le alcanza (panel angosto o
+  /// letra más ancha), esconde la palabra «Recibo» y se achica un poco en vez
+  /// de empujar el botón fuera del borde.
   Widget _pie() => Container(
         padding: const EdgeInsets.fromLTRB(22, 12, 22, 12),
         decoration: const BoxDecoration(color: TPc.suave, border: Border(top: BorderSide(color: TPc.fondo))),
-        child: Row(children: [
-          const Icon(Icons.print_outlined, size: 18, color: TPc.tintaSuave),
-          const SizedBox(width: 8),
-          Text('Recibo', style: fT(12.5, FontWeight.w500, TPc.tintaSuave)),
-          const SizedBox(width: 10),
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(color: TPc.fondo, borderRadius: BorderRadius.circular(11)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              for (final (r, t) in const [(ReciboAbono.no, 'No'), (ReciboAbono.cliente, 'Al cliente'), (ReciboAbono.ambos, 'Cliente + tienda')])
-                GestureDetector(
-                  key: Key('ab_recibo_${r.name}'),
-                  onTap: () => setState(() => _recibo = r),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 120),
-                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: _recibo == r ? Colors.white : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                      boxShadow: _recibo == r ? const [BoxShadow(color: Color(0x26064E3B), blurRadius: 3, offset: Offset(0, 1))] : null,
-                    ),
-                    child: Text(t, style: fT(12, FontWeight.w800, _recibo == r ? TPc.verde : TPc.tintaTenue)),
-                  ),
+        child: LayoutBuilder(builder: (context, c) {
+          final angosto = c.maxWidth < 820;
+          return Row(children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Tooltip(message: 'Recibo', child: Icon(Icons.print_outlined, size: 18, color: TPc.tintaSuave)),
+                    if (!angosto) ...[
+                      const SizedBox(width: 8),
+                      Text('Recibo', style: fT(12.5, FontWeight.w500, TPc.tintaSuave)),
+                    ],
+                    SizedBox(width: angosto ? 8 : 10),
+                    _selectorRecibo(),
+                  ]),
                 ),
-            ]),
-          ),
-          const Spacer(),
-          TextButton(
-            key: const Key('ab_cancelar'),
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text('Cancelar', style: fT(13, FontWeight.w700, TPc.tintaSuave)),
-          ),
-          const SizedBox(width: 8),
-          BotonVerdeAccion(
-            key: const Key('ab_abonar'),
-            texto: _guardando ? 'Guardando…' : (_abono > 0 ? 'Abonar ${pesosT(_abono)}' : 'Abonar'),
-            onTap: _puede ? _abonar : null,
-          ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            TextButton(
+              key: const Key('ab_cancelar'),
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text('Cancelar', style: fT(13, FontWeight.w700, TPc.tintaSuave)),
+            ),
+            SizedBox(width: angosto ? 4 : 8),
+            BotonVerdeAccion(
+              key: const Key('ab_abonar'),
+              texto: _guardando ? 'Guardando…' : (_abono > 0 ? 'Abonar ${pesosT(_abono)}' : 'Abonar'),
+              onTap: _puede ? _abonar : null,
+            ),
+          ]);
+        }),
+      );
+
+  Widget _selectorRecibo() => Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(color: TPc.fondo, borderRadius: BorderRadius.circular(11)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          for (final (r, t) in const [(ReciboAbono.no, 'No'), (ReciboAbono.cliente, 'Al cliente'), (ReciboAbono.ambos, 'Cliente + tienda')])
+            GestureDetector(
+              key: Key('ab_recibo_${r.name}'),
+              onTap: () => setState(() => _recibo = r),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                decoration: BoxDecoration(
+                  color: _recibo == r ? Colors.white : Colors.transparent,
+                  borderRadius: BorderRadius.circular(8),
+                  boxShadow: _recibo == r ? const [BoxShadow(color: Color(0x26064E3B), blurRadius: 3, offset: Offset(0, 1))] : null,
+                ),
+                child: Text(t, style: fT(12, FontWeight.w800, _recibo == r ? TPc.verde : TPc.tintaTenue)),
+              ),
+            ),
         ]),
       );
 
@@ -943,7 +965,9 @@ class _AbonarPcState extends State<AbonarPc> {
                   style: fT(27, FontWeight.w800, saldado ? TPc.verde : TPc.rojo, espacio: -.5),
                 ),
               ),
-              Text('vale ${pesosT(total)} · debía ${pesosT(_saldo)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: fT(11.5, FontWeight.w500, TPc.tintaSuave)),
+              // En dos líneas: en una sola se cortaba («debía $117.5…»).
+              Text('vale ${pesosT(total)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: fT(11.5, FontWeight.w500, TPc.tintaSuave)),
+              Text('debía ${pesosT(_saldo)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: fT(11.5, FontWeight.w500, TPc.tintaSuave)),
             ]),
           ),
         ]),

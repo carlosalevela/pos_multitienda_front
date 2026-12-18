@@ -790,7 +790,7 @@ class PanelMovil extends StatelessWidget {
   }
 
   static String _fechaCorta(String iso) {
-    final d = DateTime.tryParse(iso);
+    final d = DateTime.tryParse(iso)?.toLocal();
     if (d == null) return iso;
     return '${d.day} ${_mesesLargos[d.month].substring(0, 3)}';
   }

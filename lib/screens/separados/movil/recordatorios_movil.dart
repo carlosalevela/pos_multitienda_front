@@ -165,7 +165,7 @@ class _RecordatoriosMovilState extends State<RecordatoriosMovil> {
   }
 
   String _fechaBonita(String f) {
-    final d = DateTime.tryParse(f);
+    final d = DateTime.tryParse(f)?.toLocal();
     return d == null ? f : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
   }
 

@@ -11,6 +11,7 @@ import '../../providers/auth_provider.dart';
 import '../../services/caja_service.dart';
 import '../../services/registro_diario_builder.dart';
 import '../caja/widgets/registro_movimiento_diario.dart';
+import 'pc/formatos_escritorio.dart';
 
 const _cGreen   = Color(0xFF047857);
 const _cNavy    = Color(0xFF064E3B);
@@ -38,7 +39,10 @@ class _FormatosDiariosScreenState extends State<FormatosDiariosScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _cargar());
+    // En el computador la pantalla nueva carga sus propios turnos.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && MediaQuery.sizeOf(context).width < 1100) _cargar();
+    });
   }
 
   Future<void> _cargar({bool reset = true}) async {
@@ -69,6 +73,13 @@ class _FormatosDiariosScreenState extends State<FormatosDiariosScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Computador (diseño nuevo): turnos del mes + el formato del elegido.
+    return LayoutBuilder(builder: (_, c) => c.maxWidth >= 1100 && c.maxHeight >= 500
+        ? const FormatosEscritorio()
+        : _vistaLista(context));
+  }
+
+  Widget _vistaLista(BuildContext context) {
     // En el celular el título ya está en la barra de la app: sin encabezado
     // propio, y se actualiza deslizando hacia abajo (también si está vacío).
     final movil = MediaQuery.sizeOf(context).width < 600;

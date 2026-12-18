@@ -52,7 +52,7 @@ class GastoItem {
     double? n(Object? v) => v == null ? null : double.tryParse('$v');
     DateTime fecha;
     try {
-      fecha = DateTime.parse('${j['fecha'] ?? j['created_at']}');
+      fecha = DateTime.parse('${j['fecha'] ?? j['created_at']}').toLocal();
     } catch (_) {
       fecha = DateTime.now();
     }

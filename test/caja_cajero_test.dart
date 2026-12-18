@@ -58,7 +58,7 @@ Map<String, dynamic> _sesionActiva() => {
 Map<String, dynamic> _cierre(int id, String cierre, double dif, double vendido) => {
       'id': id, 'estado': 'cerrada', 'empleado_nombre': 'Ana Gómez', 'tienda_nombre': 'Tienda Centro',
       'fecha_apertura': cierre, 'fecha_cierre': cierre, 'saldo_inicial': 200000,
-      'ventas_total': vendido, 'diferencia': dif,
+      'base_queda': 100000, 'ventas_total': vendido, 'diferencia': dif,
     };
 
 Map<String, dynamic> _resumen() {
@@ -332,10 +332,17 @@ void main() {
     expect(find.textContaining('Escribe con cuánto efectivo empiezas'), findsOneWidget);
     expect(_enviado.keys.where((k) => k.contains('/caja/abrir/')), isEmpty);
 
+    // «Igual a lo que dejó Ana» usa la base que quedó en el cajón al cerrar.
+    expect(find.text('↺ Igual a lo que dejó Ana · \$100.000'), findsOneWidget);
     await _tocar(t, find.byKey(const Key('caja_usar_base')));
-    expect(find.text('Abrir caja con \$200.000'), findsOneWidget);
+    expect(find.text('Abrir caja con \$100.000'), findsOneWidget);
+    expect(find.text('Dejó Ana'), findsOneWidget);
+    expect(find.text('\$0'), findsWidgets);
     await t.enterText(find.byKey(const Key('caja_base')), '200000');
     await t.pump();
+    expect(find.text('+ \$100.000'), findsOneWidget);   // hay más de lo que dejó
+    expect(find.textContaining('Hay más de lo que dejó'), findsOneWidget);
+    await _foto(t, 'caja_abrir_compara.png');
     expect(t.widget<TextField>(find.byKey(const Key('caja_base'))).controller!.text, '200.000');
     await _tocar(t, find.byKey(const Key('caja_abrir')));
     await _esperar(t);
@@ -392,12 +399,14 @@ void main() {
     await _cerrarApp(t);
   });
 
-  testWidgets('cerrar: aviso, conteo 1.246.500, faltante con nota, error visible y reintento', (t) async {
+  testWidgets('cerrar: deja la base, entrega 1.146.500, faltante con nota, error visible y reintento', (t) async {
     await _abrir(t, tam: const Size(1536, 640));
     await _tocar(t, find.byKey(const Key('caja_cerrar')));
     await t.pump(const Duration(milliseconds: 400));
-    expect(find.text('Primero cuenta el efectivo'), findsOneWidget);
-    expect(find.text('QUÉ SE CUENTA'), findsOneWidget);
+    expect(find.text('Deja la base y cuenta lo demás'), findsOneWidget);
+    expect(find.text('Deja \$100.000 de base en el cajón'), findsOneWidget);
+    expect(find.text('EN EL CAJÓN QUEDA'), findsOneWidget);
+    expect(_caja(t, 'aviso_seguir').bottom, lessThan(640));
     expect(_habilitado(t, const Key('aviso_seguir')), isFalse);
     await _foto(t, 'cierre_0_aviso.png');
     await _tocar(t, find.byKey(const Key('aviso_check')));
@@ -405,13 +414,16 @@ void main() {
     await _tocar(t, find.byKey(const Key('aviso_seguir')));
     await _esperar(t);
 
-    // Contar: el resumen del turno por forma de pago, todo sin bajar.
-    expect(find.text('Resumen del turno'), findsOneWidget);
-    expect(find.text('22 ventas · va en el cajón'), findsOneWidget);
-    expect(find.text('10 ventas · en los vouchers'), findsOneWidget);
-    expect(find.text('6 ventas · en la cuenta'), findsOneWidget);
-    expect(find.text('\$1.248.500'), findsWidgets);
-    expect(_caja(t, 'cierre_debe_haber').bottom, lessThan(640));
+    // Contar: lo que entra al cajón, con la base que se queda restada, y
+    // cuánto debe entregar escondido hasta «Ver si cuadra». Todo sin bajar.
+    expect(find.text('LO QUE VAS A ENTREGAR'), findsOneWidget);
+    expect(find.text('EFECTIVO DEL TURNO'), findsOneWidget);
+    expect(find.text('22 en efectivo'), findsOneWidget);
+    expect(find.text('− Base que queda'), findsOneWidget);
+    expect(find.text('Lo ves en «Ver si cuadra»'), findsOneWidget);
+    expect(find.text('\$1.148.500'), findsNothing);
+    expect(_caja(t, 'cierre_base_chip').bottom, lessThan(640));
+    expect(_caja(t, 'cierre_debe_entregar_oculto').bottom, lessThan(640));
     expect(_caja(t, 'cierre_reiniciar').bottom, lessThan(640));
     expect(_caja(t, 'cierre_den_b1000').bottom, lessThan(640));
     expect(_habilitado(t, const Key('cierre_ver_si_cuadra')), isFalse);
@@ -431,15 +443,16 @@ void main() {
     expect(_total(t), '\$0');
     expect(t.widget<TextField>(find.byKey(const Key('cierre_den_b20000'))).controller!.text, '');
 
-    await t.enterText(find.byKey(const Key('cierre_contado')), '1.246.500');
+    await t.enterText(find.byKey(const Key('cierre_contado')), '1.146.500');
     await t.pump();
-    expect(t.widget<TextField>(find.byKey(const Key('cierre_contado'))).controller!.text, '1.246.500');
-    expect(_total(t), '\$1.246.500');
+    expect(t.widget<TextField>(find.byKey(const Key('cierre_contado'))).controller!.text, '1.146.500');
+    expect(_total(t), '\$1.146.500');
     await _foto(t, 'cierre_1_contar.png');
 
     // Revisar: faltan $2.000 y sin nota no deja cerrar.
     await _tocar(t, find.byKey(const Key('cierre_ver_si_cuadra')));
     expect(find.text('Faltan \$2.000'), findsOneWidget);
+    expect(find.text('de \$1.148.500 que debías entregar'), findsOneWidget);
     expect(_habilitado(t, const Key('cierre_cerrar')), isFalse);
     expect(find.text('Elige un motivo o escribe qué pasó para poder cerrar.'), findsOneWidget);
     await _tocar(t, find.text('Di mal un cambio'));
@@ -460,7 +473,8 @@ void main() {
     final ticket = t.widget<VistaTicket>(find.byType(VistaTicket));
     final lineas = leerTicket(ticket.bytes).map((l) => l.texto).toList();
     expect(lineas, contains('CIERRE DE CAJA'));
-    expect(lineas, contains('FALTANTE  -\$2.000'));
+    expect(lineas.any((l) => l.startsWith('FALTANTE')), isTrue);
+    expect(lineas.any((l) => l.contains('1.148.500')), isTrue);   // debía entregar
     expect(lineas.any((l) => l.startsWith('Obs: Di mal un cambio')), isTrue);
     await _foto(t, 'cierre_2_revisar.png');
 
@@ -480,15 +494,17 @@ void main() {
     expect(find.byKey(const Key('cierre_hecho')), findsOneWidget);
     expect(find.text('Faltó'), findsOneWidget);
     expect(find.text('− \$2.000'), findsOneWidget);
-    // A entregar: lo contado menos la base que se queda.
-    expect(t.widget<Text>(find.byKey(const Key('cierre_entregar'))).data, '\$1.046.500');
-    expect(find.text('Cierre guardado'), findsOneWidget);
+    // A entregar: justo lo que contó; la base se queda en el cajón.
+    expect(t.widget<Text>(find.byKey(const Key('cierre_entregar'))).data, '\$1.146.500');
+    expect(t.widget<Text>(find.byKey(const Key('cierre_queda'))).data, '\$100.000');
+    // Al servidor va todo lo que había (entregado + base) y la base aparte.
     final cerrar = _enviado.entries.lastWhere((e) => e.key.contains('/cerrar/')).value as Map;
     expect(cerrar['monto_final_real'], '1246500.0');
+    expect(cerrar['base_queda'], '100000.0');
     expect(cerrar['observaciones'], contains('Di mal un cambio'));
     await _foto(t, 'cierre_3_listo.png');
 
-    // «Listo, ya copié» → ventana «Todo listo» en vivo. El WhatsApp falla
+    // «Listo, ya entregué» → ventana «Todo listo» en vivo. El WhatsApp falla
     // primero: lo dice con «Reintentar» y no deja el cierre a medias.
     _waCodigo = 500;
     await _tocar(t, find.byKey(const Key('cierre_listo')));
@@ -574,7 +590,7 @@ void main() {
     ));
     await t.tap(find.text('abrir'));
     await _esperar(t);
-    await t.enterText(find.byKey(const Key('cierre_contado')), '1248500');
+    await t.enterText(find.byKey(const Key('cierre_contado')), '1148500');
     await t.pump();
     await _tocar(t, find.byKey(const Key('cierre_ver_si_cuadra')));
     expect(find.text('Cuadra exacto'), findsOneWidget);

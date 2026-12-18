@@ -101,13 +101,16 @@ class CajaService {
     int sesionId, {
     required double montoFinalReal,
     String observaciones = '',
+    double? baseQueda,
   }) async {
     try {
       final r = await ApiClient.instance.post(
         '/caja/$sesionId/cerrar/',
         data: {
+          // Todo lo que había: lo que se entrega + la base que se queda.
           'monto_final_real': montoFinalReal.toString(),
           'observaciones':    observaciones,
+          if (baseQueda != null) 'base_queda': baseQueda.toString(),
         },
       );
       return {'success': true, 'data': r.data};
@@ -258,6 +261,8 @@ class CajaService {
     int?    tiendaId,
     String? estado,
     String? fecha,
+    String? desde,
+    String? hasta,
     bool    misSesiones = false,
     int     limit  = 20,
     int     offset = 0,
@@ -269,6 +274,8 @@ class CajaService {
           if (tiendaId    != null) 'tienda_id':    tiendaId.toString(),
           if (estado      != null) 'estado':       estado,
           if (fecha       != null) 'fecha':        fecha,
+          if (desde       != null) 'desde':        desde,
+          if (hasta       != null) 'hasta':        hasta,
           if (misSesiones)         'mis_sesiones': 'true',
           'limit':  limit.toString(),
           'offset': offset.toString(),
@@ -283,10 +290,10 @@ class CajaService {
       };
     } on DioException catch (e) {
       debugPrint('❌ getHistorialSesiones error: ${e.response?.data}');
-      return {'items': <Map<String, dynamic>>[], 'count': 0, 'hasMore': false};
+      return {'items': <Map<String, dynamic>>[], 'count': 0, 'hasMore': false, 'error': true};
     } catch (e) {
       debugPrint('❌ getHistorialSesiones error: $e');
-      return {'items': <Map<String, dynamic>>[], 'count': 0, 'hasMore': false};
+      return {'items': <Map<String, dynamic>>[], 'count': 0, 'hasMore': false, 'error': true};
     }
   }
 }

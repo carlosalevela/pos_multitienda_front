@@ -515,7 +515,7 @@ Future<void> reimprimirVentaReporte(BuildContext context, Map<String, dynamic> d
       }
     }
     // La fecha de la venta, no la de hoy.
-    final fechaVenta = DateTime.tryParse(detalle['created_at']?.toString() ?? '');
+    final fechaVenta = DateTime.tryParse(detalle['created_at']?.toString() ?? '')?.toLocal();
     if (metodoPago.startsWith('bono')) {
       for (final p in pagosR) {
         final m = p['metodo']?.toString() ?? '';

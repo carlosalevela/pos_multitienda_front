@@ -436,7 +436,7 @@ class _TabCarteraState extends State<TabCartera>
                             final saldo   = (vMap['saldo_pendiente'] as num).toDouble();
                             final total   = (vMap['total'] as num).toDouble();
                             final fecha   = DateTime.tryParse(
-                                vMap['fecha'] as String? ?? '') ?? DateTime.now();
+                                vMap['fecha'] as String? ?? '')?.toLocal() ?? DateTime.now();
                             final tienda  = vMap['tienda'] as String? ?? '';
                             final pagado  = total - saldo;
                             final pct     = total > 0 ? (pagado / total).clamp(0.0, 1.0) : 0.0;
